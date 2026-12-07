@@ -343,11 +343,8 @@ public partial class TopBarWindow : Window
         var pos = e.GetPosition(RightWidgetsPanel);
         if (!_isDraggingWidget)
         {
-            if (Math.Abs(pos.X - _dragStartPoint.X) < 6 &&
-                Math.Abs(pos.Y - _dragStartPoint.Y) < 6)
-            {
+            if (Math.Abs(pos.X - _dragStartPoint.X) < 8)
                 return;
-            }
 
             _isDraggingWidget = true;
             _suppressClickAfterDrag = true;
@@ -404,13 +401,17 @@ public partial class TopBarWindow : Window
     {
         if (sender is not FrameworkElement widget || widget != _dragCandidateWidget) return;
 
-        bool wasDragging = _isDraggingWidget;
-        FinishRightWidgetDrag(widget);
-        if (wasDragging)
+        if (!_isDraggingWidget)
         {
+            _dragCandidateWidget = null;
+            _wasWidgetReordered = false;
             _suppressClickAfterDrag = false;
-            e.Handled = true;
+            return;
         }
+
+        FinishRightWidgetDrag(widget);
+        _suppressClickAfterDrag = false;
+        e.Handled = true;
     }
 
     private void RightWidget_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
