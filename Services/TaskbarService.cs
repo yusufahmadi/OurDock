@@ -1,4 +1,3 @@
-using System.Text;
 using System.Windows.Forms;
 using OurDock.Native;
 
@@ -10,24 +9,6 @@ public static class TaskbarService
 
     public static void SetTaskbarVisible(bool visible, int topBarReservePx = 0)
     {
-        int cmd = visible ? Win32.SW_SHOW : Win32.SW_HIDE;
-
-        var primaryTray = Win32.FindWindow("Shell_TrayWnd", null);
-        if (primaryTray != IntPtr.Zero)
-            Win32.ShowWindow(primaryTray, cmd);
-
-        // Also show/hide all secondary monitor taskbars
-        Win32.EnumWindows((hWnd, _) =>
-        {
-            var sb = new StringBuilder(64);
-            _ = Win32.GetClassName(hWnd, sb, sb.Capacity);
-            if (string.Equals(sb.ToString(), "Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase))
-            {
-                Win32.ShowWindow(hWnd, cmd);
-            }
-            return true;
-        }, IntPtr.Zero);
-
         if (!visible)
         {
             foreach (var screen in Screen.AllScreens)
@@ -55,18 +36,55 @@ public static class TaskbarService
                 Win32.SystemParametersInfo(Win32.SPI_SETWORKAREA, 0, ref newWorkArea, Win32.SPIF_SENDCHANGE);
                 RefreshMaximizedWindows(screen);
             }
+
+            // Hide AFTER SPI_SETWORKAREA because SPIF_SENDCHANGE causes Explorer to re-show secondary taskbars
+            ApplyTaskbarVisibility(visible: false);
         }
-        else if (SavedWorkAreas.Count > 0)
+        else
         {
-            foreach (var screen in Screen.AllScreens)
+            ApplyTaskbarVisibility(visible: true);
+
+            if (SavedWorkAreas.Count > 0)
             {
-                if (SavedWorkAreas.TryGetValue(screen.DeviceName, out var restore))
+                foreach (var screen in Screen.AllScreens)
                 {
-                    Win32.SystemParametersInfo(Win32.SPI_SETWORKAREA, 0, ref restore, Win32.SPIF_SENDCHANGE);
-                    RefreshMaximizedWindows(screen);
+                    if (SavedWorkAreas.TryGetValue(screen.DeviceName, out var restore))
+                    {
+                        Win32.SystemParametersInfo(Win32.SPI_SETWORKAREA, 0, ref restore, Win32.SPIF_SENDCHANGE);
+                        RefreshMaximizedWindows(screen);
+                    }
                 }
+                SavedWorkAreas.Clear();
             }
-            SavedWorkAreas.Clear();
+        }
+    }
+
+    public static void EnsureTaskbarsHidden()
+    {
+        var primaryTray = Win32.FindWindow("Shell_TrayWnd", null);
+        if (primaryTray != IntPtr.Zero && Win32.IsWindowVisible(primaryTray))
+            Win32.ShowWindow(primaryTray, Win32.SW_HIDE);
+
+        IntPtr secondary = IntPtr.Zero;
+        while ((secondary = Win32.FindWindowEx(IntPtr.Zero, secondary, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
+        {
+            if (Win32.IsWindowVisible(secondary))
+                Win32.ShowWindow(secondary, Win32.SW_HIDE);
+        }
+    }
+
+    private static void ApplyTaskbarVisibility(bool visible)
+    {
+        int cmd = visible ? Win32.SW_SHOW : Win32.SW_HIDE;
+
+        var primaryTray = Win32.FindWindow("Shell_TrayWnd", null);
+        if (primaryTray != IntPtr.Zero)
+            Win32.ShowWindow(primaryTray, cmd);
+
+        IntPtr secondary = IntPtr.Zero;
+        while ((secondary = Win32.FindWindowEx(IntPtr.Zero, secondary, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
+        {
+            Win32.ShowWindow(secondary, cmd);
         }
     }
 

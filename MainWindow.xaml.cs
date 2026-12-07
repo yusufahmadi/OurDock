@@ -431,6 +431,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         try
         {
+            if (_isPrimaryInstance && _config.HideWindowsTaskbar)
+                TaskbarService.EnsureTaskbarsHidden();
+
             var targetScreen = ResolveTargetScreen();
             if (!string.Equals(_lastScreenDevice, targetScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
             {
