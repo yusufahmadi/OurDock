@@ -1,0 +1,1057 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Forms;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using OurDock.Models;
+using OurDock.Native;
+using OurDock.Services;
+using Application = System.Windows.Application;
+using Color = System.Windows.Media.Color;
+using DataFormats = System.Windows.DataFormats;
+using DragEventArgs = System.Windows.DragEventArgs;
+using Orientation = System.Windows.Controls.Orientation;
+
+namespace OurDock;
+
+public partial class MainWindow : Window, INotifyPropertyChanged
+{
+    private readonly ObservableCollection<DockItem> _pinnedItems = [];
+    private readonly ObservableCollection<DockItem> _runningItems = [];
+    private readonly DispatcherTimer _syncTimer;
+    private readonly List<MainWindow> _secondaryDocks = [];
+    private readonly Screen? _assignedScreen;
+    private readonly bool _isPrimaryInstance;
+
+    private DockConfig _config = new();
+    private IntPtr _hwnd;
+    private NotifyIcon? _trayIcon;
+    private SettingsWindow? _settingsWindow;
+    private DockMenuWindow? _activeMenuWindow;
+    private bool _isSyncing;
+    private bool _isWaveRendering;
+    private bool _isWaveHovering;
+    private System.Windows.Point _waveCursorPos;
+    private DateTime _hideGraceUntil = DateTime.MinValue;
+    private string _lastScreenDevice = string.Empty;
+
+    private double _tileSize = 48;
+    private double _imageSize = 38;
+    private CornerRadius _tileCornerRadius = new(12);
+    private CornerRadius _pillCornerRadius = new(22);
+    private CornerRadius _pillOuterCornerRadius = new(23);
+    private Thickness _pillPadding = new(12, 8, 12, 6);
+    private Thickness _itemMargin = new(5, 3, 5, 1);
+    private Orientation _dockOrientation = Orientation.Horizontal;
+
+    public double TileSize
+    {
+        get => _tileSize;
+        set { if (Math.Abs(_tileSize - value) > 0.1) { _tileSize = value; OnPropertyChanged(); } }
+    }
+
+    public double ImageSize
+    {
+        get => _imageSize;
+        set { if (Math.Abs(_imageSize - value) > 0.1) { _imageSize = value; OnPropertyChanged(); } }
+    }
+
+    public CornerRadius TileCornerRadius
+    {
+        get => _tileCornerRadius;
+        set { if (_tileCornerRadius != value) { _tileCornerRadius = value; OnPropertyChanged(); } }
+    }
+
+    public CornerRadius PillCornerRadius
+    {
+        get => _pillCornerRadius;
+        set { if (_pillCornerRadius != value) { _pillCornerRadius = value; OnPropertyChanged(); } }
+    }
+
+    public CornerRadius PillOuterCornerRadius
+    {
+        get => _pillOuterCornerRadius;
+        set { if (_pillOuterCornerRadius != value) { _pillOuterCornerRadius = value; OnPropertyChanged(); } }
+    }
+
+    public Thickness PillPadding
+    {
+        get => _pillPadding;
+        set { if (_pillPadding != value) { _pillPadding = value; OnPropertyChanged(); } }
+    }
+
+    public Thickness ItemMargin
+    {
+        get => _itemMargin;
+        set { if (_itemMargin != value) { _itemMargin = value; OnPropertyChanged(); } }
+    }
+
+    public Orientation DockOrientation
+    {
+        get => _dockOrientation;
+        set { if (_dockOrientation != value) { _dockOrientation = value; OnPropertyChanged(); } }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+
+    public MainWindow() : this(null, true)
+    {
+    }
+
+    internal MainWindow(Screen? assignedScreen, bool isPrimaryInstance)
+    {
+        _assignedScreen = assignedScreen;
+        _isPrimaryInstance = isPrimaryInstance;
+
+        InitializeComponent();
+        DataContext = this;
+
+        PinnedItemsControl.ItemsSource = _pinnedItems;
+        RunningItemsControl.ItemsSource = _runningItems;
+
+        _syncTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(450)
+        };
+        _syncTimer.Tick += async (_, _) => await SyncWindowsAsync();
+    }
+
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        _hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+
+        int exStyle = Win32.GetWindowLong(_hwnd, Win32.GWL_EXSTYLE);
+        Win32.SetWindowLong(_hwnd, Win32.GWL_EXSTYLE, exStyle | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE);
+
+        _config = ConfigManager.Load();
+        ApplyVisualConfig();
+        LoadPinnedApps();
+
+        if (_isPrimaryInstance)
+        {
+            InitTrayIcon();
+            SyncMultiDisplayWindows();
+        }
+
+        PositionDock();
+        await SyncWindowsAsync();
+        _syncTimer.Start();
+
+        SizeChanged += (_, _) => PositionDock();
+    }
+
+    internal void ApplyExternalConfig(DockConfig config)
+    {
+        _config = config;
+        ApplyVisualConfig();
+        ResetAllDockHosts();
+        LoadPinnedApps();
+        _ = SyncWindowsAsync();
+    }
+
+    private void ApplyVisualConfig()
+    {
+        TileSize = Math.Clamp(_config.IconSize, 20, 64);
+        ImageSize = Math.Max(14, Math.Round(TileSize * 0.78));
+
+        double tileRadius = Math.Clamp(TileSize * 0.25, 6, 16);
+        TileCornerRadius = new CornerRadius(tileRadius);
+
+        double pillRadius = Math.Clamp(TileSize * 0.44, 12, 24);
+        PillCornerRadius = new CornerRadius(pillRadius);
+        PillOuterCornerRadius = new CornerRadius(pillRadius + 1);
+
+        double padH = TileSize < 30 ? 8 : 12;
+        double padV = TileSize < 30 ? 5 : 7;
+        bool isVertical = _config.Position is DockPosition.Left or DockPosition.Right;
+
+        DockOrientation = isVertical ? Orientation.Vertical : Orientation.Horizontal;
+        PillPadding = isVertical
+            ? new Thickness(padV, padH, padV, padH)
+            : new Thickness(padH, padV, padH, Math.Max(3, padV - 2));
+
+        double itemGap = TileSize < 30 ? 3 : 5;
+        ItemMargin = isVertical
+            ? new Thickness(2, itemGap, 2, itemGap)
+            : new Thickness(itemGap, 3, itemGap, 1);
+
+        if (isVertical)
+        {
+            DockSeparator.Width = Math.Max(16, TileSize * 0.65);
+            DockSeparator.Height = 1;
+            DockSeparator.Margin = new Thickness(0, 6, 0, 6);
+        }
+        else
+        {
+            DockSeparator.Width = 1;
+            DockSeparator.Height = Math.Max(18, TileSize * 0.65);
+            DockSeparator.Margin = new Thickness(6, 0, 6, 2);
+        }
+
+        OuterRoot.Margin = _config.Position switch
+        {
+            DockPosition.Top => new Thickness(20, 8, 20, 24),
+            DockPosition.Left => new Thickness(8, 20, 24, 20),
+            DockPosition.Right => new Thickness(24, 20, 8, 20),
+            _ => new Thickness(20, 24, 20, 8)
+        };
+
+        byte alpha = (byte)(Math.Clamp(_config.DockOpacity, 0.25, 1.0) * 255);
+        DockPill.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x1A, 0x1C, 0x23));
+
+        if (_isPrimaryInstance)
+        {
+            if (_trayIcon is not null)
+                _trayIcon.Icon = LoadAppIcon();
+            if (_settingsWindow is { IsLoaded: true })
+                _settingsWindow.Icon = IconHelper.LoadCustomImage(_config.CustomAppLogoPath) ?? Icon;
+        }
+
+        PositionDock();
+    }
+
+    private void SyncMultiDisplayWindows()
+    {
+        if (!_isPrimaryInstance) return;
+
+        foreach (var sec in _secondaryDocks)
+        {
+            sec.Close();
+        }
+        _secondaryDocks.Clear();
+
+        if (_config.MultiDisplayMode != MultiDisplayMode.AllDisplays)
+            return;
+
+        var primary = Screen.PrimaryScreen;
+        foreach (var screen in Screen.AllScreens)
+        {
+            if (primary is not null &&
+                string.Equals(screen.DeviceName, primary.DeviceName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var sec = new MainWindow(screen, isPrimaryInstance: false);
+            sec.Show();
+            _secondaryDocks.Add(sec);
+        }
+    }
+
+    private Screen ResolveTargetScreen()
+    {
+        if (_assignedScreen is not null)
+            return _assignedScreen;
+
+        if (_config.MultiDisplayMode == MultiDisplayMode.ActiveDisplayOnly)
+            return WindowTracker.GetActiveScreen();
+
+        return Screen.PrimaryScreen ?? Screen.AllScreens[0];
+    }
+
+    private void LoadPinnedApps()
+    {
+        _pinnedItems.Clear();
+
+        if (_config.ShowStartButton)
+        {
+            _pinnedItems.Add(new DockItem
+            {
+                Name = "Start",
+                IsPinned = true,
+                IsStartButton = true,
+                Icon = IconHelper.LoadCustomImage(_config.CustomStartLogoPath)
+                       ?? IconHelper.CreateDefaultWindowsStartIcon()
+            });
+        }
+
+        foreach (var app in _config.PinnedApps)
+        {
+            _pinnedItems.Add(new DockItem
+            {
+                Name = app.Name,
+                ExecutablePath = app.ExecutablePath,
+                Arguments = app.Arguments,
+                IsPinned = true,
+                Icon = IconHelper.LoadCustomImage(app.CustomIconPath)
+                       ?? IconHelper.GetIconForExecutable(app.ExecutablePath)
+            });
+        }
+    }
+
+    private async Task SyncWindowsAsync()
+    {
+        if (_isSyncing || _activeMenuWindow is not null) return;
+        _isSyncing = true;
+
+        try
+        {
+            var targetScreen = ResolveTargetScreen();
+            if (!string.Equals(_lastScreenDevice, targetScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
+            {
+                _lastScreenDevice = targetScreen.DeviceName;
+                PositionDock(targetScreen);
+            }
+
+            var (shouldHide, windows) = await Task.Run(() =>
+            {
+                bool hide = WindowTracker.ShouldAutoHide(_hwnd, _config.AutoHideMode, _config.Position, targetScreen);
+                var list = hide ? [] : WindowTracker.GetRunningWindows();
+                return (hide, list);
+            });
+
+            if (shouldHide)
+            {
+                if (IsMouseOver || DateTime.UtcNow < _hideGraceUntil)
+                    return;
+
+                if (Visibility == Visibility.Visible)
+                    Visibility = Visibility.Hidden;
+                return;
+            }
+
+            if (Visibility != Visibility.Visible)
+            {
+                _hideGraceUntil = DateTime.UtcNow.AddSeconds(1.5);
+                Visibility = Visibility.Visible;
+                PositionDock(targetScreen);
+            }
+
+            var matchedHandles = new HashSet<IntPtr>();
+            foreach (var pinned in _pinnedItems)
+            {
+                if (pinned.IsStartButton) continue;
+
+                var match = windows.FirstOrDefault(w =>
+                    !string.IsNullOrEmpty(w.ExecutablePath) &&
+                    string.Equals(w.ExecutablePath, pinned.ExecutablePath, StringComparison.OrdinalIgnoreCase));
+
+                if (match is not null)
+                {
+                    pinned.IsRunning = true;
+                    pinned.IsActive = match.IsForeground;
+                    pinned.WindowHandle = match.Handle;
+                    if (pinned.Icon is null)
+                        pinned.Icon = IconHelper.GetIconForExecutable(match.ExecutablePath, match.Handle);
+
+                    foreach (var w in windows.Where(x =>
+                        string.Equals(x.ExecutablePath, pinned.ExecutablePath, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        matchedHandles.Add(w.Handle);
+                    }
+                }
+                else
+                {
+                    pinned.IsRunning = false;
+                    pinned.IsActive = false;
+                    pinned.WindowHandle = IntPtr.Zero;
+                }
+            }
+
+            var unpinnedGroups = windows
+                .Where(w => !matchedHandles.Contains(w.Handle))
+                .GroupBy(w => string.IsNullOrEmpty(w.ExecutablePath) ? w.Handle.ToString() : w.ExecutablePath.ToLowerInvariant())
+                .Select(g => g.FirstOrDefault(x => x.IsForeground) ?? g.First())
+                .ToList();
+
+            for (int i = _runningItems.Count - 1; i >= 0; i--)
+            {
+                var item = _runningItems[i];
+                bool stillExists = unpinnedGroups.Any(g =>
+                    (!string.IsNullOrEmpty(g.ExecutablePath) &&
+                     string.Equals(g.ExecutablePath, item.ExecutablePath, StringComparison.OrdinalIgnoreCase)) ||
+                    g.Handle == item.WindowHandle);
+
+                if (!stillExists)
+                    _runningItems.RemoveAt(i);
+            }
+
+            foreach (var win in unpinnedGroups)
+            {
+                var existing = _runningItems.FirstOrDefault(item =>
+                    (!string.IsNullOrEmpty(win.ExecutablePath) &&
+                     string.Equals(item.ExecutablePath, win.ExecutablePath, StringComparison.OrdinalIgnoreCase)) ||
+                    item.WindowHandle == win.Handle);
+
+                if (existing is not null)
+                {
+                    existing.WindowHandle = win.Handle;
+                    existing.IsActive = win.IsForeground;
+                    existing.IsRunning = true;
+                    existing.Name = win.ProcessName;
+                }
+                else
+                {
+                    _runningItems.Add(new DockItem
+                    {
+                        Name = win.ProcessName,
+                        ExecutablePath = win.ExecutablePath,
+                        IsPinned = false,
+                        IsRunning = true,
+                        IsActive = win.IsForeground,
+                        WindowHandle = win.Handle,
+                        Icon = IconHelper.GetIconForExecutable(win.ExecutablePath, win.Handle)
+                    });
+                }
+            }
+
+            DockSeparator.Visibility = _runningItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+    }
+
+    private void PositionDock(Screen? screen = null)
+    {
+        if (ActualWidth <= 0 || ActualHeight <= 0) return;
+
+        var target = screen ?? ResolveTargetScreen();
+        var source = PresentationSource.FromVisual(this);
+        double dpiX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
+        double dpiY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
+
+        var wa = target.WorkingArea;
+        double left = wa.Left * dpiX;
+        double top = wa.Top * dpiY;
+        double width = wa.Width * dpiX;
+        double height = wa.Height * dpiY;
+        double offset = _config.BottomOffset;
+
+        switch (_config.Position)
+        {
+            case DockPosition.Top:
+                Left = left + (width - ActualWidth) / 2.0;
+                Top = top - 8 + offset;
+                break;
+
+            case DockPosition.Left:
+                Left = left - 8 + offset;
+                Top = top + (height - ActualHeight) / 2.0;
+                break;
+
+            case DockPosition.Right:
+                Left = left + width - ActualWidth + 8 - offset;
+                Top = top + (height - ActualHeight) / 2.0;
+                break;
+
+            case DockPosition.Bottom:
+            default:
+                Left = left + (width - ActualWidth) / 2.0;
+                Top = top + height - ActualHeight + 8 - offset;
+                break;
+        }
+    }
+
+    private (double LiftX, double LiftY) GetLiftVector(double magnitude)
+    {
+        return _config.Position switch
+        {
+            DockPosition.Top => (0, magnitude),
+            DockPosition.Left => (magnitude, 0),
+            DockPosition.Right => (-magnitude, 0),
+            _ => (0, -magnitude)
+        };
+    }
+
+    private void DockItem_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement container || container.DataContext is not DockItem item)
+            return;
+
+        _hideGraceUntil = DateTime.UtcNow.AddSeconds(2.0);
+
+        if (FindIconHost(container) is { } host)
+            PlayClickPulse(host);
+
+        if (item.IsStartButton)
+        {
+            OpenWindowsStartMenu();
+            return;
+        }
+
+        if (item.IsRunning && item.WindowHandle != IntPtr.Zero)
+        {
+            WindowTracker.ActivateOrToggleWindow(item.WindowHandle);
+        }
+        else
+        {
+            LaunchItem(item);
+        }
+    }
+
+    private void DockItem_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_activeMenuWindow is not null) return;
+        if (sender is not FrameworkElement container) return;
+
+        switch (_config.AnimationStyle)
+        {
+            case DockAnimationStyle.ScaleUp:
+                if (FindIconHost(container) is { } scaleHost)
+                {
+                    var (lx, ly) = GetLiftVector(6);
+                    AnimateHost(scaleHost, 1.32, lx, ly, 160, new CubicEase { EasingMode = EasingMode.EaseOut });
+                }
+                break;
+
+            case DockAnimationStyle.Bounce:
+                if (FindIconHost(container) is { } bounceHost)
+                {
+                    var (lx, ly) = GetLiftVector(10);
+                    AnimateHost(bounceHost, 1.24, lx, ly, 260, new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.6 });
+                }
+                break;
+
+            case DockAnimationStyle.GlowLift:
+                if (FindIconHost(container) is { } glowHost)
+                {
+                    var (lx, ly) = GetLiftVector(5);
+                    AnimateHost(glowHost, 1.18, lx, ly, 170, new CubicEase { EasingMode = EasingMode.EaseOut });
+                    SetGlowState(glowHost, true);
+                }
+                break;
+
+            case DockAnimationStyle.NeighborWave:
+                break;
+        }
+    }
+
+    private void DockItem_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_activeMenuWindow is not null) return;
+        if (sender is not FrameworkElement container) return;
+        if (_config.AnimationStyle == DockAnimationStyle.NeighborWave) return;
+
+        if (FindIconHost(container) is { } host)
+        {
+            AnimateHost(host, 1.0, 0, 0, 150, new CubicEase { EasingMode = EasingMode.EaseOut });
+            if (_config.AnimationStyle == DockAnimationStyle.GlowLift)
+                SetGlowState(host, false);
+        }
+    }
+
+    private void DockPill_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_activeMenuWindow is not null) return;
+        if (_config.AnimationStyle != DockAnimationStyle.NeighborWave) return;
+
+        _waveCursorPos = e.GetPosition(DockPill);
+        _isWaveHovering = true;
+
+        if (!_isWaveRendering)
+        {
+            _isWaveRendering = true;
+            CompositionTarget.Rendering += OnWaveRendering;
+        }
+    }
+
+    private void DockPill_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_activeMenuWindow is not null) return;
+        if (_config.AnimationStyle != DockAnimationStyle.NeighborWave) return;
+        _isWaveHovering = false;
+    }
+
+    private void OnWaveRendering(object? sender, EventArgs e)
+    {
+        if (_config.AnimationStyle != DockAnimationStyle.NeighborWave)
+        {
+            StopWaveRendering();
+            ResetAllDockHosts();
+            return;
+        }
+
+        var hosts = GetAllDockIconHosts();
+        if (hosts.Count == 0)
+        {
+            StopWaveRendering();
+            return;
+        }
+
+        bool isVertical = _config.Position is DockPosition.Left or DockPosition.Right;
+        double radius = Math.Max(38, TileSize * 1.65);
+        double twoSigmaSq = 2.0 * radius * radius;
+        const double lerp = 0.28;
+        bool anyMoving = false;
+
+        foreach (var host in hosts)
+        {
+            if (host.ActualWidth <= 0) continue;
+
+            var (scale, translate) = EnsureMutableTransform(host);
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            translate.BeginAnimation(TranslateTransform.XProperty, null);
+            translate.BeginAnimation(TranslateTransform.YProperty, null);
+
+            double targetScale = 1.0;
+            double targetX = 0.0;
+            double targetY = 0.0;
+
+            if (_isWaveHovering)
+            {
+                var center = host.TransformToAncestor(DockPill).Transform(
+                    new System.Windows.Point(host.ActualWidth / 2.0, host.ActualHeight / 2.0));
+                double dist = isVertical ? (_waveCursorPos.Y - center.Y) : (_waveCursorPos.X - center.X);
+                double factor = Math.Exp(-(dist * dist) / twoSigmaSq);
+                if (factor < 0.01) factor = 0;
+
+                targetScale = 1.0 + (0.36 * factor);
+                (targetX, targetY) = GetLiftVector(8.0 * factor);
+            }
+
+            double nextScale = scale.ScaleX + (targetScale - scale.ScaleX) * lerp;
+            double nextX = translate.X + (targetX - translate.X) * lerp;
+            double nextY = translate.Y + (targetY - translate.Y) * lerp;
+
+            if (Math.Abs(targetScale - nextScale) > 0.002 ||
+                Math.Abs(targetX - nextX) > 0.05 ||
+                Math.Abs(targetY - nextY) > 0.05)
+            {
+                anyMoving = true;
+            }
+            else
+            {
+                nextScale = targetScale;
+                nextX = targetX;
+                nextY = targetY;
+            }
+
+            scale.ScaleX = nextScale;
+            scale.ScaleY = nextScale;
+            translate.X = nextX;
+            translate.Y = nextY;
+        }
+
+        if (!_isWaveHovering && !anyMoving)
+        {
+            StopWaveRendering();
+        }
+    }
+
+    private void StopWaveRendering()
+    {
+        if (_isWaveRendering)
+        {
+            CompositionTarget.Rendering -= OnWaveRendering;
+            _isWaveRendering = false;
+        }
+    }
+
+    private void ResetAllDockHosts()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        foreach (var host in GetAllDockIconHosts())
+        {
+            AnimateHost(host, 1.0, 0, 0, 160, ease);
+            SetGlowState(host, false);
+        }
+    }
+
+    private List<Border> GetAllDockIconHosts()
+    {
+        var list = new List<Border>();
+        CollectHosts(PinnedItemsControl, list);
+        CollectHosts(RunningItemsControl, list);
+        return list;
+    }
+
+    private static void CollectHosts(ItemsControl control, List<Border> results)
+    {
+        for (int i = 0; i < control.Items.Count; i++)
+        {
+            if (control.ItemContainerGenerator.ContainerFromIndex(i) is DependencyObject container &&
+                FindIconHost(container) is { } host)
+            {
+                results.Add(host);
+            }
+        }
+    }
+
+    private static Border? FindIconHost(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Border border && border.Name == "IconHost")
+                return border;
+
+            var nested = FindIconHost(child);
+            if (nested is not null)
+                return nested;
+        }
+        return null;
+    }
+
+    private static (ScaleTransform Scale, TranslateTransform Translate) EnsureMutableTransform(Border host)
+    {
+        if (host.RenderTransform is TransformGroup group &&
+            !group.IsFrozen &&
+            group.Children.Count >= 2 &&
+            group.Children[0] is ScaleTransform s && !s.IsFrozen &&
+            group.Children[1] is TranslateTransform t && !t.IsFrozen)
+        {
+            return (s, t);
+        }
+
+        var scale = new ScaleTransform(1, 1);
+        var translate = new TranslateTransform(0, 0);
+        var newGroup = new TransformGroup();
+        newGroup.Children.Add(scale);
+        newGroup.Children.Add(translate);
+        host.RenderTransform = newGroup;
+        return (scale, translate);
+    }
+
+    private static void AnimateHost(Border host, double targetScale, double targetX, double targetY, int durationMs, IEasingFunction easing)
+    {
+        var (scale, translate) = EnsureMutableTransform(host);
+
+        var duration = TimeSpan.FromMilliseconds(durationMs);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(targetScale, duration) { EasingFunction = easing });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(targetScale, duration) { EasingFunction = easing });
+        translate.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(targetX, duration) { EasingFunction = easing });
+        translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(targetY, duration) { EasingFunction = easing });
+    }
+
+    private static void SetGlowState(Border host, bool active)
+    {
+        host.BorderBrush = active
+            ? new SolidColorBrush(Color.FromArgb(0xCC, 0x66, 0xD9, 0xFF))
+            : System.Windows.Media.Brushes.Transparent;
+        host.Background = new SolidColorBrush(active
+            ? Color.FromArgb(0x45, 0x66, 0xD9, 0xFF)
+            : Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
+    }
+
+    private void PlayClickPulse(Border host)
+    {
+        var (_, translate) = EnsureMutableTransform(host);
+        var (peakX, peakY) = GetLiftVector(12);
+        var (restX, restY) = GetLiftVector(4);
+
+        var prop = (_config.Position is DockPosition.Left or DockPosition.Right)
+            ? TranslateTransform.XProperty
+            : TranslateTransform.YProperty;
+        double peak = (_config.Position is DockPosition.Left or DockPosition.Right) ? peakX : peakY;
+        double rest = (_config.Position is DockPosition.Left or DockPosition.Right) ? restX : restY;
+
+        var bounce = new DoubleAnimationUsingKeyFrames();
+        bounce.KeyFrames.Add(new EasingDoubleKeyFrame(peak, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), new CubicEase { EasingMode = EasingMode.EaseOut }));
+        bounce.KeyFrames.Add(new EasingDoubleKeyFrame(rest, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220)), new CubicEase { EasingMode = EasingMode.EaseIn }));
+        translate.BeginAnimation(prop, bounce);
+    }
+
+    private static void OpenWindowsStartMenu()
+    {
+        Win32.keybd_event(Win32.VK_LWIN, 0, 0, UIntPtr.Zero);
+        Win32.keybd_event(Win32.VK_LWIN, 0, Win32.KEYEVENTF_KEYUP, UIntPtr.Zero);
+    }
+
+    private void DockItem_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: DockItem item })
+            return;
+
+        var menu = new DockMenuWindow();
+
+        if (item.IsStartButton)
+        {
+            menu.AddItem("Open Start Menu", OpenWindowsStartMenu);
+            menu.AddItem("Hide Start Button", () =>
+            {
+                _config.ShowStartButton = false;
+                ConfigManager.Save(_config);
+                LoadPinnedApps();
+                foreach (var sec in _secondaryDocks)
+                    sec.ApplyExternalConfig(_config);
+            });
+            menu.AddSeparator();
+            menu.AddItem("OurDock Settings...", OpenSettings);
+            menu.AddItem("Exit OurDock", ExitApp, isDestructive: true);
+
+            ShowDockMenuWindow(menu);
+            e.Handled = true;
+            return;
+        }
+        menu.AddItem(item.Name, () => LaunchItem(item));
+
+        if (item.IsPinned)
+        {
+            menu.AddItem("Unpin from Dock", async () => await UnpinItemAsync(item));
+        }
+        else if (!string.IsNullOrWhiteSpace(item.ExecutablePath))
+        {
+            menu.AddItem("Pin to Dock", async () => await PinExecutableAsync(item.ExecutablePath, item.Arguments, item.Name));
+        }
+
+        if (item.IsRunning && item.WindowHandle != IntPtr.Zero)
+        {
+            menu.AddItem($"Quit {item.Name}", () => Win32.PostMessage(item.WindowHandle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero));
+
+            if (_config.ShowEndTaskInMenu)
+            {
+                menu.AddItem("End task", () => EndTask(item.WindowHandle), isDestructive: true);
+            }
+        }
+
+        menu.AddSeparator();
+        menu.AddItem("OurDock Settings...", OpenSettings);
+        menu.AddItem("Exit OurDock", ExitApp, isDestructive: true);
+
+        ShowDockMenuWindow(menu);
+        e.Handled = true;
+    }
+
+    private void Dock_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        var menu = new DockMenuWindow();
+        menu.AddItem("OurDock Settings...", OpenSettings);
+        menu.AddItem("Exit OurDock", ExitApp, isDestructive: true);
+
+        ShowDockMenuWindow(menu);
+        e.Handled = true;
+    }
+
+    private void ShowDockMenuWindow(DockMenuWindow menu)
+    {
+        _activeMenuWindow?.Close();
+
+        _isWaveHovering = false;
+        StopWaveRendering();
+
+        menu.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_activeMenuWindow, menu))
+                _activeMenuWindow = null;
+
+            ResetAllDockHosts();
+        };
+
+        _activeMenuWindow = menu;
+        menu.ShowAtCursor();
+    }
+
+    private void OpenSettings()
+    {
+        if (!_isPrimaryInstance && Application.Current.MainWindow is MainWindow primary)
+        {
+            primary.OpenSettings();
+            return;
+        }
+
+        if (_settingsWindow is { IsLoaded: true })
+        {
+            _settingsWindow.Activate();
+            return;
+        }
+
+        _settingsWindow = new SettingsWindow(_config, async () =>
+        {
+            ApplyVisualConfig();
+            ResetAllDockHosts();
+            LoadPinnedApps();
+            SyncMultiDisplayWindows();
+            foreach (var sec in _secondaryDocks)
+                sec.ApplyExternalConfig(_config);
+            await SyncWindowsAsync();
+        });
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
+        _settingsWindow.Activate();
+    }
+
+    private static void EndTask(IntPtr hWnd)
+    {
+        if (hWnd == IntPtr.Zero) return;
+        try
+        {
+            Win32.GetWindowThreadProcessId(hWnd, out uint pid);
+            if (pid != 0)
+            {
+                using var proc = Process.GetProcessById((int)pid);
+                proc.Kill(entireProcessTree: true);
+            }
+        }
+        catch
+        {
+            // Ignore access denied or already exited
+        }
+    }
+
+    private static void LaunchItem(DockItem item)
+    {
+        if (string.IsNullOrWhiteSpace(item.ExecutablePath)) return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = item.ExecutablePath,
+                Arguments = item.Arguments,
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Ignore launch failures for missing or restricted paths
+        }
+    }
+
+    private async Task PinExecutableAsync(string path, string arguments = "", string? customName = null)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        if (_config.PinnedApps.Any(p => string.Equals(p.ExecutablePath, path, StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        var name = string.IsNullOrWhiteSpace(customName)
+            ? AppNameHelper.GetFriendlyName(path)
+            : customName;
+
+        _config.PinnedApps.Add(new PinnedAppConfig
+        {
+            Name = name,
+            ExecutablePath = path,
+            Arguments = arguments
+        });
+        ConfigManager.Save(_config);
+        LoadPinnedApps();
+        foreach (var sec in _secondaryDocks)
+            sec.ApplyExternalConfig(_config);
+        await SyncWindowsAsync();
+    }
+
+    private async Task UnpinItemAsync(DockItem item)
+    {
+        _config.PinnedApps.RemoveAll(p =>
+            string.Equals(p.ExecutablePath, item.ExecutablePath, StringComparison.OrdinalIgnoreCase));
+        ConfigManager.Save(_config);
+        LoadPinnedApps();
+        foreach (var sec in _secondaryDocks)
+            sec.ApplyExternalConfig(_config);
+        await SyncWindowsAsync();
+    }
+
+    private void Dock_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop)
+            ? System.Windows.DragDropEffects.Copy
+            : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void Dock_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+
+        foreach (var file in files)
+        {
+            var ext = Path.GetExtension(file);
+            if (string.Equals(ext, ".exe", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ext, ".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                var (targetPath, args, name) = ShortcutResolver.Resolve(file);
+                await PinExecutableAsync(targetPath, args, name);
+            }
+        }
+    }
+
+    private System.Drawing.Icon LoadAppIcon()
+    {
+        var customIcon = IconHelper.LoadRoundedTrayIcon(_config.CustomAppLogoPath);
+        if (customIcon is not null)
+            return customIcon;
+
+        try
+        {
+            var streamInfo = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico"));
+            if (streamInfo?.Stream is not null)
+                return new System.Drawing.Icon(streamInfo.Stream);
+        }
+        catch
+        {
+            // Fallback to default system icon
+        }
+        return System.Drawing.SystemIcons.Application;
+    }
+
+    private void InitTrayIcon()
+    {
+        _trayIcon = new NotifyIcon
+        {
+            Text = "OurDock",
+            Icon = LoadAppIcon(),
+            Visible = true
+        };
+        _trayIcon.DoubleClick += (_, _) => OpenSettings();
+        _trayIcon.MouseUp += (_, args) =>
+        {
+            if (args.Button != MouseButtons.Right) return;
+            Dispatcher.Invoke(ShowTrayContextMenu);
+        };
+    }
+
+    private void ShowTrayContextMenu()
+    {
+        var menu = new DockMenuWindow();
+        menu.AddItem("OurDock Settings...", OpenSettings);
+        menu.AddItem("Open Config Folder", () =>
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OurDock");
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        });
+        menu.AddSeparator();
+        menu.AddItem("Exit OurDock", ExitApp, isDestructive: true);
+
+        ShowDockMenuWindow(menu);
+    }
+
+    private void ExitApp()
+    {
+        if (!_isPrimaryInstance && Application.Current.MainWindow is MainWindow primary)
+        {
+            primary.ExitApp();
+            return;
+        }
+
+        _syncTimer.Stop();
+        StopWaveRendering();
+        _settingsWindow?.Close();
+        foreach (var sec in _secondaryDocks)
+            sec.Close();
+        _secondaryDocks.Clear();
+
+        if (_trayIcon is not null)
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+        }
+        Application.Current.Shutdown();
+    }
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        _syncTimer.Stop();
+        StopWaveRendering();
+        if (_trayIcon is not null)
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+        }
+    }
+}

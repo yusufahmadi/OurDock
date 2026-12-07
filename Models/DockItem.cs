@@ -1,0 +1,132 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Windows.Media;
+
+namespace OurDock.Models;
+
+public enum AutoHideMode
+{
+    Never = 0,
+    FullscreenOnly = 1,
+    FullscreenOrMaximized = 2,
+    Always = 3
+}
+
+public enum DockAnimationStyle
+{
+    ScaleUp = 0,
+    Bounce = 1,
+    GlowLift = 2,
+    NeighborWave = 3
+}
+
+public enum DockPosition
+{
+    Bottom = 0,
+    Top = 1,
+    Left = 2,
+    Right = 3
+}
+
+public enum MultiDisplayMode
+{
+    PrimaryOnly = 0,
+    ActiveDisplayOnly = 1,
+    AllDisplays = 2
+}
+
+public sealed class PinnedAppConfig
+{
+    public string Name { get; set; } = string.Empty;
+    public string ExecutablePath { get; set; } = string.Empty;
+    public string Arguments { get; set; } = string.Empty;
+    public string CustomIconPath { get; set; } = string.Empty;
+}
+
+public sealed class DockConfig
+{
+    public AutoHideMode AutoHideMode { get; set; } = AutoHideMode.FullscreenOnly;
+    public double IconSize { get; set; } = 46;
+    public double DockOpacity { get; set; } = 0.85;
+    public double BottomOffset { get; set; } = 6;
+    public bool ShowEndTaskInMenu { get; set; } = false;
+    public bool ShowStartButton { get; set; } = true;
+    public string CustomAppLogoPath { get; set; } = string.Empty;
+    public string CustomStartLogoPath { get; set; } = string.Empty;
+    public DockAnimationStyle AnimationStyle { get; set; } = DockAnimationStyle.ScaleUp;
+    public DockPosition Position { get; set; } = DockPosition.Bottom;
+    public MultiDisplayMode MultiDisplayMode { get; set; } = MultiDisplayMode.PrimaryOnly;
+    public List<PinnedAppConfig> PinnedApps { get; set; } = [];
+}
+
+public sealed class DockItem : INotifyPropertyChanged
+{
+    private string _name = string.Empty;
+    private string _executablePath = string.Empty;
+    private string _arguments = string.Empty;
+    private bool _isPinned;
+    private bool _isStartButton;
+    private bool _isRunning;
+    private bool _isActive;
+    private IntPtr _windowHandle;
+    private ImageSource? _icon;
+
+    public string Name
+    {
+        get => _name;
+        set { if (_name != value) { _name = value; OnPropertyChanged(); } }
+    }
+
+    public string ExecutablePath
+    {
+        get => _executablePath;
+        set { if (_executablePath != value) { _executablePath = value; OnPropertyChanged(); } }
+    }
+
+    public string Arguments
+    {
+        get => _arguments;
+        set { if (_arguments != value) { _arguments = value; OnPropertyChanged(); } }
+    }
+
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set { if (_isPinned != value) { _isPinned = value; OnPropertyChanged(); } }
+    }
+
+    public bool IsStartButton
+    {
+        get => _isStartButton;
+        set { if (_isStartButton != value) { _isStartButton = value; OnPropertyChanged(); } }
+    }
+
+    public bool IsRunning
+    {
+        get => _isRunning;
+        set { if (_isRunning != value) { _isRunning = value; OnPropertyChanged(); } }
+    }
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set { if (_isActive != value) { _isActive = value; OnPropertyChanged(); } }
+    }
+
+    public IntPtr WindowHandle
+    {
+        get => _windowHandle;
+        set { if (_windowHandle != value) { _windowHandle = value; OnPropertyChanged(); } }
+    }
+
+    public ImageSource? Icon
+    {
+        get => _icon;
+        set { if (!Equals(_icon, value)) { _icon = value; OnPropertyChanged(); } }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+}
