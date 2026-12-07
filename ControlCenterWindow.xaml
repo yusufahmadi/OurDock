@@ -110,6 +110,16 @@
                     </DockPanel>
                 </StackPanel>
             </Border>
+
+            <!-- Per-App Volume Mixer Card (visible when apps have audio sessions) -->
+            <Border x:Name="MixerCard" CornerRadius="10" Padding="12,10" Margin="0,10,0,0" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock x:Name="MixerHeaderLabel" Text="App Volume Mixer" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <ScrollViewer MaxHeight="155" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="MixerRowsPanel" />
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </Border>
 </Window>

@@ -106,6 +106,14 @@
                         <Button x:Name="MediaPrevBtn" Content="⏮" Style="{StaticResource TopBarButtonStyle}" Click="MediaPrev_Click" ToolTip="Previous Track" Padding="5,1" FontSize="11" />
                         <Button x:Name="MediaPlayBtn" Content="⏯" Style="{StaticResource TopBarButtonStyle}" Click="MediaPlayPause_Click" ToolTip="Play / Pause" Padding="6,1" FontSize="11" />
                         <Button x:Name="MediaNextBtn" Content="⏭" Style="{StaticResource TopBarButtonStyle}" Click="MediaNext_Click" ToolTip="Next Track" Padding="5,1" FontSize="11" />
+                        <TextBlock x:Name="MediaTrackText"
+                                   FontSize="11"
+                                   Foreground="#FFB8C0CE"
+                                   VerticalAlignment="Center"
+                                   MaxWidth="180"
+                                   Margin="6,0,5,0"
+                                   TextTrimming="CharacterEllipsis"
+                                   Visibility="Collapsed" />
                     </StackPanel>
                 </Border>
 
@@ -124,6 +132,16 @@
                            VerticalAlignment="Center"
                            Margin="0,0,8,0"
                            Visibility="Collapsed" />
+
+                <!-- Spotlight Search Button -->
+                <Button x:Name="SpotlightBtn"
+                        Content="🔍"
+                        Style="{StaticResource TopBarButtonStyle}"
+                        Click="SpotlightBtn_Click"
+                        ToolTip="Spotlight Search (Alt + Space)"
+                        Padding="6,1"
+                        FontSize="11.5"
+                        Margin="0,0,2,0" />
 
                 <!-- System Tray Button (Quick Peek / Native UIA Popup) -->
                 <Button x:Name="TrayBtn"

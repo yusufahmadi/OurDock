@@ -466,10 +466,16 @@
                                     <ComboBoxItem Content="Neighbor Wave (macOS Style)" Tag="3" />
                                 </ComboBox>
 
-                                <DockPanel>
+                                <DockPanel Margin="0,0,0,12">
                                     <TextBlock Text="Lock icon dragging (prevent accidental reorder)" FontSize="13" VerticalAlignment="Center" />
                                     <CheckBox x:Name="LockDraggingCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
                                               Checked="LockDraggingCheckBox_Changed" Unchecked="LockDraggingCheckBox_Changed" />
+                                </DockPanel>
+
+                                <DockPanel>
+                                    <TextBlock Text="Bounce icon when app requests attention" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="BounceAttentionCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                              Checked="BounceAttentionCheckBox_Changed" Unchecked="BounceAttentionCheckBox_Changed" />
                                 </DockPanel>
                             </StackPanel>
                         </Border>

@@ -8,7 +8,9 @@ using OurDock.Models;
 using OurDock.Native;
 using OurDock.Services;
 using Brush = System.Windows.Media.Brush;
+using Button = System.Windows.Controls.Button;
 using Color = System.Windows.Media.Color;
+using Image = System.Windows.Controls.Image;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 
 namespace OurDock;
@@ -18,6 +20,9 @@ public partial class ControlCenterWindow : Window
     private bool _isInitializing = true;
     private bool _isClosing;
     private bool _isMuted;
+    private Brush _primaryBrush = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
+    private Brush _secondaryBrush = new SolidColorBrush(Color.FromRgb(0x9A, 0xA2, 0xB2));
+    private Brush _btnBgBrush = new SolidColorBrush(Color.FromRgb(0x30, 0x35, 0x45));
 
     public event Action? AudioStateChanged;
 
@@ -53,13 +58,18 @@ public partial class ControlCenterWindow : Window
 
         BrightnessCard.Background = cardBg;
         VolumeCard.Background = cardBg;
+        MixerCard.Background = cardBg;
 
-        foreach (TextBlock t in new[] { WifiTitle, BtTitle, QsTitle, SoundTitle, BrightnessLabel, VolumeLabel })
+        _primaryBrush = primary;
+        _secondaryBrush = secondary;
+        _btnBgBrush = new SolidColorBrush(isLight ? Color.FromRgb(0xD5, 0xDC, 0xE8) : Color.FromRgb(0x30, 0x35, 0x45));
+
+        foreach (TextBlock t in new[] { WifiTitle, BtTitle, QsTitle, SoundTitle, BrightnessLabel, VolumeLabel, MixerHeaderLabel })
             t.Foreground = primary;
         foreach (TextBlock s in new[] { WifiSubtitle, BtSubtitle, QsSubtitle, SoundSubtitle })
             s.Foreground = secondary;
 
-        MuteBtn.Background = new SolidColorBrush(isLight ? Color.FromRgb(0xD5, 0xDC, 0xE8) : Color.FromRgb(0x30, 0x35, 0x45));
+        MuteBtn.Background = _btnBgBrush;
         MuteBtn.BorderBrush = System.Windows.Media.Brushes.Transparent;
         MuteBtn.Foreground = primary;
     }
@@ -89,6 +99,114 @@ public partial class ControlCenterWindow : Window
         else
         {
             BrightnessCard.Visibility = Visibility.Collapsed;
+        }
+
+        LoadAppMixer();
+    }
+
+    private void LoadAppMixer()
+    {
+        MixerRowsPanel.Children.Clear();
+        var sessions = AudioService.GetAppAudioSessions();
+        if (sessions.Count == 0)
+        {
+            MixerCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        MixerCard.Visibility = Visibility.Visible;
+        foreach (var session in sessions)
+        {
+            bool appMuted = session.IsMuted;
+            int appVol = session.VolumePercent;
+
+            var rowStack = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+
+            var header = new DockPanel { Margin = new Thickness(0, 0, 0, 3) };
+            var pctText = new TextBlock
+            {
+                Text = appMuted ? "Muted" : $"{appVol}%",
+                FontSize = 11,
+                Foreground = _secondaryBrush,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            DockPanel.SetDock(pctText, Dock.Right);
+            header.Children.Add(pctText);
+
+            var titleStack = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            if (session.Icon is not null)
+            {
+                titleStack.Children.Add(new Image
+                {
+                    Source = session.Icon,
+                    Width = 14,
+                    Height = 14,
+                    Margin = new Thickness(0, 0, 6, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = session.AppName,
+                FontSize = 11.5,
+                Foreground = _primaryBrush,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 175,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            header.Children.Add(titleStack);
+            rowStack.Children.Add(header);
+
+            var controls = new DockPanel();
+            var appMuteBtn = new Button
+            {
+                Content = (appMuted || appVol == 0) ? "🔇" : "🔊",
+                Width = 24,
+                Height = 22,
+                FontSize = 10.5,
+                Margin = new Thickness(0, 0, 8, 0),
+                Background = _btnBgBrush,
+                BorderBrush = System.Windows.Media.Brushes.Transparent,
+                Foreground = _primaryBrush,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            DockPanel.SetDock(appMuteBtn, Dock.Left);
+            controls.Children.Add(appMuteBtn);
+
+            var appSlider = new Slider
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Value = appVol,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            controls.Children.Add(appSlider);
+
+            appMuteBtn.Click += (_, _) =>
+            {
+                appMuted = !appMuted;
+                AudioService.SetAppSessionMuted(session.ProcessIds, appMuted);
+                int cur = (int)Math.Round(appSlider.Value);
+                pctText.Text = appMuted ? "Muted" : $"{cur}%";
+                appMuteBtn.Content = (appMuted || cur == 0) ? "🔇" : "🔊";
+            };
+
+            appSlider.ValueChanged += (_, _) =>
+            {
+                int v = (int)Math.Round(appSlider.Value);
+                if (appMuted && v > 0)
+                {
+                    appMuted = false;
+                    AudioService.SetAppSessionMuted(session.ProcessIds, false);
+                }
+                AudioService.SetAppSessionVolume(session.ProcessIds, v);
+                pctText.Text = appMuted ? "Muted" : $"{v}%";
+                appMuteBtn.Content = (appMuted || v == 0) ? "🔇" : "🔊";
+            };
+
+            rowStack.Children.Add(controls);
+            MixerRowsPanel.Children.Add(rowStack);
         }
     }
 

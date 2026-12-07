@@ -23,6 +23,7 @@ public partial class TopBarWindow : Window
     public event Action? PreferencesRequested;
     public event Action? RestartRequested;
     public event Action? HideTopBarRequested;
+    public event Action? SpotlightRequested;
     public event Action? QuitRequested;
 
     public TopBarWindow()
@@ -128,9 +129,11 @@ public partial class TopBarWindow : Window
         RightClockText.Foreground = primary;
         SystemStatsText.Foreground = secondary;
         BatteryText.Foreground = secondary;
+        MediaTrackText.Foreground = secondary;
         MediaPrevBtn.Foreground = primary;
         MediaPlayBtn.Foreground = primary;
         MediaNextBtn.Foreground = primary;
+        SpotlightBtn.Foreground = primary;
         TrayBtn.Foreground = primary;
         ControlCenterBtn.Foreground = primary;
     }
@@ -170,13 +173,14 @@ public partial class TopBarWindow : Window
         UpdateClockText();
         UpdateVolumeBadge();
 
-        var (shouldHide, appName, stats) = await Task.Run(() =>
+        var (shouldHide, appName, stats, media) = await Task.Run(async () =>
         {
             bool hide = _config.AutoHideMode is AutoHideMode.FullscreenOnly or AutoHideMode.FullscreenOrMaximized &&
                         WindowTracker.ShouldAutoHide(_mainDockHwnd, AutoHideMode.FullscreenOnly, DockPosition.Top, _targetScreen);
             string app = SystemStatusService.GetForegroundAppName(_mainDockHwnd, _hwnd);
             var snapshot = _statusService.Sample();
-            return (hide, app, snapshot);
+            var nowPlaying = await MediaSessionService.GetNowPlayingAsync();
+            return (hide, app, snapshot, nowPlaying);
         });
 
         if (shouldHide)
@@ -194,6 +198,18 @@ public partial class TopBarWindow : Window
 
         ActiveAppText.Text = appName;
         SystemStatsText.Text = $"CPU {stats.CpuPercent}%  •  RAM {stats.RamPercent}%";
+
+        MediaPlayBtn.Content = media.HasSession ? (media.IsPlaying ? "⏸" : "▶") : "⏯";
+        if (!string.IsNullOrWhiteSpace(media.DisplayText))
+        {
+            MediaTrackText.Text = media.DisplayText;
+            MediaTrackText.ToolTip = media.DisplayText;
+            MediaTrackText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            MediaTrackText.Visibility = Visibility.Collapsed;
+        }
 
         if (stats.BatteryPercent.HasValue)
         {
@@ -234,6 +250,9 @@ public partial class TopBarWindow : Window
         var popup = new ClockPopupWindow(_config.TopBarTheme);
         popup.ShowBelowAnchor(anchor, _targetScreen, Height);
     }
+
+    private void SpotlightBtn_Click(object sender, RoutedEventArgs e)
+        => SpotlightRequested?.Invoke();
 
     private void TrayBtn_Click(object sender, RoutedEventArgs e)
     {

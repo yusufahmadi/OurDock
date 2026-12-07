@@ -37,6 +37,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private DockMenuWindow? _activeMenuWindow;
     private WindowPreviewPopup? _previewPopup;
     private BlurBackdropWindow? _backdropWindow;
+    private SpotlightWindow? _spotlightWindow;
+    private uint _shellHookMsg;
+    private const int SpotlightHotkeyId = 9001;
     private readonly List<TopBarWindow> _topBarWindows = [];
     private readonly DispatcherTimer _previewShowTimer;
     private readonly DispatcherTimer _previewHideTimer;
@@ -168,6 +171,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             InitTrayIcon();
             SyncMultiDisplayWindows();
+            RegisterHotkeysAndShellHook();
+            _ = Task.Run(LauncherService.WarmUpCache);
         }
 
         PositionDock();
@@ -308,6 +313,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 var bar = new TopBarWindow();
                 bar.PreferencesRequested += OpenSettings;
                 bar.RestartRequested += async () => await RestartDockAsync();
+                bar.SpotlightRequested += OpenSpotlight;
                 bar.HideTopBarRequested += () =>
                 {
                     _config.ShowTopBar = false;
@@ -489,12 +495,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 if (matches.Count > 0)
                 {
                     var primaryMatch = matches.FirstOrDefault(m => m.IsForeground) ?? matches[0];
+                    string oldBadge = pinned.BadgeText;
+                    string newBadge = _config.ShowNotificationBadges ? BadgeHelper.ExtractBadgeText(matches) : string.Empty;
                     pinned.IsRunning = true;
                     pinned.IsActive = matches.Any(m => m.IsForeground);
                     pinned.IsMinimized = matches.All(m => m.IsMinimized);
                     pinned.WindowHandle = primaryMatch.Handle;
                     pinned.RunningWindows = matches;
-                    pinned.BadgeText = _config.ShowNotificationBadges ? BadgeHelper.ExtractBadgeText(matches) : string.Empty;
+                    pinned.BadgeText = newBadge;
+                    if (_config.BounceIconOnAttention && !pinned.IsActive &&
+                        !string.IsNullOrEmpty(newBadge) && newBadge != oldBadge)
+                    {
+                        PlayAttentionBounce(pinned);
+                    }
                     if (pinned.Icon is null)
                         pinned.Icon = IconHelper.GetIconForExecutable(primaryMatch.ExecutablePath, primaryMatch.Handle);
 
@@ -543,13 +556,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
                 if (existing is not null)
                 {
+                    string oldBadge = existing.BadgeText;
+                    string newBadge = _config.ShowNotificationBadges ? BadgeHelper.ExtractBadgeText(group) : string.Empty;
                     existing.WindowHandle = rep.Handle;
                     existing.IsActive = group.Any(w => w.IsForeground);
                     existing.IsMinimized = group.All(w => w.IsMinimized);
                     existing.IsRunning = true;
                     existing.Name = rep.ProcessName;
                     existing.RunningWindows = group;
-                    existing.BadgeText = _config.ShowNotificationBadges ? BadgeHelper.ExtractBadgeText(group) : string.Empty;
+                    existing.BadgeText = newBadge;
+                    if (_config.BounceIconOnAttention && !existing.IsActive &&
+                        !string.IsNullOrEmpty(newBadge) && newBadge != oldBadge)
+                    {
+                        PlayAttentionBounce(existing);
+                    }
                 }
                 else
                 {
@@ -1543,6 +1563,101 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         menu.ShowAtCursor(showBottomCaret: false);
     }
 
+    private void RegisterHotkeysAndShellHook()
+    {
+        if (_hwnd == IntPtr.Zero) return;
+
+        var source = System.Windows.Interop.HwndSource.FromHwnd(_hwnd);
+        source?.AddHook(WndProc);
+
+        Win32.RegisterHotKey(_hwnd, SpotlightHotkeyId, Win32.MOD_ALT | Win32.MOD_NOREPEAT, Win32.VK_SPACE);
+
+        _shellHookMsg = Win32.RegisterWindowMessage("SHELLHOOK");
+        Win32.RegisterShellHookWindow(_hwnd);
+    }
+
+    private void UnregisterHotkeysAndShellHook()
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        Win32.UnregisterHotKey(_hwnd, SpotlightHotkeyId);
+        Win32.DeregisterShellHookWindow(_hwnd);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == SpotlightHotkeyId)
+        {
+            OpenSpotlight();
+            handled = true;
+        }
+        else if (_shellHookMsg != 0 && msg == (int)_shellHookMsg)
+        {
+            int code = wParam.ToInt32();
+            if (_config.BounceIconOnAttention && (code == Win32.HSHELL_FLASH || code == Win32.HSHELL_REDRAW))
+            {
+                IntPtr targetHwnd = lParam;
+                var match = _pinnedItems.Concat(_runningItems)
+                    .FirstOrDefault(i => i.IsRunning && !i.IsActive && i.RunningWindows.Any(w => w.Handle == targetHwnd));
+                if (match is not null)
+                    PlayAttentionBounce(match);
+            }
+        }
+        return IntPtr.Zero;
+    }
+
+    private void OpenSpotlight()
+    {
+        if (!_isPrimaryInstance && Application.Current.MainWindow is MainWindow primary)
+        {
+            primary.OpenSpotlight();
+            return;
+        }
+
+        if (_spotlightWindow is { IsVisible: true })
+        {
+            _spotlightWindow.Close();
+            _spotlightWindow = null;
+            return;
+        }
+
+        _spotlightWindow = new SpotlightWindow(_config, OpenSettings, async () => await RestartDockAsync());
+        _spotlightWindow.Closed += (_, _) => _spotlightWindow = null;
+        _spotlightWindow.ShowCenteredOnActiveScreen();
+    }
+
+    private void PlayAttentionBounce(DockItem item)
+    {
+        if (_isWaveHovering || _isDraggingReorder || Visibility != Visibility.Visible) return;
+
+        var host = FindHostForDockItem(PinnedItemsControl, item) ?? FindHostForDockItem(RunningItemsControl, item);
+        if (host is null || host.IsMouseOver) return;
+
+        var (_, translate) = EnsureMutableTransform(host);
+        bool isVertical = _config.Position is DockPosition.Left or DockPosition.Right;
+        var prop = isVertical ? TranslateTransform.XProperty : TranslateTransform.YProperty;
+
+        var (hop1X, hop1Y) = GetLiftVector(11);
+        var (hop2X, hop2Y) = GetLiftVector(6);
+        double h1 = isVertical ? hop1X : hop1Y;
+        double h2 = isVertical ? hop2X : hop2Y;
+
+        var anim = new DoubleAnimationUsingKeyFrames();
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(h1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(130)), new CubicEase { EasingMode = EasingMode.EaseOut }));
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260)), new CubicEase { EasingMode = EasingMode.EaseIn }));
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(h2, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(380)), new CubicEase { EasingMode = EasingMode.EaseOut }));
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(500)), new CubicEase { EasingMode = EasingMode.EaseIn }));
+        translate.BeginAnimation(prop, anim);
+    }
+
+    private static Border? FindHostForDockItem(ItemsControl control, DockItem target)
+    {
+        int idx = control.Items.IndexOf(target);
+        if (idx < 0) return null;
+        if (control.ItemContainerGenerator.ContainerFromIndex(idx) is not DependencyObject container)
+            return null;
+        return FindIconHost(container);
+    }
+
     private void ExitApp()
     {
         if (!_isPrimaryInstance && Application.Current.MainWindow is MainWindow primary)
@@ -1553,9 +1668,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (_isPrimaryInstance)
         {
+            UnregisterHotkeysAndShellHook();
             TaskbarService.SetTaskbarVisible(true);
         }
 
+        _spotlightWindow?.Close();
         _syncTimer.Stop();
         _previewShowTimer.Stop();
         _previewHideTimer.Stop();
@@ -1582,9 +1699,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_isPrimaryInstance)
         {
+            UnregisterHotkeysAndShellHook();
             TaskbarService.SetTaskbarVisible(true);
         }
 
+        _spotlightWindow?.Close();
         _syncTimer.Stop();
         _previewShowTimer.Stop();
         _previewHideTimer.Stop();

@@ -58,6 +58,7 @@ public partial class SettingsWindow : Window
         ShowRecycleBinCheckBox.IsChecked = _config.ShowRecycleBin;
         HideTaskbarCheckBox.IsChecked = _config.HideWindowsTaskbar;
         LockDraggingCheckBox.IsChecked = _config.LockIconDragging;
+        BounceAttentionCheckBox.IsChecked = _config.BounceIconOnAttention;
         RunAtStartupCheckBox.IsChecked = StartupService.IsEnabled();
 
         UpdateLogoLabels();
@@ -401,6 +402,13 @@ public partial class SettingsWindow : Window
     {
         if (_isInitializing) return;
         _config.LockIconDragging = LockDraggingCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void BounceAttentionCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.BounceIconOnAttention = BounceAttentionCheckBox.IsChecked == true;
         SaveAndNotify();
     }
 
