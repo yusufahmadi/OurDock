@@ -428,7 +428,7 @@
                         </Border>
 
                         <!-- LOOK & BEHAVIOUR: Position & Auto-Hide -->
-                        <Border x:Name="CardBehaviourPosition" Tag="DockBehaviour|position bottom top left right auto hide fullscreen maximized" Style="{StaticResource SettingCard}">
+                        <Border x:Name="CardBehaviourPosition" Tag="DockBehaviour|position bottom top left right auto hide fullscreen maximized system tray peek uia" Style="{StaticResource SettingCard}">
                             <StackPanel>
                                 <TextBlock Text="Dock Position" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="PositionCombo" SelectionChanged="PositionCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
@@ -439,11 +439,18 @@
                                 </ComboBox>
 
                                 <TextBlock Text="Auto-Hide Behavior" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="AutoHideCombo" SelectionChanged="AutoHideCombo_SelectionChanged" Padding="8,6">
+                                <ComboBox x:Name="AutoHideCombo" SelectionChanged="AutoHideCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Never (Always Visible)" Tag="0" />
                                     <ComboBoxItem Content="Hide on Fullscreen (Games / F11 Video)" Tag="1" />
                                     <ComboBoxItem Content="Hide on Fullscreen or Maximized Window" Tag="2" />
                                     <ComboBoxItem Content="Always Auto-Hide (Hover Edge to Show)" Tag="3" />
+                                </ComboBox>
+
+                                <TextBlock Text="System Tray Button (Top Bar)" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="SystemTrayCombo" SelectionChanged="SystemTrayCombo_SelectionChanged" Padding="8,6">
+                                    <ComboBoxItem Content="Quick Tray Peek (Show Windows Tray)" Tag="0" />
+                                    <ComboBoxItem Content="Native Tray Popup (UIA)" Tag="1" />
+                                    <ComboBoxItem Content="Disabled (Hide Button)" Tag="2" />
                                 </ComboBox>
                             </StackPanel>
                         </Border>

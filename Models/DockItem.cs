@@ -67,6 +67,13 @@ public enum TopBarClockFormat
     Custom = 6
 }
 
+public enum SystemTrayMode
+{
+    QuickPeek = 0,
+    NativePopup = 1,
+    Disabled = 2
+}
+
 public sealed class PinnedAppConfig
 {
     public string Name { get; set; } = string.Empty;
@@ -100,6 +107,7 @@ public sealed class DockConfig
     public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Right;
     public TopBarClockFormat TopBarClockFormat { get; set; } = TopBarClockFormat.DateAnd24H;
     public string CustomClockFormat { get; set; } = "ddd, MMM d  HH:mm";
+    public SystemTrayMode SystemTrayMode { get; set; } = SystemTrayMode.QuickPeek;
     public List<PinnedAppConfig> PinnedApps { get; set; } = [];
 }
 
@@ -113,6 +121,7 @@ public sealed class DockItem : INotifyPropertyChanged
     private bool _isSeparator;
     private bool _isRunning;
     private bool _isActive;
+    private bool _isMinimized;
     private IntPtr _windowHandle;
     private ImageSource? _icon;
     private string _badgeText = string.Empty;
@@ -164,6 +173,12 @@ public sealed class DockItem : INotifyPropertyChanged
     {
         get => _isActive;
         set { if (_isActive != value) { _isActive = value; OnPropertyChanged(); } }
+    }
+
+    public bool IsMinimized
+    {
+        get => _isMinimized;
+        set { if (_isMinimized != value) { _isMinimized = value; OnPropertyChanged(); } }
     }
 
     public IntPtr WindowHandle

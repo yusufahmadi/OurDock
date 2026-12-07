@@ -34,6 +34,7 @@ public partial class SettingsWindow : Window
     private void LoadValues()
     {
         AutoHideCombo.SelectedIndex = (int)_config.AutoHideMode;
+        SystemTrayCombo.SelectedIndex = (int)_config.SystemTrayMode;
         PositionCombo.SelectedIndex = (int)_config.Position;
         MultiDisplayCombo.SelectedIndex = (int)_config.MultiDisplayMode;
         BackdropCombo.SelectedIndex = (int)_config.BackdropStyle;
@@ -183,6 +184,16 @@ public partial class SettingsWindow : Window
         if (AutoHideCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
         {
             _config.AutoHideMode = (AutoHideMode)val;
+            SaveAndNotify();
+        }
+    }
+
+    private void SystemTrayCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (SystemTrayCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.SystemTrayMode = (SystemTrayMode)val;
             SaveAndNotify();
         }
     }

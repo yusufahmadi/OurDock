@@ -491,6 +491,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     var primaryMatch = matches.FirstOrDefault(m => m.IsForeground) ?? matches[0];
                     pinned.IsRunning = true;
                     pinned.IsActive = matches.Any(m => m.IsForeground);
+                    pinned.IsMinimized = matches.All(m => m.IsMinimized);
                     pinned.WindowHandle = primaryMatch.Handle;
                     pinned.RunningWindows = matches;
                     pinned.BadgeText = _config.ShowNotificationBadges ? BadgeHelper.ExtractBadgeText(matches) : string.Empty;
@@ -504,6 +505,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 {
                     pinned.IsRunning = false;
                     pinned.IsActive = false;
+                    pinned.IsMinimized = false;
                     pinned.WindowHandle = IntPtr.Zero;
                     pinned.RunningWindows = [];
                     pinned.BadgeText = string.Empty;
@@ -543,6 +545,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 {
                     existing.WindowHandle = rep.Handle;
                     existing.IsActive = group.Any(w => w.IsForeground);
+                    existing.IsMinimized = group.All(w => w.IsMinimized);
                     existing.IsRunning = true;
                     existing.Name = rep.ProcessName;
                     existing.RunningWindows = group;
@@ -557,6 +560,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                         IsPinned = false,
                         IsRunning = true,
                         IsActive = group.Any(w => w.IsForeground),
+                        IsMinimized = group.All(w => w.IsMinimized),
                         WindowHandle = rep.Handle,
                         RunningWindows = group,
                         BadgeText = _config.ShowNotificationBadges ? BadgeHelper.ExtractBadgeText(group) : string.Empty,

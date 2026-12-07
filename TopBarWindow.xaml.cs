@@ -55,6 +55,9 @@ public partial class TopBarWindow : Window
 
         ApplyTheme(config);
         ApplyClockLayout(config);
+        TrayBtn.Visibility = config.SystemTrayMode == SystemTrayMode.Disabled
+            ? Visibility.Collapsed
+            : Visibility.Visible;
 
         var customLogo = IconHelper.LoadCustomImage(config.CustomAppLogoPath);
         if (customLogo is not null)
@@ -128,6 +131,7 @@ public partial class TopBarWindow : Window
         MediaPrevBtn.Foreground = primary;
         MediaPlayBtn.Foreground = primary;
         MediaNextBtn.Foreground = primary;
+        TrayBtn.Foreground = primary;
         ControlCenterBtn.Foreground = primary;
     }
 
@@ -229,6 +233,19 @@ public partial class TopBarWindow : Window
         if (sender is not FrameworkElement anchor) return;
         var popup = new ClockPopupWindow(_config.TopBarTheme);
         popup.ShowBelowAnchor(anchor, _targetScreen, Height);
+    }
+
+    private void TrayBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_config.SystemTrayMode == SystemTrayMode.NativePopup)
+        {
+            var popup = new TrayPopupWindow(_config.TopBarTheme);
+            popup.ShowBelowAnchor(TrayBtn, _targetScreen, Height);
+        }
+        else if (_config.SystemTrayMode == SystemTrayMode.QuickPeek)
+        {
+            TaskbarService.ToggleTrayPeek();
+        }
     }
 
     private void ControlCenter_Click(object sender, RoutedEventArgs e)

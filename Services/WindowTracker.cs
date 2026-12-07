@@ -10,7 +10,8 @@ public sealed record RunningWindowInfo(
     string Title,
     string ExecutablePath,
     string ProcessName,
-    bool IsForeground);
+    bool IsForeground,
+    bool IsMinimized = false);
 
 public static class WindowTracker
 {
@@ -66,7 +67,8 @@ public static class WindowTracker
                 Title: title,
                 ExecutablePath: exePath,
                 ProcessName: friendlyName,
-                IsForeground: hWnd == foreground));
+                IsForeground: hWnd == foreground,
+                IsMinimized: Win32.IsIconic(hWnd)));
 
             return true;
         }, IntPtr.Zero);
