@@ -33,6 +33,19 @@ public static class PowerService
         }
     }
 
+    public static void SignOut()
+    {
+        var result = System.Windows.MessageBox.Show(
+            "Are you sure you want to sign out of Windows now?",
+            "Sign Out",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+
+        if (result == MessageBoxResult.Yes)
+            RunShutdown("/l");
+    }
+
     public static void RestartWindows()
     {
         var result = System.Windows.MessageBox.Show(

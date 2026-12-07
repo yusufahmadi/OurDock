@@ -117,7 +117,8 @@ public sealed class DockConfig
         "Spotlight",
         "SystemTray",
         "ControlCenter",
-        "Clock"
+        "Clock",
+        "Profile"
     ];
     public List<PinnedAppConfig> PinnedApps { get; set; } = [];
 }

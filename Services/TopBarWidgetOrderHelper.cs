@@ -10,7 +10,8 @@ public static class TopBarWidgetOrderHelper
         "Spotlight",
         "SystemTray",
         "ControlCenter",
-        "Clock"
+        "Clock",
+        "Profile"
     ];
 
     public static List<string> Normalize(IEnumerable<string>? configured)

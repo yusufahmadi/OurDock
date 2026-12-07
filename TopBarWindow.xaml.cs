@@ -45,7 +45,8 @@ public partial class TopBarWindow : Window
             ["Spotlight"] = SpotlightBtn,
             ["SystemTray"] = TrayBtn,
             ["ControlCenter"] = ControlCenterBtn,
-            ["Clock"] = RightClockText
+            ["Clock"] = RightClockText,
+            ["Profile"] = ProfileBtn
         };
 
         foreach (var widget in _rightWidgetsByKey.Values)
@@ -55,6 +56,8 @@ public partial class TopBarWindow : Window
             widget.PreviewMouseLeftButtonUp += RightWidget_PreviewMouseLeftButtonUp;
             widget.LostMouseCapture += RightWidget_LostMouseCapture;
         }
+
+        LoadProfileBadge();
 
         _tickTimer = new DispatcherTimer
         {
@@ -288,7 +291,7 @@ public partial class TopBarWindow : Window
     }
 
     private static bool IsCompactIconButton(FrameworkElement el)
-        => el.Tag is string key && key is "Spotlight" or "SystemTray" or "ControlCenter";
+        => el.Tag is string key && key is "Spotlight" or "SystemTray" or "ControlCenter" or "Profile";
 
     private void UpdateRightWidgetMargins()
     {
@@ -523,6 +526,27 @@ public partial class TopBarWindow : Window
         var popup = new ControlCenterWindow(_config.TopBarTheme);
         popup.AudioStateChanged += UpdateVolumeBadge;
         popup.ShowBelowAnchor(ControlCenterBtn, _targetScreen, Height);
+    }
+
+    private void LoadProfileBadge()
+    {
+        var profile = UserProfileService.GetProfile();
+        ProfileInitialText.Text = profile.Initial;
+        ProfileBtn.ToolTip = $"{profile.DisplayName} ({profile.MachineName}) — Profile & Power";
+        if (profile.Avatar is not null)
+        {
+            ProfileAvatarImage.Source = profile.Avatar;
+            ProfileAvatarImage.Visibility = Visibility.Visible;
+            ProfileInitialText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void ProfileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_suppressClickAfterDrag) return;
+        var popup = new UserProfilePopupWindow(_config.TopBarTheme);
+        popup.PreferencesRequested += () => PreferencesRequested?.Invoke();
+        popup.ShowBelowAnchor(ProfileBtn, _targetScreen, Height);
     }
 
     private void ControlCenter_MouseWheel(object sender, MouseWheelEventArgs e)

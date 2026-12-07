@@ -185,6 +185,43 @@
                            ToolTip="Open Calendar &amp; Clock"
                            MouseLeftButtonUp="Clock_Click"
                            VerticalAlignment="Center" />
+
+                <!-- User Profile Button -->
+                <Button x:Name="ProfileBtn"
+                        Tag="Profile"
+                        Style="{StaticResource TopBarButtonStyle}"
+                        Click="ProfileBtn_Click"
+                        ToolTip="User Profile &amp; Power"
+                        Padding="4,1"
+                        VerticalAlignment="Center">
+                    <Grid Width="18" Height="18">
+                        <Ellipse Stroke="#38FFFFFF" StrokeThickness="1">
+                            <Ellipse.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#FF0A84FF" Offset="0" />
+                                    <GradientStop Color="#FF5E5CE6" Offset="1" />
+                                </LinearGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                        <TextBlock x:Name="ProfileInitialText"
+                                   Text="U"
+                                   Foreground="White"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                        <Image x:Name="ProfileAvatarImage"
+                               Width="18"
+                               Height="18"
+                               Stretch="UniformToFill"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               Visibility="Collapsed">
+                            <Image.Clip>
+                                <EllipseGeometry Center="9,9" RadiusX="9" RadiusY="9" />
+                            </Image.Clip>
+                        </Image>
+                    </Grid>
+                </Button>
             </StackPanel>
         </Grid>
     </Border>
