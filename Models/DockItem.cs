@@ -35,6 +35,13 @@ public enum MultiDisplayMode
     AllDisplays = 2
 }
 
+public enum BackdropStyle
+{
+    SolidGlass = 0,
+    Acrylic = 1,
+    Mica = 2
+}
+
 public sealed class PinnedAppConfig
 {
     public string Name { get; set; } = string.Empty;
@@ -56,6 +63,7 @@ public sealed class DockConfig
     public DockAnimationStyle AnimationStyle { get; set; } = DockAnimationStyle.ScaleUp;
     public DockPosition Position { get; set; } = DockPosition.Bottom;
     public MultiDisplayMode MultiDisplayMode { get; set; } = MultiDisplayMode.PrimaryOnly;
+    public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.Acrylic;
     public List<PinnedAppConfig> PinnedApps { get; set; } = [];
 }
 

@@ -27,6 +27,7 @@ public partial class SettingsWindow : Window
         AutoHideCombo.SelectedIndex = (int)_config.AutoHideMode;
         PositionCombo.SelectedIndex = (int)_config.Position;
         MultiDisplayCombo.SelectedIndex = (int)_config.MultiDisplayMode;
+        BackdropCombo.SelectedIndex = (int)_config.BackdropStyle;
         AnimationCombo.SelectedIndex = (int)_config.AnimationStyle;
 
         IconSizeSlider.Value = Math.Clamp(_config.IconSize, 20, 64);
@@ -102,6 +103,16 @@ public partial class SettingsWindow : Window
         if (MultiDisplayCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
         {
             _config.MultiDisplayMode = (MultiDisplayMode)val;
+            SaveAndNotify();
+        }
+    }
+
+    private void BackdropCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (BackdropCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.BackdropStyle = (BackdropStyle)val;
             SaveAndNotify();
         }
     }

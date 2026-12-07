@@ -122,6 +122,16 @@
                             <ComboBoxItem Content="All Displays" Tag="2" />
                         </ComboBox>
 
+                        <TextBlock Text="Backdrop Style" FontSize="12" Margin="0,0,0,6" />
+                        <ComboBox x:Name="BackdropCombo"
+                                  SelectionChanged="BackdropCombo_SelectionChanged"
+                                  Padding="8,6"
+                                  Margin="0,0,0,12">
+                            <ComboBoxItem Content="Solid Glass (No Blur)" Tag="0" />
+                            <ComboBoxItem Content="Windows 11 Acrylic Blur" Tag="1" />
+                            <ComboBoxItem Content="Windows 11 Mica" Tag="2" />
+                        </ComboBox>
+
                         <TextBlock Text="Hover Animation Style" FontSize="12" Margin="0,0,0,6" />
                         <ComboBox x:Name="AnimationCombo"
                                   SelectionChanged="AnimationCombo_SelectionChanged"

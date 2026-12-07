@@ -36,6 +36,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private SettingsWindow? _settingsWindow;
     private DockMenuWindow? _activeMenuWindow;
     private WindowPreviewPopup? _previewPopup;
+    private BlurBackdropWindow? _backdropWindow;
     private readonly DispatcherTimer _previewShowTimer;
     private readonly DispatcherTimer _previewHideTimer;
     private DockItem? _hoveredPreviewItem;
@@ -167,7 +168,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         await SyncWindowsAsync();
         _syncTimer.Start();
 
-        SizeChanged += (_, _) => PositionDock();
+        SizeChanged += (_, _) => { PositionDock(); SyncBackdrop(); };
+        LocationChanged += (_, _) => SyncBackdrop();
     }
 
     internal void ApplyExternalConfig(DockConfig config)
@@ -226,8 +228,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _ => new Thickness(20, 24, 20, 8)
         };
 
-        byte alpha = (byte)(Math.Clamp(_config.DockOpacity, 0.25, 1.0) * 255);
+        double rawAlpha = Math.Clamp(_config.DockOpacity, 0.25, 1.0);
+        double effectiveAlpha = _config.BackdropStyle == BackdropStyle.SolidGlass
+            ? rawAlpha
+            : rawAlpha * 0.45;
+        byte alpha = (byte)(effectiveAlpha * 255);
         DockPill.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x1A, 0x1C, 0x23));
+
+        if (_config.BackdropStyle != BackdropStyle.SolidGlass)
+        {
+            _backdropWindow ??= new BlurBackdropWindow();
+            _backdropWindow.ApplyBackdrop(_config.BackdropStyle);
+        }
+        else
+        {
+            _backdropWindow?.Hide();
+        }
 
         if (_isPrimaryInstance)
         {
@@ -238,6 +254,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         PositionDock();
+        SyncBackdrop();
+    }
+
+    private void SyncBackdrop()
+    {
+        if (_backdropWindow is null || _hwnd == IntPtr.Zero) return;
+        if (Visibility != Visibility.Visible || _config.BackdropStyle == BackdropStyle.SolidGlass)
+        {
+            if (_backdropWindow.IsVisible)
+                _backdropWindow.Hide();
+            return;
+        }
+
+        _backdropWindow.SyncToPill(DockPill, _hwnd, PillCornerRadius.TopLeft);
     }
 
     private void SyncMultiDisplayWindows()
@@ -336,7 +366,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     return;
 
                 if (Visibility == Visibility.Visible)
+                {
                     Visibility = Visibility.Hidden;
+                    _backdropWindow?.Hide();
+                }
                 return;
             }
 
@@ -345,6 +378,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 _hideGraceUntil = DateTime.UtcNow.AddSeconds(1.5);
                 Visibility = Visibility.Visible;
                 PositionDock(targetScreen);
+                SyncBackdrop();
             }
 
             var matchedHandles = new HashSet<IntPtr>();
@@ -1121,6 +1155,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _previewShowTimer.Stop();
         _previewHideTimer.Stop();
         _previewPopup?.Close();
+        _backdropWindow?.Close();
         StopWaveRendering();
         _settingsWindow?.Close();
         foreach (var sec in _secondaryDocks)
@@ -1141,6 +1176,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _previewShowTimer.Stop();
         _previewHideTimer.Stop();
         _previewPopup?.Close();
+        _backdropWindow?.Close();
         StopWaveRendering();
         if (_trayIcon is not null)
         {
