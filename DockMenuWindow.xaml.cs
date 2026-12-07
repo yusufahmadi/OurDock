@@ -104,7 +104,13 @@ public partial class DockMenuWindow : Window
             double w = ActualWidth;
             double h = ActualHeight;
 
-            var workArea = SystemParameters.WorkArea;
+            var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(pt.X, pt.Y));
+            var rawWa = screen.WorkingArea;
+            var workArea = new Rect(
+                rawWa.Left * dpiX,
+                rawWa.Top * dpiY,
+                rawWa.Width * dpiX,
+                rawWa.Height * dpiY);
             double left = cursorX - 28;
             double top = cursorY - h - 6;
 

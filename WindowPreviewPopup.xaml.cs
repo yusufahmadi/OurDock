@@ -206,7 +206,14 @@ public partial class WindowPreviewPopup : Window
                 break;
         }
 
-        var wa = SystemParameters.WorkArea;
+        var screen = System.Windows.Forms.Screen.FromPoint(
+            new System.Drawing.Point((int)Math.Round(screenPt.X), (int)Math.Round(screenPt.Y)));
+        var rawWa = screen.WorkingArea;
+        var wa = new Rect(
+            rawWa.Left * dpiX,
+            rawWa.Top * dpiY,
+            rawWa.Width * dpiX,
+            rawWa.Height * dpiY);
         if (left + w > wa.Right - 8) left = wa.Right - w - 8;
         if (left < wa.Left + 8) left = wa.Left + 8;
         if (top + h > wa.Bottom - 8) top = wa.Bottom - h - 8;

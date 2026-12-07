@@ -12,6 +12,7 @@ namespace OurDock.Services;
 public static class IconHelper
 {
     private static readonly ConcurrentDictionary<string, ImageSource?> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object ShellIconLock = new();
 
     public static ImageSource? GetIconForExecutable(string? exePath, IntPtr hWnd = default)
     {
@@ -57,12 +58,16 @@ public static class IconHelper
         {
             var shfi = new Win32.SHFILEINFO();
             uint flags = Win32.SHGFI_ICON | Win32.SHGFI_LARGEICON;
-            IntPtr res = Win32.SHGetFileInfo(
-                path,
-                0,
-                ref shfi,
-                (uint)System.Runtime.InteropServices.Marshal.SizeOf<Win32.SHFILEINFO>(),
-                flags);
+            IntPtr res;
+            lock (ShellIconLock)
+            {
+                res = Win32.SHGetFileInfo(
+                    path,
+                    0,
+                    ref shfi,
+                    (uint)System.Runtime.InteropServices.Marshal.SizeOf<Win32.SHFILEINFO>(),
+                    flags);
+            }
 
             if (res == IntPtr.Zero || shfi.hIcon == IntPtr.Zero)
                 return null;
