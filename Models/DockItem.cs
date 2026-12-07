@@ -48,6 +48,7 @@ public sealed class PinnedAppConfig
     public string ExecutablePath { get; set; } = string.Empty;
     public string Arguments { get; set; } = string.Empty;
     public string CustomIconPath { get; set; } = string.Empty;
+    public bool IsSeparator { get; set; } = false;
 }
 
 public sealed class DockConfig
@@ -58,6 +59,7 @@ public sealed class DockConfig
     public double BottomOffset { get; set; } = 6;
     public bool ShowEndTaskInMenu { get; set; } = false;
     public bool ShowStartButton { get; set; } = true;
+    public bool LockIconDragging { get; set; } = false;
     public string CustomAppLogoPath { get; set; } = string.Empty;
     public string CustomStartLogoPath { get; set; } = string.Empty;
     public DockAnimationStyle AnimationStyle { get; set; } = DockAnimationStyle.ScaleUp;
@@ -74,6 +76,7 @@ public sealed class DockItem : INotifyPropertyChanged
     private string _arguments = string.Empty;
     private bool _isPinned;
     private bool _isStartButton;
+    private bool _isSeparator;
     private bool _isRunning;
     private bool _isActive;
     private IntPtr _windowHandle;
@@ -108,6 +111,12 @@ public sealed class DockItem : INotifyPropertyChanged
     {
         get => _isStartButton;
         set { if (_isStartButton != value) { _isStartButton = value; OnPropertyChanged(); } }
+    }
+
+    public bool IsSeparator
+    {
+        get => _isSeparator;
+        set { if (_isSeparator != value) { _isSeparator = value; OnPropertyChanged(); } }
     }
 
     public bool IsRunning

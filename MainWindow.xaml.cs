@@ -47,6 +47,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private System.Windows.Point _waveCursorPos;
     private DateTime _hideGraceUntil = DateTime.MinValue;
     private string _lastScreenDevice = string.Empty;
+    private System.Windows.Point _dragStartPoint;
+    private DockItem? _draggedItem;
+    private bool _isDraggingReorder;
+    private bool _wasReordered;
 
     private double _tileSize = 48;
     private double _imageSize = 38;
@@ -327,6 +331,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         foreach (var app in _config.PinnedApps)
         {
+            if (app.IsSeparator)
+            {
+                _pinnedItems.Add(new DockItem
+                {
+                    Name = "Separator",
+                    IsPinned = true,
+                    IsSeparator = true
+                });
+                continue;
+            }
+
             _pinnedItems.Add(new DockItem
             {
                 Name = app.Name,
@@ -384,7 +399,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var matchedHandles = new HashSet<IntPtr>();
             foreach (var pinned in _pinnedItems)
             {
-                if (pinned.IsStartButton) continue;
+                if (pinned.IsStartButton || pinned.IsSeparator) continue;
 
                 var matches = windows.Where(w =>
                     !string.IsNullOrEmpty(w.ExecutablePath) &&
@@ -526,10 +541,115 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         };
     }
 
+    private void DockItem_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_config.LockIconDragging) return;
+        if (sender is not FrameworkElement { DataContext: DockItem item }) return;
+        if (!item.IsPinned || item.IsStartButton) return;
+
+        _dragStartPoint = e.GetPosition(DockPill);
+        _draggedItem = item;
+        _isDraggingReorder = false;
+        _wasReordered = false;
+    }
+
+    private void DockItem_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_draggedItem is null || e.LeftButton != MouseButtonState.Pressed) return;
+        if (sender is not FrameworkElement container) return;
+
+        var currentPos = e.GetPosition(DockPill);
+        if (!_isDraggingReorder)
+        {
+            if (Math.Abs(currentPos.X - _dragStartPoint.X) < 6 &&
+                Math.Abs(currentPos.Y - _dragStartPoint.Y) < 6)
+            {
+                return;
+            }
+
+            _isDraggingReorder = true;
+            _wasReordered = true;
+            _previewShowTimer.Stop();
+            _previewPopup?.HidePreview();
+            container.CaptureMouse();
+        }
+
+        int currentIdx = _pinnedItems.IndexOf(_draggedItem);
+        int startOffset = _config.ShowStartButton ? 1 : 0;
+        if (currentIdx < startOffset) return;
+
+        int targetIdx = GetPinnedIndexAtPosition(e.GetPosition(PinnedItemsControl));
+        if (targetIdx < startOffset || targetIdx == currentIdx || targetIdx >= _pinnedItems.Count)
+            return;
+
+        _pinnedItems.Move(currentIdx, targetIdx);
+
+        int cfgFrom = currentIdx - startOffset;
+        int cfgTo = targetIdx - startOffset;
+        if (cfgFrom >= 0 && cfgFrom < _config.PinnedApps.Count &&
+            cfgTo >= 0 && cfgTo < _config.PinnedApps.Count)
+        {
+            var moved = _config.PinnedApps[cfgFrom];
+            _config.PinnedApps.RemoveAt(cfgFrom);
+            _config.PinnedApps.Insert(cfgTo, moved);
+        }
+    }
+
+    private void DockItem_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement container && container.IsMouseCaptured)
+            container.ReleaseMouseCapture();
+
+        if (_isDraggingReorder)
+        {
+            _isDraggingReorder = false;
+            _draggedItem = null;
+            ConfigManager.Save(_config);
+            foreach (var sec in _secondaryDocks)
+                sec.ApplyExternalConfig(_config);
+            e.Handled = true;
+            return;
+        }
+
+        _draggedItem = null;
+    }
+
+    private int GetPinnedIndexAtPosition(System.Windows.Point posInItemsControl)
+    {
+        bool isVertical = _config.Position is DockPosition.Left or DockPosition.Right;
+
+        for (int i = 0; i < _pinnedItems.Count; i++)
+        {
+            if (PinnedItemsControl.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement elem)
+                continue;
+
+            var topLeft = elem.TransformToAncestor(PinnedItemsControl).Transform(new System.Windows.Point(0, 0));
+            if (isVertical)
+            {
+                if (posInItemsControl.Y >= topLeft.Y && posInItemsControl.Y <= topLeft.Y + elem.ActualHeight)
+                    return i;
+            }
+            else
+            {
+                if (posInItemsControl.X >= topLeft.X && posInItemsControl.X <= topLeft.X + elem.ActualWidth)
+                    return i;
+            }
+        }
+
+        return -1;
+    }
+
     private void DockItem_Click(object sender, MouseButtonEventArgs e)
     {
+        if (_wasReordered)
+        {
+            _wasReordered = false;
+            return;
+        }
+
         if (sender is not FrameworkElement container || container.DataContext is not DockItem item)
             return;
+        if (item.IsSeparator) return;
 
         _hideGraceUntil = DateTime.UtcNow.AddSeconds(2.0);
         _previewShowTimer.Stop();
@@ -565,8 +685,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void DockItem_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (_activeMenuWindow is not null) return;
+        if (_activeMenuWindow is not null || _isDraggingReorder) return;
         if (sender is not FrameworkElement container) return;
+        if (container.DataContext is DockItem { IsSeparator: true }) return;
 
         _previewHideTimer.Stop();
         if (container.DataContext is DockItem item &&
@@ -861,6 +982,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         var menu = new DockMenuWindow();
 
+        if (item.IsSeparator)
+        {
+            menu.AddItem("Remove separator", async () => await RemoveSeparatorAsync(item));
+            menu.AddSeparator();
+            menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
+            menu.AddItem("Preferences", OpenSettings);
+            menu.AddItem("Quit", ExitApp, isDestructive: true);
+
+            ShowDockMenuWindow(menu);
+            e.Handled = true;
+            return;
+        }
+
         if (item.IsStartButton)
         {
             menu.AddItem("Open Start Menu", OpenWindowsStartMenu);
@@ -873,8 +1007,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     sec.ApplyExternalConfig(_config);
             });
             menu.AddSeparator();
-            menu.AddItem("OurDock Settings...", OpenSettings);
-            menu.AddItem("Exit OurDock", ExitApp, isDestructive: true);
+            menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
+            menu.AddItem("Preferences", OpenSettings);
+            menu.AddItem("Quit", ExitApp, isDestructive: true);
 
             ShowDockMenuWindow(menu);
             e.Handled = true;
@@ -902,8 +1037,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         menu.AddSeparator();
-        menu.AddItem("OurDock Settings...", OpenSettings);
-        menu.AddItem("Exit OurDock", ExitApp, isDestructive: true);
+        menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
+        menu.AddItem("Preferences", OpenSettings);
+        menu.AddItem("Quit", ExitApp, isDestructive: true);
 
         ShowDockMenuWindow(menu);
         e.Handled = true;
@@ -912,11 +1048,77 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void Dock_RightClick(object sender, MouseButtonEventArgs e)
     {
         var menu = new DockMenuWindow();
-        menu.AddItem("OurDock Settings...", OpenSettings);
-        menu.AddItem("Exit OurDock", ExitApp, isDestructive: true);
+        menu.AddItem("Add an app icon", async () => await AddAppFromDialogAsync());
+        menu.AddItem("Add a separator", async () => await AddSeparatorAsync());
+        menu.AddSeparator();
+        menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
+        menu.AddItem("Restart dock", async () => await RestartDockAsync());
+        menu.AddItem("Preferences", OpenSettings);
+        menu.AddItem("Quit", ExitApp, isDestructive: true);
 
         ShowDockMenuWindow(menu);
         e.Handled = true;
+    }
+
+    private async Task AddAppFromDialogAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Applications & Shortcuts (*.exe;*.lnk)|*.exe;*.lnk|All Files (*.*)|*.*",
+            Title = "Add Application to OurDock"
+        };
+
+        if (dialog.ShowDialog() != true) return;
+        var (targetPath, args, name) = ShortcutResolver.Resolve(dialog.FileName);
+        await PinExecutableAsync(targetPath, args, name);
+    }
+
+    private async Task AddSeparatorAsync()
+    {
+        _config.PinnedApps.Add(new PinnedAppConfig
+        {
+            Name = "─── Separator ───",
+            IsSeparator = true
+        });
+        ConfigManager.Save(_config);
+        LoadPinnedApps();
+        foreach (var sec in _secondaryDocks)
+            sec.ApplyExternalConfig(_config);
+        await SyncWindowsAsync();
+    }
+
+    private async Task RemoveSeparatorAsync(DockItem item)
+    {
+        int idx = _pinnedItems.IndexOf(item);
+        int startOffset = _config.ShowStartButton ? 1 : 0;
+        int cfgIdx = idx - startOffset;
+        if (cfgIdx >= 0 && cfgIdx < _config.PinnedApps.Count && _config.PinnedApps[cfgIdx].IsSeparator)
+        {
+            _config.PinnedApps.RemoveAt(cfgIdx);
+            ConfigManager.Save(_config);
+            LoadPinnedApps();
+            foreach (var sec in _secondaryDocks)
+                sec.ApplyExternalConfig(_config);
+            await SyncWindowsAsync();
+        }
+    }
+
+    private void ToggleLockIconDragging()
+    {
+        _config.LockIconDragging = !_config.LockIconDragging;
+        ConfigManager.Save(_config);
+        foreach (var sec in _secondaryDocks)
+            sec.ApplyExternalConfig(_config);
+    }
+
+    private async Task RestartDockAsync()
+    {
+        _config = ConfigManager.Load();
+        ApplyVisualConfig();
+        ResetAllDockHosts();
+        LoadPinnedApps();
+        SyncMultiDisplayWindows();
+        await SyncWindowsAsync();
     }
 
     private void ShowHoveredPreview()
@@ -1130,7 +1332,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void ShowTrayContextMenu()
     {
         var menu = new DockMenuWindow();
-        menu.AddItem("OurDock Settings...", OpenSettings);
+        menu.AddItem("Preferences", OpenSettings);
+        menu.AddItem("Restart dock", async () => await RestartDockAsync());
         menu.AddItem("Open Config Folder", () =>
         {
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OurDock");
@@ -1138,9 +1341,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
         });
         menu.AddSeparator();
-        menu.AddItem("Exit OurDock", ExitApp, isDestructive: true);
+        menu.AddItem("Quit", ExitApp, isDestructive: true);
 
-        ShowDockMenuWindow(menu);
+        _activeMenuWindow?.Close();
+        _activeMenuWindow = menu;
+        menu.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_activeMenuWindow, menu))
+                _activeMenuWindow = null;
+        };
+        menu.ShowAtCursor(showBottomCaret: false);
     }
 
     private void ExitApp()

@@ -23,15 +23,52 @@
             <Grid Margin="{Binding DataContext.ItemMargin, RelativeSource={RelativeSource AncestorType=Window}}"
                   Background="Transparent"
                   Cursor="Hand"
-                  ToolTip="{Binding Name}"
+                  PreviewMouseLeftButtonDown="DockItem_PreviewMouseLeftButtonDown"
+                  PreviewMouseMove="DockItem_PreviewMouseMove"
+                  PreviewMouseLeftButtonUp="DockItem_PreviewMouseLeftButtonUp"
                   MouseLeftButtonUp="DockItem_Click"
                   MouseRightButtonUp="DockItem_RightClick"
                   MouseEnter="DockItem_MouseEnter"
                   MouseLeave="DockItem_MouseLeave">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="ToolTip" Value="{Binding Name}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                                <Setter Property="ToolTip" Value="{x:Null}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="6" />
                 </Grid.RowDefinitions>
+
+                <!-- Custom Separator Visual (matches DockSeparator proportions) -->
+                <Border Grid.Row="0"
+                        Background="#38FFFFFF"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Setter Property="Width" Value="1" />
+                            <Setter Property="Height" Value="{Binding Height, ElementName=DockSeparator}" />
+                            <Setter Property="Margin" Value="1,0,1,0" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding DataContext.DockOrientation, RelativeSource={RelativeSource AncestorType=Window}}" Value="Vertical">
+                                    <Setter Property="Width" Value="{Binding Width, ElementName=DockSeparator}" />
+                                    <Setter Property="Height" Value="1" />
+                                    <Setter Property="Margin" Value="0,1,0,1" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                </Border>
 
                 <Border x:Name="IconHost"
                         Grid.Row="0"
@@ -42,6 +79,16 @@
                         BorderBrush="Transparent"
                         BorderThickness="1.5"
                         RenderTransformOrigin="0.5,0.5">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <Border.RenderTransform>
                         <TransformGroup>
                             <ScaleTransform ScaleX="1" ScaleY="1" />

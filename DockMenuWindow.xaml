@@ -11,12 +11,24 @@
         Deactivated="Window_Deactivated"
         KeyDown="Window_KeyDown">
 
-    <Border CornerRadius="12"
-            Background="#F01B1E26"
-            BorderBrush="#3CFFFFFF"
-            BorderThickness="1"
-            Padding="5"
-            MinWidth="190">
-        <StackPanel x:Name="ItemsPanel" />
-    </Border>
+    <StackPanel>
+        <Border CornerRadius="10"
+                Background="#F21A1D24"
+                BorderBrush="#42FFFFFF"
+                BorderThickness="1"
+                Padding="4"
+                MinWidth="176">
+            <StackPanel x:Name="ItemsPanel" />
+        </Border>
+
+        <!-- Subtle pointer caret pointing down toward the dock -->
+        <Polygon x:Name="BottomCaret"
+                 Points="0,0 14,0 7,7"
+                 Fill="#F21A1D24"
+                 Stroke="#42FFFFFF"
+                 StrokeThickness="1"
+                 HorizontalAlignment="Left"
+                 Margin="22,-1,0,0"
+                 Visibility="Collapsed" />
+    </StackPanel>
 </Window>

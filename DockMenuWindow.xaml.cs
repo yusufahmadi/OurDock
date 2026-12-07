@@ -19,32 +19,49 @@ public partial class DockMenuWindow : Window
         InitializeComponent();
     }
 
-    public void AddItem(string text, Action onClick, bool isDestructive = false)
+    public void AddItem(string text, Action onClick, bool isDestructive = false, bool? isChecked = null)
     {
+        var normalBrush = isDestructive
+            ? new SolidColorBrush(Color.FromRgb(0xFF, 0x7B, 0x7B))
+            : new SolidColorBrush(Color.FromRgb(0xF0, 0xF2, 0xF5));
+
+        var prefix = isChecked switch
+        {
+            true => "✓  ",
+            false => "     ",
+            null => string.Empty
+        };
+
         var label = new TextBlock
         {
-            Text = text,
-            Foreground = isDestructive
-                ? new SolidColorBrush(Color.FromRgb(0xFF, 0x7B, 0x7B))
-                : new SolidColorBrush(Color.FromRgb(0xF0, 0xF2, 0xF5)),
-            FontSize = 12.5,
+            Text = prefix + text,
+            Foreground = normalBrush,
+            FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center
         };
 
         var row = new Border
         {
-            CornerRadius = new CornerRadius(7),
+            CornerRadius = new CornerRadius(6),
             Background = System.Windows.Media.Brushes.Transparent,
-            Padding = new Thickness(11, 7, 11, 7),
-            Margin = new Thickness(0, 1, 0, 1),
+            Padding = new Thickness(10, 4.5, 12, 4.5),
+            Margin = new Thickness(0),
             Cursor = Cursors.Hand,
             Child = label
         };
 
         row.MouseEnter += (_, _) =>
-            row.Background = new SolidColorBrush(Color.FromArgb(0x2D, 0xFF, 0xFF, 0xFF));
+        {
+            row.Background = isDestructive
+                ? new SolidColorBrush(Color.FromRgb(0xD9, 0x38, 0x38))
+                : new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF));
+            label.Foreground = System.Windows.Media.Brushes.White;
+        };
         row.MouseLeave += (_, _) =>
+        {
             row.Background = System.Windows.Media.Brushes.Transparent;
+            label.Foreground = normalBrush;
+        };
         row.MouseLeftButtonUp += (_, _) =>
         {
             CloseSafely();
@@ -60,12 +77,14 @@ public partial class DockMenuWindow : Window
         {
             Height = 1,
             Background = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
-            Margin = new Thickness(6, 4, 6, 4)
+            Margin = new Thickness(6, 3, 6, 3)
         });
     }
 
-    public void ShowAtCursor()
+    public void ShowAtCursor(bool showBottomCaret = true)
     {
+        BottomCaret.Visibility = showBottomCaret ? Visibility.Visible : Visibility.Collapsed;
+
         // Show invisibly first so SizeToContent computes exact ActualWidth/ActualHeight
         Opacity = 0;
         Left = -10000;
@@ -86,17 +105,26 @@ public partial class DockMenuWindow : Window
             double h = ActualHeight;
 
             var workArea = SystemParameters.WorkArea;
-            double left = cursorX;
-            double top = cursorY - h - 8;
+            double left = cursorX - 28;
+            double top = cursorY - h - 6;
 
             if (top < workArea.Top + 6)
+            {
                 top = cursorY + 8;
+                BottomCaret.Visibility = Visibility.Collapsed;
+            }
             if (top + h > workArea.Bottom - 6)
                 top = workArea.Bottom - h - 6;
             if (left + w > workArea.Right - 6)
                 left = workArea.Right - w - 6;
             if (left < workArea.Left + 6)
                 left = workArea.Left + 6;
+
+            if (BottomCaret.Visibility == Visibility.Visible)
+            {
+                double caretLeft = Math.Clamp(cursorX - left - 7, 14, Math.Max(14, w - 28));
+                BottomCaret.Margin = new Thickness(caretLeft, -1, 0, 0);
+            }
 
             Left = left;
             Top = top;
