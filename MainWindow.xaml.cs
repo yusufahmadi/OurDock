@@ -272,7 +272,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (isVertical)
         {
-            DockSeparator.Width = Math.Max(16, TileSize * 0.65);
+            StartSeparator.Width = Math.Max(16, TileSize * 0.65);
+            StartSeparator.Height = 1;
+            StartSeparator.Margin = new Thickness(0, 6, 0, 6);
+
+            DockSeparator.Width = StartSeparator.Width;
             DockSeparator.Height = 1;
             DockSeparator.Margin = new Thickness(0, 6, 0, 6);
 
@@ -282,8 +286,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else
         {
+            StartSeparator.Width = 1;
+            StartSeparator.Height = Math.Max(18, TileSize * 0.65);
+            StartSeparator.Margin = new Thickness(6, 0, 6, 2);
+
             DockSeparator.Width = 1;
-            DockSeparator.Height = Math.Max(18, TileSize * 0.65);
+            DockSeparator.Height = StartSeparator.Height;
             DockSeparator.Margin = new Thickness(6, 0, 6, 2);
 
             RecycleBinSeparator.Width = 1;
@@ -488,36 +496,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return Screen.PrimaryScreen ?? Screen.AllScreens[0];
     }
 
-    private int GetPinnedStartOffset()
-        => (_config.ShowStartButton && _config.PinnedApps.Count > 0)
-            ? 2
-            : (_config.ShowStartButton ? 1 : 0);
-
     private void LoadPinnedApps()
     {
         _pinnedItems.Clear();
 
+        StartButtonContainer.Visibility = _config.ShowStartButton ? Visibility.Visible : Visibility.Collapsed;
+        StartSeparator.Visibility = (_config.ShowStartButton && _config.PinnedApps.Count > 0)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         if (_config.ShowStartButton)
         {
-            _pinnedItems.Add(new DockItem
-            {
-                Name = "Start",
-                IsPinned = true,
-                IsStartButton = true,
-                Icon = IconHelper.LoadCustomImage(_config.CustomStartLogoPath)
-                       ?? IconHelper.CreateDefaultWindowsStartIcon()
-            });
-
-            if (_config.PinnedApps.Count > 0)
-            {
-                _pinnedItems.Add(new DockItem
-                {
-                    Name = "Start Separator",
-                    IsPinned = true,
-                    IsStartButton = true,
-                    IsSeparator = true
-                });
-            }
+            StartButtonImage.Source = IconHelper.LoadCustomImage(_config.CustomStartLogoPath)
+                                      ?? IconHelper.CreateDefaultWindowsStartIcon();
         }
 
         foreach (var app in _config.PinnedApps)
@@ -798,23 +788,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         int currentIdx = _pinnedItems.IndexOf(_draggedItem);
-        int startOffset = GetPinnedStartOffset();
-        if (currentIdx < startOffset) return;
+        if (currentIdx < 0) return;
 
         int targetIdx = GetPinnedIndexAtPosition(e.GetPosition(PinnedItemsControl));
-        if (targetIdx < startOffset || targetIdx == currentIdx || targetIdx >= _pinnedItems.Count)
+        if (targetIdx < 0 || targetIdx == currentIdx || targetIdx >= _pinnedItems.Count)
             return;
 
         _pinnedItems.Move(currentIdx, targetIdx);
 
-        int cfgFrom = currentIdx - startOffset;
-        int cfgTo = targetIdx - startOffset;
-        if (cfgFrom >= 0 && cfgFrom < _config.PinnedApps.Count &&
-            cfgTo >= 0 && cfgTo < _config.PinnedApps.Count)
+        if (currentIdx < _config.PinnedApps.Count && targetIdx < _config.PinnedApps.Count)
         {
-            var moved = _config.PinnedApps[cfgFrom];
-            _config.PinnedApps.RemoveAt(cfgFrom);
-            _config.PinnedApps.Insert(cfgTo, moved);
+            var moved = _config.PinnedApps[currentIdx];
+            _config.PinnedApps.RemoveAt(currentIdx);
+            _config.PinnedApps.Insert(targetIdx, moved);
         }
     }
 
@@ -1100,6 +1086,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private List<Border> GetAllDockIconHosts()
     {
         var list = new List<Border>();
+        if (StartButtonContainer.Visibility == Visibility.Visible)
+            list.Add(StartButtonIconHost);
         CollectHosts(PinnedItemsControl, list);
         CollectHosts(RunningItemsControl, list);
         if (RecycleBinContainer.Visibility == Visibility.Visible)
@@ -1391,14 +1379,43 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         await SyncWindowsAsync();
     }
 
+    private void StartButton_Click(object sender, MouseButtonEventArgs e)
+    {
+        _hideGraceUntil = DateTime.UtcNow.AddSeconds(2.0);
+        _previewShowTimer.Stop();
+        _previewPopup?.HidePreview();
+        PlayClickPulse(StartButtonIconHost);
+        OpenWindowsStartMenu();
+        e.Handled = true;
+    }
+
+    private void StartButton_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        var menu = new DockMenuWindow();
+        menu.AddItem("Open Start Menu", OpenWindowsStartMenu);
+        menu.AddItem("Hide Start Button", () =>
+        {
+            _config.ShowStartButton = false;
+            ConfigManager.Save(_config);
+            LoadPinnedApps();
+            foreach (var sec in _secondaryDocks)
+                sec.ApplyExternalConfig(_config);
+        });
+        menu.AddSeparator();
+        menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
+        menu.AddItem("Preferences", OpenSettings);
+        menu.AddItem("Quit", ExitApp, isDestructive: true);
+
+        ShowDockMenuWindow(menu);
+        e.Handled = true;
+    }
+
     private async Task RemoveSeparatorAsync(DockItem item)
     {
         int idx = _pinnedItems.IndexOf(item);
-        int startOffset = GetPinnedStartOffset();
-        int cfgIdx = idx - startOffset;
-        if (cfgIdx >= 0 && cfgIdx < _config.PinnedApps.Count && _config.PinnedApps[cfgIdx].IsSeparator)
+        if (idx >= 0 && idx < _config.PinnedApps.Count && _config.PinnedApps[idx].IsSeparator)
         {
-            _config.PinnedApps.RemoveAt(cfgIdx);
+            _config.PinnedApps.RemoveAt(idx);
             ConfigManager.Save(_config);
             LoadPinnedApps();
             foreach (var sec in _secondaryDocks)

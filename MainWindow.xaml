@@ -47,6 +47,7 @@
 
                 <!-- Custom Separator Visual (matches DockSeparator proportions) -->
                 <Border Grid.Row="0"
+                        Grid.RowSpan="2"
                         Background="{Binding DataContext.SeparatorBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center">
@@ -55,7 +56,7 @@
                             <Setter Property="Visibility" Value="Collapsed" />
                             <Setter Property="Width" Value="1" />
                             <Setter Property="Height" Value="{Binding Height, ElementName=DockSeparator}" />
-                            <Setter Property="Margin" Value="1,0,1,0" />
+                            <Setter Property="Margin" Value="1,0,1,4" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsSeparator}" Value="True">
                                     <Setter Property="Visibility" Value="Visible" />
@@ -164,6 +165,52 @@
                     MouseMove="DockPill_MouseMove"
                     MouseLeave="DockPill_MouseLeave">
                 <StackPanel Orientation="{Binding DockOrientation}" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <!-- Windows Start Button (left side) -->
+                    <Grid x:Name="StartButtonContainer"
+                          Margin="{Binding ItemMargin}"
+                          Background="Transparent"
+                          Cursor="Hand"
+                          ToolTip="Start"
+                          Visibility="Collapsed"
+                          MouseLeftButtonUp="StartButton_Click"
+                          MouseRightButtonUp="StartButton_RightClick"
+                          MouseEnter="DockItem_MouseEnter"
+                          MouseLeave="DockItem_MouseLeave">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="6" />
+                        </Grid.RowDefinitions>
+                        <Border x:Name="StartButtonIconHost"
+                                Grid.Row="0"
+                                Width="{Binding TileSize}"
+                                Height="{Binding TileSize}"
+                                CornerRadius="{Binding TileCornerRadius}"
+                                Background="{Binding TileBackgroundBrush}"
+                                BorderBrush="Transparent"
+                                BorderThickness="1.5"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                                    <TranslateTransform X="0" Y="0" />
+                                </TransformGroup>
+                            </Border.RenderTransform>
+                            <Image x:Name="StartButtonImage"
+                                   Width="{Binding ImageSize}"
+                                   Height="{Binding ImageSize}"
+                                   Stretch="Uniform"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Border>
+                    </Grid>
+
+                    <!-- Separator after Windows Start Button -->
+                    <Border x:Name="StartSeparator"
+                            Width="1"
+                            Height="28"
+                            Margin="6,0,6,2"
+                            Background="{Binding SeparatorBrush}"
+                            Visibility="Collapsed" />
+
                     <!-- Pinned Apps -->
                     <ItemsControl x:Name="PinnedItemsControl"
                                   ItemTemplate="{StaticResource DockItemTemplate}">
