@@ -10,6 +10,14 @@ public partial class App : System.Windows.Application
     private static Mutex? _singleInstanceMutex;
     private bool _ownsMutex;
 
+    public static void ReleaseSingleInstanceMutexStatic()
+    {
+        if (_singleInstanceMutex is null) return;
+        try { _singleInstanceMutex.ReleaseMutex(); } catch { }
+        _singleInstanceMutex.Dispose();
+        _singleInstanceMutex = null;
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         _singleInstanceMutex = new Mutex(true, @"Local\OurDock_SingleInstance_Mutex", out _ownsMutex);

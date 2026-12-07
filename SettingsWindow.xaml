@@ -132,15 +132,22 @@
                     BorderBrush="#1EFFFFFF"
                     BorderThickness="0,0,1,0">
                 <DockPanel Margin="12,12,12,14">
-                    <!-- macOS Traffic Lights + Draggable Header -->
+                    <!-- App Name + Draggable Header -->
                     <StackPanel DockPanel.Dock="Top"
                                 Orientation="Horizontal"
                                 Background="Transparent"
                                 MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
                                 Margin="2,2,0,14">
-                        <Ellipse Width="12" Height="12" Fill="#FFFF5F57" Cursor="Hand" ToolTip="Close" MouseLeftButtonUp="Close_Click" Margin="0,0,8,0" />
-                        <Ellipse Width="12" Height="12" Fill="#FFFEBC2E" Cursor="Hand" ToolTip="Minimize" MouseLeftButtonUp="Minimize_Click" Margin="0,0,8,0" />
-                        <Ellipse Width="12" Height="12" Fill="#FF28C840" Opacity="0.45" />
+                        <Image Source="pack://application:,,,/Assets/logo.png"
+                               Width="18"
+                               Height="18"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               Margin="0,0,8,0" />
+                        <TextBlock Text="OurDock"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FFF4F6FA"
+                                   VerticalAlignment="Center" />
                     </StackPanel>
 
                     <!-- Search Box -->
@@ -249,12 +256,22 @@
                         BorderThickness="0,0,0,1"
                         Background="Transparent"
                         MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
-                        Padding="20,0">
-                    <TextBlock x:Name="SectionTitleText"
-                               Text="General"
-                               FontSize="15"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Center" />
+                        Padding="20,0,16,0">
+                    <DockPanel>
+                        <Ellipse DockPanel.Dock="Right"
+                                 Width="13"
+                                 Height="13"
+                                 Fill="#FFFF5F57"
+                                 Cursor="Hand"
+                                 ToolTip="Close"
+                                 VerticalAlignment="Center"
+                                 MouseLeftButtonUp="Close_Click" />
+                        <TextBlock x:Name="SectionTitleText"
+                                   Text="General"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
                 </Border>
 
                 <!-- Settings Cards -->

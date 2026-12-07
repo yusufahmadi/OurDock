@@ -1119,6 +1119,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         menu.AddItem(item.Name, () => LaunchItem(item));
 
+        if (!string.IsNullOrWhiteSpace(item.ExecutablePath))
+        {
+            menu.AddItem("Run as administrator", () => LaunchItem(item, asAdmin: true));
+        }
+
         if (item.IsPinned)
         {
             menu.AddItem("Unpin from Dock", async () => await UnpinItemAsync(item));
@@ -1156,6 +1161,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         menu.AddItem(_config.HideWindowsTaskbar ? "Show taskbar" : "Hide taskbar", ToggleWindowsTaskbar);
         menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
         menu.AddItem("Restart dock", async () => await RestartDockAsync());
+        if (!IsRunningAsAdministrator())
+            menu.AddItem("Restart as administrator", RestartAsAdministrator);
         menu.AddItem("Preferences", OpenSettings);
         menu.AddItem("Quit", ExitApp, isDestructive: true);
 
@@ -1330,22 +1337,62 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private static void LaunchItem(DockItem item)
+    private static bool IsRunningAsAdministrator()
+    {
+        try
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var principal = new System.Security.Principal.WindowsPrincipal(identity);
+            return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void RestartAsAdministrator()
+    {
+        var exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath)) return;
+
+        App.ReleaseSingleInstanceMutexStatic();
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = exePath,
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+            ExitApp();
+        }
+        catch
+        {
+            // User cancelled UAC prompt; keep current instance running
+        }
+    }
+
+    private static void LaunchItem(DockItem item, bool asAdmin = false)
     {
         if (string.IsNullOrWhiteSpace(item.ExecutablePath)) return;
 
         try
         {
-            Process.Start(new ProcessStartInfo
+            var psi = new ProcessStartInfo
             {
                 FileName = item.ExecutablePath,
                 Arguments = item.Arguments,
                 UseShellExecute = true
-            });
+            };
+            if (asAdmin)
+                psi.Verb = "runas";
+
+            Process.Start(psi);
         }
         catch
         {
-            // Ignore launch failures for missing or restricted paths
+            // Ignore launch failures or cancelled UAC prompts
         }
     }
 
