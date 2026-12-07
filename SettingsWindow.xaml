@@ -313,7 +313,7 @@
                         <Border x:Name="CardGeneralDock" Tag="General|start button windows menu recycle bin trash badges notification end task" Style="{StaticResource SettingCard}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,12">
-                                    <TextBlock Text="Show Windows Start button before File Explorer" FontSize="13" VerticalAlignment="Center" />
+                                    <TextBlock Text="Show Windows Start button on left side" FontSize="13" VerticalAlignment="Center" />
                                     <CheckBox x:Name="ShowStartButtonCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
                                               Checked="ShowStartButtonCheckBox_Changed" Unchecked="ShowStartButtonCheckBox_Changed" />
                                 </DockPanel>

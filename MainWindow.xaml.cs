@@ -488,6 +488,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return Screen.PrimaryScreen ?? Screen.AllScreens[0];
     }
 
+    private int GetPinnedStartOffset()
+        => (_config.ShowStartButton && _config.PinnedApps.Count > 0)
+            ? 2
+            : (_config.ShowStartButton ? 1 : 0);
+
     private void LoadPinnedApps()
     {
         _pinnedItems.Clear();
@@ -502,6 +507,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 Icon = IconHelper.LoadCustomImage(_config.CustomStartLogoPath)
                        ?? IconHelper.CreateDefaultWindowsStartIcon()
             });
+
+            if (_config.PinnedApps.Count > 0)
+            {
+                _pinnedItems.Add(new DockItem
+                {
+                    Name = "Start Separator",
+                    IsPinned = true,
+                    IsStartButton = true,
+                    IsSeparator = true
+                });
+            }
         }
 
         foreach (var app in _config.PinnedApps)
@@ -782,7 +798,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         int currentIdx = _pinnedItems.IndexOf(_draggedItem);
-        int startOffset = _config.ShowStartButton ? 1 : 0;
+        int startOffset = GetPinnedStartOffset();
         if (currentIdx < startOffset) return;
 
         int targetIdx = GetPinnedIndexAtPosition(e.GetPosition(PinnedItemsControl));
@@ -1230,7 +1246,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (item.IsSeparator)
         {
-            menu.AddItem("Remove separator", async () => await RemoveSeparatorAsync(item));
+            if (item.IsStartButton)
+            {
+                menu.AddItem("Hide Start Button", () =>
+                {
+                    _config.ShowStartButton = false;
+                    ConfigManager.Save(_config);
+                    LoadPinnedApps();
+                    foreach (var sec in _secondaryDocks)
+                        sec.ApplyExternalConfig(_config);
+                });
+            }
+            else
+            {
+                menu.AddItem("Remove separator", async () => await RemoveSeparatorAsync(item));
+            }
             menu.AddSeparator();
             menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
             menu.AddItem("Preferences", OpenSettings);
@@ -1364,7 +1394,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private async Task RemoveSeparatorAsync(DockItem item)
     {
         int idx = _pinnedItems.IndexOf(item);
-        int startOffset = _config.ShowStartButton ? 1 : 0;
+        int startOffset = GetPinnedStartOffset();
         int cfgIdx = idx - startOffset;
         if (cfgIdx >= 0 && cfgIdx < _config.PinnedApps.Count && _config.PinnedApps[cfgIdx].IsSeparator)
         {
