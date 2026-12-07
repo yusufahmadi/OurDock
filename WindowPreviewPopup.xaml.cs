@@ -136,10 +136,10 @@ public partial class WindowPreviewPopup : Window
             Padding = new Thickness(7),
             Margin = new Thickness(3, 0, 3, 0),
             Background = win.IsForeground
-                ? new SolidColorBrush(Color.FromArgb(0x28, 0x66, 0xD9, 0xFF))
+                ? new SolidColorBrush(OurDock.Services.AccentService.GlowWithAlpha(0x28))
                 : new SolidColorBrush(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF)),
             BorderBrush = win.IsForeground
-                ? new SolidColorBrush(Color.FromArgb(0x70, 0x66, 0xD9, 0xFF))
+                ? new SolidColorBrush(OurDock.Services.AccentService.GlowWithAlpha(0x70))
                 : System.Windows.Media.Brushes.Transparent,
             BorderThickness = new Thickness(1),
             Cursor = Cursors.Hand,
@@ -153,7 +153,7 @@ public partial class WindowPreviewPopup : Window
         card.MouseLeave += (_, _) =>
         {
             card.Background = win.IsForeground
-                ? new SolidColorBrush(Color.FromArgb(0x28, 0x66, 0xD9, 0xFF))
+                ? new SolidColorBrush(OurDock.Services.AccentService.GlowWithAlpha(0x28))
                 : new SolidColorBrush(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF));
         };
         card.MouseLeftButtonUp += (_, _) =>

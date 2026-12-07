@@ -66,7 +66,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="#FF0A84FF" />
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
                                 <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -170,7 +170,7 @@
                                      Background="Transparent"
                                      BorderThickness="0"
                                      Foreground="#FFF0F2F5"
-                                     CaretBrush="#FF0A84FF"
+                                     CaretBrush="{DynamicResource AccentBrush}"
                                      FontSize="12"
                                      VerticalAlignment="Center"
                                      TextChanged="SearchBox_TextChanged" />
@@ -197,7 +197,7 @@
                     <StackPanel DockPanel.Dock="Top">
                         <Button x:Name="NavGeneral" Tag="General" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
                             <StackPanel Orientation="Horizontal">
-                                <Border Width="22" Height="22" CornerRadius="5" Background="#FF0A84FF" Margin="0,0,9,0">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="{DynamicResource AccentBrush}" Margin="0,0,9,0">
                                     <TextBlock Text="⚙" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <TextBlock Text="General" VerticalAlignment="Center" />
@@ -354,21 +354,21 @@
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
                                     <TextBlock Text="Icon Size" FontSize="13" />
-                                    <TextBlock x:Name="IconSizeValueText" DockPanel.Dock="Right" Text="46 px" FontSize="12" Foreground="#FF0A84FF" HorizontalAlignment="Right" />
+                                    <TextBlock x:Name="IconSizeValueText" DockPanel.Dock="Right" Text="46 px" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
                                 </DockPanel>
                                 <Slider x:Name="IconSizeSlider" Minimum="20" Maximum="64" TickFrequency="2" IsSnapToTickEnabled="True"
                                         ValueChanged="Slider_ValueChanged" Margin="0,0,0,14" />
 
                                 <DockPanel Margin="0,0,0,6">
                                     <TextBlock Text="Background Opacity" FontSize="13" />
-                                    <TextBlock x:Name="OpacityValueText" DockPanel.Dock="Right" Text="85%" FontSize="12" Foreground="#FF0A84FF" HorizontalAlignment="Right" />
+                                    <TextBlock x:Name="OpacityValueText" DockPanel.Dock="Right" Text="85%" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
                                 </DockPanel>
                                 <Slider x:Name="OpacitySlider" Minimum="0.25" Maximum="1.0" TickFrequency="0.05" IsSnapToTickEnabled="True"
                                         ValueChanged="Slider_ValueChanged" Margin="0,0,0,14" />
 
                                 <DockPanel Margin="0,0,0,6">
                                     <TextBlock Text="Edge Offset" FontSize="13" />
-                                    <TextBlock x:Name="BottomOffsetValueText" DockPanel.Dock="Right" Text="6 px" FontSize="12" Foreground="#FF0A84FF" HorizontalAlignment="Right" />
+                                    <TextBlock x:Name="BottomOffsetValueText" DockPanel.Dock="Right" Text="6 px" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
                                 </DockPanel>
                                 <Slider x:Name="BottomOffsetSlider" Minimum="0" Maximum="28" TickFrequency="2" IsSnapToTickEnabled="True"
                                         ValueChanged="Slider_ValueChanged" />
@@ -376,7 +376,7 @@
                         </Border>
 
                         <!-- APPEARANCE: Skin, Backdrop Blur & Top Bar Theme / Clock -->
-                        <Border x:Name="CardAppearanceBackdrop" Tag="Appearance|skin theme color dark light frosted oled ocean nord cyber backdrop blur acrylic mica solid glass top bar theme transparent clock position format time date seconds" Style="{StaticResource SettingCard}">
+                        <Border x:Name="CardAppearanceBackdrop" Tag="Appearance|skin theme color accent purple emerald cyan rose amber dark light frosted oled ocean nord cyber backdrop blur acrylic mica solid glass top bar theme transparent clock position format time date seconds" Style="{StaticResource SettingCard}">
                             <StackPanel>
                                 <TextBlock Text="Dock Skin" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="DockSkinCombo" SelectionChanged="DockSkinCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
@@ -387,6 +387,37 @@
                                     <ComboBoxItem Content="Nord Frost" Tag="4" />
                                     <ComboBoxItem Content="Cyber Neon" Tag="5" />
                                 </ComboBox>
+
+                                <TextBlock Text="Accent Color" FontSize="13" Margin="0,0,0,8" />
+                                <StackPanel x:Name="AccentSwatchPanel" Orientation="Horizontal" Margin="0,0,0,14">
+                                    <StackPanel.Resources>
+                                        <Style x:Key="AccentSwatchStyle" TargetType="Button">
+                                            <Setter Property="Width" Value="28" />
+                                            <Setter Property="Height" Value="28" />
+                                            <Setter Property="Margin" Value="0,0,10,0" />
+                                            <Setter Property="Cursor" Value="Hand" />
+                                            <Setter Property="BorderThickness" Value="2.5" />
+                                            <Setter Property="BorderBrush" Value="Transparent" />
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border CornerRadius="14"
+                                                                Background="{TemplateBinding BorderBrush}"
+                                                                Padding="2">
+                                                            <Border CornerRadius="12" Background="{TemplateBinding Background}" />
+                                                        </Border>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </StackPanel.Resources>
+                                    <Button x:Name="AccentBlueBtn" Tag="0" Background="#FF0A84FF" ToolTip="Blue" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
+                                    <Button x:Name="AccentPurpleBtn" Tag="1" Background="#FF8B5CF6" ToolTip="Purple" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
+                                    <Button x:Name="AccentEmeraldBtn" Tag="2" Background="#FF10B981" ToolTip="Emerald" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
+                                    <Button x:Name="AccentCyanBtn" Tag="3" Background="#FF06B6D4" ToolTip="Cyan" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
+                                    <Button x:Name="AccentRoseBtn" Tag="4" Background="#FFF43F5E" ToolTip="Rose" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
+                                    <Button x:Name="AccentAmberBtn" Tag="5" Background="#FFF59E0B" ToolTip="Amber" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
+                                </StackPanel>
 
                                 <TextBlock Text="Backdrop Style" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="BackdropCombo" SelectionChanged="BackdropCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
@@ -424,13 +455,13 @@
                                 <StackPanel x:Name="CustomClockPanel" Visibility="Collapsed" Margin="0,12,0,0">
                                     <DockPanel Margin="0,0,0,4">
                                         <TextBlock Text="Custom Clock Format" FontSize="12" />
-                                        <TextBlock x:Name="CustomClockPreviewText" DockPanel.Dock="Right" FontSize="11.5" Foreground="#FF0A84FF" HorizontalAlignment="Right" />
+                                        <TextBlock x:Name="CustomClockPreviewText" DockPanel.Dock="Right" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
                                     </DockPanel>
                                     <TextBox x:Name="CustomClockFormatBox"
                                              Background="#FF161920"
                                              BorderBrush="#FF3C4252"
                                              Foreground="#FFF0F2F5"
-                                             CaretBrush="#FF0A84FF"
+                                             CaretBrush="{DynamicResource AccentBrush}"
                                              Padding="8,5"
                                              FontSize="12"
                                              TextChanged="CustomClockFormatBox_TextChanged" />
@@ -527,7 +558,11 @@
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,10">
                                     <TextBlock Text="Pinned Apps" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                    <Button Content="+ Add App" DockPanel.Dock="Right" HorizontalAlignment="Right" Click="AddApp_Click" />
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                        <Button Content="+ Add App" Click="AddApp_Click" Margin="0,0,6,0" />
+                                        <Button Content="+ Add Folder..." Click="AddFolder_Click" Margin="0,0,6,0" />
+                                        <Button Content="+ Add Separator" Click="AddSeparator_Click" />
+                                    </StackPanel>
                                 </DockPanel>
 
                                 <ListBox x:Name="PinnedListBox"

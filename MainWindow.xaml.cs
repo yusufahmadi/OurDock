@@ -26,6 +26,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly ObservableCollection<DockItem> _pinnedItems = [];
     private readonly ObservableCollection<DockItem> _runningItems = [];
     private readonly DispatcherTimer _syncTimer;
+    private readonly DispatcherTimer _edgeRevealTimer;
+    private bool _isDockSlidingOut;
+    private bool _isDockAnimating;
+    private int _dockSlideToken;
     private readonly List<MainWindow> _secondaryDocks = [];
     private readonly Screen? _assignedScreen;
     private readonly bool _isPrimaryInstance;
@@ -186,6 +190,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         };
         _syncTimer.Tick += async (_, _) => await SyncWindowsAsync();
 
+        // Fast edge poll so a hidden dock reveals instantly when the cursor touches its screen edge
+        _edgeRevealTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(90)
+        };
+        _edgeRevealTimer.Tick += (_, _) =>
+        {
+            if (Visibility == Visibility.Visible || _config.AutoHideMode == AutoHideMode.Never)
+                return;
+
+            if (WindowTracker.IsCursorNearDockEdge(_config.Position, ResolveTargetScreen()))
+                _ = SyncWindowsAsync();
+        };
         _previewShowTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
         _previewShowTimer.Tick += (_, _) =>
         {
@@ -224,6 +241,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         PositionDock();
         await SyncWindowsAsync();
         _syncTimer.Start();
+        _edgeRevealTimer.Start();
 
         SizeChanged += (_, _) => { PositionDock(); SyncBackdrop(); };
         LocationChanged += (_, _) => SyncBackdrop();
@@ -308,6 +326,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         };
 
         var palette = DockSkinService.GetPalette(_config.DockSkin);
+        AccentService.Apply(_config.AccentColor);
 
         double rawAlpha = Math.Clamp(_config.DockOpacity, 0.25, 1.0);
         double effectiveAlpha = _config.BackdropStyle == BackdropStyle.SolidGlass
@@ -325,7 +344,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         DockOuterBorderBrush = CreateFrozenBrush(palette.OuterRimColor);
         DockBorderBrush = CreateFrozenBrush(palette.PillBorderColor);
         RunningDotBrush = CreateFrozenBrush(palette.RunningDotColor);
-        ActiveDotBrush = CreateFrozenBrush(palette.ActiveDotColor);
+        ActiveDotBrush = AccentService.GlowBrush;
 
         PositionDock();
         SyncBackdrop();
@@ -447,6 +466,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void SyncBackdrop()
     {
         if (_backdropWindow is null || _hwnd == IntPtr.Zero) return;
+        if (_isDockAnimating)
+            return;
         if (Visibility != Visibility.Visible || _config.BackdropStyle == BackdropStyle.SolidGlass)
         {
             if (_backdropWindow.IsVisible)
@@ -538,6 +559,104 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    private TranslateTransform EnsureSlideTransform()
+    {
+        if (OuterRoot.RenderTransform is TranslateTransform existing && !existing.IsFrozen)
+            return existing;
+
+        var slide = new TranslateTransform();
+        OuterRoot.RenderTransform = slide;
+        return slide;
+    }
+
+    private (double X, double Y) GetSlideHiddenOffset()
+    {
+        bool isVertical = _config.Position is DockPosition.Left or DockPosition.Right;
+        double distance = (isVertical ? OuterRoot.ActualWidth : OuterRoot.ActualHeight) + 24;
+
+        return _config.Position switch
+        {
+            DockPosition.Top => (0, -distance),
+            DockPosition.Left => (-distance, 0),
+            DockPosition.Right => (distance, 0),
+            _ => (0, distance)
+        };
+    }
+
+    private void HideDockAnimated()
+    {
+        if (_isDockSlidingOut || Visibility != Visibility.Visible) return;
+
+        _isDockSlidingOut = true;
+        _isDockAnimating = true;
+        int token = ++_dockSlideToken;
+        _backdropWindow?.Hide();
+
+        var slide = EnsureSlideTransform();
+        var (offX, offY) = GetSlideHiddenOffset();
+        var duration = TimeSpan.FromMilliseconds(170);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+
+        var done = new DoubleAnimation(0.0, duration) { EasingFunction = ease };
+        done.Completed += (_, _) =>
+        {
+            if (token != _dockSlideToken || !_isDockSlidingOut) return;
+
+            _isDockSlidingOut = false;
+            _isDockAnimating = false;
+            Visibility = Visibility.Hidden;
+            _backdropWindow?.Hide();
+        };
+
+        slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(offX, duration) { EasingFunction = ease });
+        slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(offY, duration) { EasingFunction = ease });
+        OuterRoot.BeginAnimation(OpacityProperty, done);
+    }
+
+    private void ShowDockAnimated(Screen targetScreen)
+    {
+        int token = ++_dockSlideToken;
+        bool wasHidden = Visibility != Visibility.Visible;
+        _isDockSlidingOut = false;
+        _isDockAnimating = true;
+
+        var slide = EnsureSlideTransform();
+
+        if (wasHidden)
+        {
+            Visibility = Visibility.Visible;
+            PositionDock(targetScreen);
+            UpdateLayout();
+
+            var (offX, offY) = GetSlideHiddenOffset();
+            slide.X = offX;
+            slide.Y = offY;
+            OuterRoot.Opacity = 0.0;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(wasHidden ? 230 : 140);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        var fade = new DoubleAnimation(1.0, duration) { EasingFunction = ease };
+        fade.Completed += (_, _) =>
+        {
+            if (token != _dockSlideToken) return;
+
+            OuterRoot.BeginAnimation(OpacityProperty, null);
+            OuterRoot.Opacity = 1.0;
+            slide.BeginAnimation(TranslateTransform.XProperty, null);
+            slide.BeginAnimation(TranslateTransform.YProperty, null);
+            slide.X = 0;
+            slide.Y = 0;
+            _isDockAnimating = false;
+            SyncBackdrop();
+        };
+
+        slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, duration) { EasingFunction = ease });
+        slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, duration) { EasingFunction = ease });
+        OuterRoot.BeginAnimation(OpacityProperty, fade);
+    }
+
     private async Task SyncWindowsAsync()
     {
         if (_isSyncing || _activeMenuWindow is not null) return;
@@ -575,19 +694,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     return;
 
                 if (Visibility == Visibility.Visible)
-                {
-                    Visibility = Visibility.Hidden;
-                    _backdropWindow?.Hide();
-                }
+                    HideDockAnimated();
                 return;
             }
 
-            if (Visibility != Visibility.Visible)
+            if (Visibility != Visibility.Visible || _isDockSlidingOut)
             {
                 _hideGraceUntil = DateTime.UtcNow.AddSeconds(1.5);
-                Visibility = Visibility.Visible;
-                PositionDock(targetScreen);
-                SyncBackdrop();
+                ShowDockAnimated(targetScreen);
             }
 
             var matchedHandles = new HashSet<IntPtr>();
@@ -1168,8 +1282,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (active)
         {
-            host.BorderBrush = new SolidColorBrush(Color.FromArgb(0xCC, 0x66, 0xD9, 0xFF));
-            host.Background = new SolidColorBrush(Color.FromArgb(0x45, 0x66, 0xD9, 0xFF));
+            host.BorderBrush = new SolidColorBrush(AccentService.GlowWithAlpha(0xCC));
+            host.Background = new SolidColorBrush(AccentService.GlowWithAlpha(0x45));
         }
         else
         {
@@ -1879,6 +1993,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         _spotlightWindow?.Close();
         _syncTimer.Stop();
+        _edgeRevealTimer.Stop();
         _previewShowTimer.Stop();
         _previewHideTimer.Stop();
         _previewPopup?.Close();
@@ -1910,6 +2025,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         _spotlightWindow?.Close();
         _syncTimer.Stop();
+        _edgeRevealTimer.Stop();
         _previewShowTimer.Stop();
         _previewHideTimer.Stop();
         _previewPopup?.Close();

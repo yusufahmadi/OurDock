@@ -79,7 +79,7 @@ public partial class TrayPopupWindow : Window
                 Child = label
             };
 
-            row.MouseEnter += (_, _) => row.Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF));
+            row.MouseEnter += (_, _) => row.Background = OurDock.Services.AccentService.PrimaryBrush;
             row.MouseLeave += (_, _) => row.Background = System.Windows.Media.Brushes.Transparent;
             row.MouseLeftButtonUp += (_, _) =>
             {

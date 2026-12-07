@@ -200,7 +200,7 @@
                         <Ellipse Stroke="#38FFFFFF" StrokeThickness="1">
                             <Ellipse.Fill>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#FF0A84FF" Offset="0" />
+                                    <GradientStop Color="{DynamicResource AccentColor}" Offset="0" />
                                     <GradientStop Color="#FF5E5CE6" Offset="1" />
                                 </LinearGradientBrush>
                             </Ellipse.Fill>

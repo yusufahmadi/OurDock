@@ -6,6 +6,12 @@
     <Application.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
 
+        <!-- Dynamic accent palette (updated at runtime by AccentService) -->
+        <Color x:Key="AccentColor">#FF0A84FF</Color>
+        <Color x:Key="AccentGlowColor">#FF66D9FF</Color>
+        <SolidColorBrush x:Key="AccentBrush" Color="#FF0A84FF" />
+        <SolidColorBrush x:Key="AccentGlowBrush" Color="#FF66D9FF" />
+
         <!-- Modern Dark Rounded ContextMenu (macOS-inspired) -->
         <Style TargetType="{x:Type ContextMenu}">
             <Setter Property="SnapsToDevicePixels" Value="True" />

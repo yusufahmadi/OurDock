@@ -36,7 +36,7 @@
                          Background="Transparent"
                          BorderThickness="0"
                          Foreground="#FFF4F6FA"
-                         CaretBrush="#FF0A84FF"
+                         CaretBrush="{DynamicResource AccentBrush}"
                          FontSize="18"
                          VerticalAlignment="Center"
                          TextChanged="QueryBox_TextChanged" />
@@ -75,7 +75,7 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="ItemBg" Property="Background" Value="#FF0A84FF" />
+                                            <Setter TargetName="ItemBg" Property="Background" Value="{DynamicResource AccentBrush}" />
                                         </Trigger>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="ItemBg" Property="Background" Value="#26FFFFFF" />

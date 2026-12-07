@@ -75,6 +75,16 @@ public enum SystemTrayMode
     Disabled = 2
 }
 
+public enum AccentColor
+{
+    Blue = 0,
+    Purple = 1,
+    Emerald = 2,
+    Cyan = 3,
+    Rose = 4,
+    Amber = 5
+}
+
 public enum DockSkin
 {
     DarkGlass = 0,
@@ -117,6 +127,7 @@ public sealed class DockConfig
     public MultiDisplayMode MultiDisplayMode { get; set; } = MultiDisplayMode.PrimaryOnly;
     public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.Acrylic;
     public DockSkin DockSkin { get; set; } = DockSkin.DarkGlass;
+    public AccentColor AccentColor { get; set; } = AccentColor.Blue;
     public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Transparent;
     public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Right;
     public TopBarClockFormat TopBarClockFormat { get; set; } = TopBarClockFormat.DateAnd24H;

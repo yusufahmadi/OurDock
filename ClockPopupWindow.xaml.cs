@@ -94,7 +94,7 @@ public partial class ClockPopupWindow : Window
                 CornerRadius = new CornerRadius(14),
                 Margin = new Thickness(1),
                 Background = isToday
-                    ? new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF))
+                    ? OurDock.Services.AccentService.PrimaryBrush
                     : System.Windows.Media.Brushes.Transparent
             };
 

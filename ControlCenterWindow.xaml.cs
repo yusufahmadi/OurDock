@@ -80,7 +80,7 @@ public partial class ControlCenterWindow : Window
         WifiTitle.Text = net.IsWifi ? "Wi-Fi" : "Network";
         WifiSubtitle.Text = net.Label;
         WifiBadge.Background = net.IsConnected
-            ? new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF))
+            ? OurDock.Services.AccentService.PrimaryBrush
             : new SolidColorBrush(Color.FromRgb(0x55, 0x5B, 0x6B));
 
         int vol = AudioService.GetVolumePercent();

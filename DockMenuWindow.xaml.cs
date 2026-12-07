@@ -54,7 +54,7 @@ public partial class DockMenuWindow : Window
         {
             row.Background = isDestructive
                 ? new SolidColorBrush(Color.FromRgb(0xD9, 0x38, 0x38))
-                : new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF));
+                : OurDock.Services.AccentService.PrimaryBrush;
             label.Foreground = System.Windows.Media.Brushes.White;
         };
         row.MouseLeave += (_, _) =>

@@ -55,6 +55,7 @@ public partial class SettingsWindow : Window
         MultiDisplayCombo.SelectedIndex = (int)_config.MultiDisplayMode;
         BackdropCombo.SelectedIndex = (int)_config.BackdropStyle;
         DockSkinCombo.SelectedIndex = (int)_config.DockSkin;
+        UpdateAccentSwatchSelection();
         TopBarThemeCombo.SelectedIndex = (int)_config.TopBarTheme;
         ClockPositionCombo.SelectedIndex = (int)_config.TopBarClockPosition;
         ClockFormatCombo.SelectedIndex = (int)_config.TopBarClockFormat;
@@ -140,7 +141,7 @@ public partial class SettingsWindow : Window
 
     private void UpdateSidebarHighlights(bool isSearching)
     {
-        var activeBg = new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF));
+        var activeBg = OurDock.Services.AccentService.PrimaryBrush;
         var transparent = System.Windows.Media.Brushes.Transparent;
 
         Button[] navButtons = [NavGeneral, NavAppearance, NavDockBehaviour, NavDisplays, NavPinned];
@@ -351,6 +352,79 @@ public partial class SettingsWindow : Window
         _config.BottomOffset = BottomOffsetSlider.Value;
         UpdateValueLabels();
         NotifyAppearanceOnly();
+    }
+
+    private void AccentSwatch_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out int val)) return;
+
+        _config.AccentColor = (AccentColor)val;
+        AccentService.Apply(_config.AccentColor);
+        UpdateAccentSwatchSelection();
+        UpdateSidebarHighlights(!string.IsNullOrEmpty(SearchBox.Text));
+
+        _saveDebounceTimer.Stop();
+        ConfigManager.Save(_config);
+        (_onAppearanceChanged ?? _onConfigChanged)();
+    }
+
+    private void UpdateAccentSwatchSelection()
+    {
+        var selected = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
+        selected.Freeze();
+
+        foreach (Button swatch in new[] { AccentBlueBtn, AccentPurpleBtn, AccentEmeraldBtn, AccentCyanBtn, AccentRoseBtn, AccentAmberBtn })
+        {
+            bool isSelected = int.TryParse(swatch.Tag?.ToString(), out int val) && val == (int)_config.AccentColor;
+            swatch.BorderBrush = isSelected ? selected : System.Windows.Media.Brushes.Transparent;
+        }
+    }
+
+    private void AddFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Select Folder to Pin to OurDock (Folder Stack)"
+        };
+
+        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FolderName)) return;
+
+        string folder = dialog.FolderName.TrimEnd('\\', '/');
+        if (!Directory.Exists(folder)) return;
+
+        if (_config.PinnedApps.Any(p => string.Equals(p.ExecutablePath.TrimEnd('\\', '/'), folder, StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        string name = System.IO.Path.GetFileName(folder);
+        if (string.IsNullOrWhiteSpace(name))
+            name = folder;
+
+        _config.PinnedApps.Add(new PinnedAppConfig
+        {
+            Name = name,
+            ExecutablePath = folder,
+            IsFolder = true
+        });
+
+        RefreshPinnedList(_config.PinnedApps.Count - 1);
+        SaveAndNotify();
+    }
+
+    private void AddSeparator_Click(object sender, RoutedEventArgs e)
+    {
+        var separator = new PinnedAppConfig
+        {
+            Name = "─── Separator ───",
+            IsSeparator = true
+        };
+
+        int idx = PinnedListBox.SelectedIndex;
+        int insertAt = (idx >= 0 && idx < _config.PinnedApps.Count) ? idx + 1 : _config.PinnedApps.Count;
+        _config.PinnedApps.Insert(insertAt, separator);
+
+        RefreshPinnedList(insertAt);
+        SaveAndNotify();
     }
 
     private void AddApp_Click(object sender, RoutedEventArgs e)
@@ -575,6 +649,8 @@ public partial class SettingsWindow : Window
             _config.MultiDisplayMode = imported.MultiDisplayMode;
             _config.BackdropStyle = imported.BackdropStyle;
             _config.DockSkin = imported.DockSkin;
+            _config.AccentColor = imported.AccentColor;
+            AccentService.Apply(_config.AccentColor);
             _config.TopBarTheme = imported.TopBarTheme;
             _config.TopBarClockPosition = imported.TopBarClockPosition;
             _config.TopBarClockFormat = imported.TopBarClockFormat;

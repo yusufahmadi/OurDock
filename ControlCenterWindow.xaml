@@ -24,7 +24,7 @@
                 <!-- Network / Wi-Fi -->
                 <Border x:Name="WifiTile" CornerRadius="10" Padding="10,9" Margin="0,0,5,5" Cursor="Hand" MouseLeftButtonUp="Wifi_Click">
                     <StackPanel Orientation="Horizontal">
-                        <Border x:Name="WifiBadge" Width="28" Height="28" CornerRadius="14" Background="#FF0A84FF" Margin="0,0,9,0">
+                        <Border x:Name="WifiBadge" Width="28" Height="28" CornerRadius="14" Background="{DynamicResource AccentBrush}" Margin="0,0,9,0">
                             <TextBlock Text="📶" FontSize="12" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel VerticalAlignment="Center">
@@ -37,7 +37,7 @@
                 <!-- Bluetooth -->
                 <Border x:Name="BluetoothTile" CornerRadius="10" Padding="10,9" Margin="5,0,0,5" Cursor="Hand" MouseLeftButtonUp="Bluetooth_Click">
                     <StackPanel Orientation="Horizontal">
-                        <Border Width="28" Height="28" CornerRadius="14" Background="#FF0A84FF" Margin="0,0,9,0">
+                        <Border Width="28" Height="28" CornerRadius="14" Background="{DynamicResource AccentBrush}" Margin="0,0,9,0">
                             <TextBlock Text="ᛒ" FontSize="13" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel VerticalAlignment="Center">
@@ -79,7 +79,7 @@
                 <StackPanel>
                     <DockPanel Margin="0,0,0,6">
                         <TextBlock x:Name="BrightnessLabel" Text="☀  Display Brightness" FontSize="12" FontWeight="SemiBold" />
-                        <TextBlock x:Name="BrightnessValueText" DockPanel.Dock="Right" Text="100%" FontSize="11.5" Foreground="#FF0A84FF" HorizontalAlignment="Right" />
+                        <TextBlock x:Name="BrightnessValueText" DockPanel.Dock="Right" Text="100%" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
                     </DockPanel>
                     <Slider x:Name="BrightnessSlider" Minimum="0" Maximum="100" TickFrequency="2" IsSnapToTickEnabled="True"
                             ValueChanged="BrightnessSlider_ValueChanged" />
@@ -91,7 +91,7 @@
                 <StackPanel>
                     <DockPanel Margin="0,0,0,6">
                         <TextBlock x:Name="VolumeLabel" Text="Sound Volume" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <TextBlock x:Name="VolumeValueText" DockPanel.Dock="Right" Text="50%" FontSize="11.5" Foreground="#FF0A84FF" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <TextBlock x:Name="VolumeValueText" DockPanel.Dock="Right" Text="50%" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </DockPanel>
                     <DockPanel>
                         <Button x:Name="MuteBtn"
