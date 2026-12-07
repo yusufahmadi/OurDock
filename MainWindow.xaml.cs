@@ -37,7 +37,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private DockMenuWindow? _activeMenuWindow;
     private WindowPreviewPopup? _previewPopup;
     private BlurBackdropWindow? _backdropWindow;
-    private TopBarWindow? _topBarWindow;
+    private readonly List<TopBarWindow> _topBarWindows = [];
     private readonly DispatcherTimer _previewShowTimer;
     private readonly DispatcherTimer _previewHideTimer;
     private DockItem? _hoveredPreviewItem;
@@ -286,38 +286,49 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void SyncTopBar()
     {
+        if (!_isPrimaryInstance) return;
+
         if (!_config.ShowTopBar)
         {
-            if (_topBarWindow is not null)
-            {
-                _topBarWindow.Close();
-                _topBarWindow = null;
-            }
+            foreach (var bar in _topBarWindows)
+                bar.Close();
+            _topBarWindows.Clear();
             return;
         }
 
-        if (_topBarWindow is null)
+        var screens = Screen.AllScreens;
+        if (_topBarWindows.Count != screens.Length)
         {
-            _topBarWindow = new TopBarWindow();
-            _topBarWindow.PreferencesRequested += OpenSettings;
-            _topBarWindow.RestartRequested += async () => await RestartDockAsync();
-            _topBarWindow.HideTopBarRequested += () =>
-            {
-                _config.ShowTopBar = false;
-                ConfigManager.Save(_config);
-                ApplyVisualConfig();
-                foreach (var sec in _secondaryDocks)
-                    sec.ApplyExternalConfig(_config);
-            };
-            _topBarWindow.QuitRequested += ExitApp;
-            _topBarWindow.Show();
-        }
-        else if (!_topBarWindow.IsVisible)
-        {
-            _topBarWindow.Show();
-        }
+            foreach (var bar in _topBarWindows)
+                bar.Close();
+            _topBarWindows.Clear();
 
-        _topBarWindow.UpdateConfig(_config, _hwnd, ResolveTargetScreen());
+            foreach (var screen in screens)
+            {
+                var bar = new TopBarWindow();
+                bar.PreferencesRequested += OpenSettings;
+                bar.RestartRequested += async () => await RestartDockAsync();
+                bar.HideTopBarRequested += () =>
+                {
+                    _config.ShowTopBar = false;
+                    ConfigManager.Save(_config);
+                    ApplyVisualConfig();
+                    foreach (var sec in _secondaryDocks)
+                        sec.ApplyExternalConfig(_config);
+                };
+                bar.QuitRequested += ExitApp;
+                bar.Show();
+                bar.UpdateConfig(_config, _hwnd, screen);
+                _topBarWindows.Add(bar);
+            }
+        }
+        else
+        {
+            for (int i = 0; i < screens.Length; i++)
+            {
+                _topBarWindows[i].UpdateConfig(_config, _hwnd, screens[i]);
+            }
+        }
     }
 
     private void SyncBackdrop()
@@ -425,8 +436,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 _lastScreenDevice = targetScreen.DeviceName;
                 PositionDock(targetScreen);
-                if (_config.ShowTopBar)
-                    _topBarWindow?.UpdateConfig(_config, _hwnd, targetScreen);
             }
 
             var (shouldHide, windows, rbEmpty) = await Task.Run(() =>
@@ -1545,7 +1554,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _previewHideTimer.Stop();
         _previewPopup?.Close();
         _backdropWindow?.Close();
-        _topBarWindow?.Close();
+        foreach (var bar in _topBarWindows)
+            bar.Close();
+        _topBarWindows.Clear();
         StopWaveRendering();
         _settingsWindow?.Close();
         foreach (var sec in _secondaryDocks)
@@ -1572,7 +1583,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _previewHideTimer.Stop();
         _previewPopup?.Close();
         _backdropWindow?.Close();
-        _topBarWindow?.Close();
+        foreach (var bar in _topBarWindows)
+            bar.Close();
+        _topBarWindows.Clear();
         StopWaveRendering();
         if (_trayIcon is not null)
         {

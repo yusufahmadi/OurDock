@@ -6,7 +6,7 @@ namespace OurDock.Services;
 
 public static class TaskbarService
 {
-    private static Win32.RECT? _savedPrimaryWorkArea;
+    private static readonly Dictionary<string, Win32.RECT> SavedWorkAreas = new(StringComparer.OrdinalIgnoreCase);
 
     public static void SetTaskbarVisible(bool visible, int topBarReservePx = 0)
     {
@@ -16,7 +16,7 @@ public static class TaskbarService
         if (primaryTray != IntPtr.Zero)
             Win32.ShowWindow(primaryTray, cmd);
 
-        // Also show/hide secondary monitor taskbars
+        // Also show/hide all secondary monitor taskbars
         Win32.EnumWindows((hWnd, _) =>
         {
             var sb = new StringBuilder(64);
@@ -30,17 +30,21 @@ public static class TaskbarService
 
         if (!visible)
         {
-            if (_savedPrimaryWorkArea is null)
+            foreach (var screen in Screen.AllScreens)
             {
-                var current = new Win32.RECT();
-                if (Win32.SystemParametersInfo(Win32.SPI_GETWORKAREA, 0, ref current, 0))
-                    _savedPrimaryWorkArea = current;
-            }
+                if (!SavedWorkAreas.ContainsKey(screen.DeviceName))
+                {
+                    var wa = screen.WorkingArea;
+                    SavedWorkAreas[screen.DeviceName] = new Win32.RECT
+                    {
+                        Left = wa.Left,
+                        Top = wa.Top,
+                        Right = wa.Right,
+                        Bottom = wa.Bottom
+                    };
+                }
 
-            var primary = Screen.PrimaryScreen;
-            if (primary is not null)
-            {
-                var b = primary.Bounds;
+                var b = screen.Bounds;
                 var newWorkArea = new Win32.RECT
                 {
                     Left = b.Left,
@@ -49,13 +53,41 @@ public static class TaskbarService
                     Bottom = b.Bottom
                 };
                 Win32.SystemParametersInfo(Win32.SPI_SETWORKAREA, 0, ref newWorkArea, Win32.SPIF_SENDCHANGE);
+                RefreshMaximizedWindows(screen);
             }
         }
-        else if (_savedPrimaryWorkArea.HasValue)
+        else if (SavedWorkAreas.Count > 0)
         {
-            var restore = _savedPrimaryWorkArea.Value;
-            Win32.SystemParametersInfo(Win32.SPI_SETWORKAREA, 0, ref restore, Win32.SPIF_SENDCHANGE);
-            _savedPrimaryWorkArea = null;
+            foreach (var screen in Screen.AllScreens)
+            {
+                if (SavedWorkAreas.TryGetValue(screen.DeviceName, out var restore))
+                {
+                    Win32.SystemParametersInfo(Win32.SPI_SETWORKAREA, 0, ref restore, Win32.SPIF_SENDCHANGE);
+                    RefreshMaximizedWindows(screen);
+                }
+            }
+            SavedWorkAreas.Clear();
         }
+    }
+
+    private static void RefreshMaximizedWindows(Screen targetScreen)
+    {
+        var fg = Win32.GetForegroundWindow();
+        Win32.EnumWindows((hWnd, _) =>
+        {
+            if (!Win32.IsWindowVisible(hWnd) || !Win32.IsZoomed(hWnd))
+                return true;
+
+            var s = Screen.FromHandle(hWnd);
+            if (!string.Equals(s.DeviceName, targetScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            Win32.ShowWindow(hWnd, Win32.SW_SHOWNOACTIVATE);
+            Win32.ShowWindow(hWnd, Win32.SW_MAXIMIZE);
+            return true;
+        }, IntPtr.Zero);
+
+        if (fg != IntPtr.Zero)
+            Win32.SetForegroundWindow(fg);
     }
 }
