@@ -52,14 +52,69 @@ public partial class TopBarWindow : Window
         _mainDockHwnd = mainDockHwnd;
         _targetScreen = targetScreen;
 
-        byte alpha = (byte)(Math.Clamp(config.DockOpacity, 0.35, 1.0) * 235);
-        BarContainer.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x15, 0x18, 0x20));
+        ApplyTheme(config);
 
         var customLogo = IconHelper.LoadCustomImage(config.CustomAppLogoPath);
         if (customLogo is not null)
             TopBarLogo.Source = customLogo;
 
         PositionOnScreen();
+    }
+
+    private void ApplyTheme(DockConfig config)
+    {
+        switch (config.TopBarTheme)
+        {
+            case TopBarTheme.Light:
+                BarContainer.Background = new SolidColorBrush(Color.FromArgb(0xF0, 0xF2, 0xF4, 0xF8));
+                BarContainer.BorderBrush = new SolidColorBrush(Color.FromArgb(0x22, 0x00, 0x00, 0x00));
+                MediaPill.Background = new SolidColorBrush(Color.FromArgb(0x14, 0x00, 0x00, 0x00));
+
+                var lightPrimary = new SolidColorBrush(Color.FromRgb(0x18, 0x1A, 0x20));
+                var lightSecondary = new SolidColorBrush(Color.FromRgb(0x4A, 0x51, 0x62));
+                ActiveAppText.Foreground = lightPrimary;
+                ClockText.Foreground = lightPrimary;
+                SystemStatsText.Foreground = lightSecondary;
+                BatteryText.Foreground = lightSecondary;
+                MediaPrevBtn.Foreground = lightPrimary;
+                MediaPlayBtn.Foreground = lightPrimary;
+                MediaNextBtn.Foreground = lightPrimary;
+                break;
+
+            case TopBarTheme.Dark:
+                BarContainer.Background = new SolidColorBrush(Color.FromArgb(0xFA, 0x11, 0x13, 0x18));
+                BarContainer.BorderBrush = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+                MediaPill.Background = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
+
+                var darkPrimary = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
+                var darkSecondary = new SolidColorBrush(Color.FromRgb(0xB8, 0xC0, 0xCE));
+                ActiveAppText.Foreground = darkPrimary;
+                ClockText.Foreground = darkPrimary;
+                SystemStatsText.Foreground = darkSecondary;
+                BatteryText.Foreground = darkSecondary;
+                MediaPrevBtn.Foreground = darkPrimary;
+                MediaPlayBtn.Foreground = darkPrimary;
+                MediaNextBtn.Foreground = darkPrimary;
+                break;
+
+            case TopBarTheme.Transparent:
+            default:
+                byte alpha = (byte)(Math.Clamp(config.DockOpacity, 0.25, 1.0) * 190);
+                BarContainer.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x15, 0x18, 0x20));
+                BarContainer.BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
+                MediaPill.Background = new SolidColorBrush(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF));
+
+                var transPrimary = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
+                var transSecondary = new SolidColorBrush(Color.FromRgb(0xB8, 0xC0, 0xCE));
+                ActiveAppText.Foreground = transPrimary;
+                ClockText.Foreground = transPrimary;
+                SystemStatsText.Foreground = transSecondary;
+                BatteryText.Foreground = transSecondary;
+                MediaPrevBtn.Foreground = transPrimary;
+                MediaPlayBtn.Foreground = transPrimary;
+                MediaNextBtn.Foreground = transPrimary;
+                break;
+        }
     }
 
     private void PositionOnScreen()

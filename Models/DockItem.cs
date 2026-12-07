@@ -42,6 +42,13 @@ public enum BackdropStyle
     Mica = 2
 }
 
+public enum TopBarTheme
+{
+    Transparent = 0,
+    Light = 1,
+    Dark = 2
+}
+
 public sealed class PinnedAppConfig
 {
     public string Name { get; set; } = string.Empty;
@@ -71,6 +78,7 @@ public sealed class DockConfig
     public DockPosition Position { get; set; } = DockPosition.Bottom;
     public MultiDisplayMode MultiDisplayMode { get; set; } = MultiDisplayMode.PrimaryOnly;
     public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.Acrylic;
+    public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Transparent;
     public List<PinnedAppConfig> PinnedApps { get; set; } = [];
 }
 

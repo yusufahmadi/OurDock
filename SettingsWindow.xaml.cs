@@ -34,6 +34,7 @@ public partial class SettingsWindow : Window
         PositionCombo.SelectedIndex = (int)_config.Position;
         MultiDisplayCombo.SelectedIndex = (int)_config.MultiDisplayMode;
         BackdropCombo.SelectedIndex = (int)_config.BackdropStyle;
+        TopBarThemeCombo.SelectedIndex = (int)_config.TopBarTheme;
         AnimationCombo.SelectedIndex = (int)_config.AnimationStyle;
 
         IconSizeSlider.Value = Math.Clamp(_config.IconSize, 20, 64);
@@ -213,6 +214,16 @@ public partial class SettingsWindow : Window
         if (BackdropCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
         {
             _config.BackdropStyle = (BackdropStyle)val;
+            SaveAndNotify();
+        }
+    }
+
+    private void TopBarThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (TopBarThemeCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.TopBarTheme = (TopBarTheme)val;
             SaveAndNotify();
         }
     }

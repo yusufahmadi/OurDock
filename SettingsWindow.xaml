@@ -361,14 +361,21 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- APPEARANCE: Backdrop Blur -->
-                        <Border x:Name="CardAppearanceBackdrop" Tag="Appearance|backdrop blur acrylic mica solid glass" Style="{StaticResource SettingCard}">
+                        <!-- APPEARANCE: Backdrop Blur & Top Bar Theme -->
+                        <Border x:Name="CardAppearanceBackdrop" Tag="Appearance|backdrop blur acrylic mica solid glass top bar theme transparent light dark" Style="{StaticResource SettingCard}">
                             <StackPanel>
                                 <TextBlock Text="Backdrop Style" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="BackdropCombo" SelectionChanged="BackdropCombo_SelectionChanged" Padding="8,6">
+                                <ComboBox x:Name="BackdropCombo" SelectionChanged="BackdropCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Solid Glass (No Blur)" Tag="0" />
                                     <ComboBoxItem Content="Windows 11 Acrylic Blur" Tag="1" />
                                     <ComboBoxItem Content="Windows 11 Mica" Tag="2" />
+                                </ComboBox>
+
+                                <TextBlock Text="Top Menu Bar Theme" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="TopBarThemeCombo" SelectionChanged="TopBarThemeCombo_SelectionChanged" Padding="8,6">
+                                    <ComboBoxItem Content="Transparent" Tag="0" />
+                                    <ComboBoxItem Content="Light Mode" Tag="1" />
+                                    <ComboBoxItem Content="Dark Mode" Tag="2" />
                                 </ComboBox>
                             </StackPanel>
                         </Border>
