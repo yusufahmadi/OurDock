@@ -74,15 +74,15 @@ public partial class TopBarWindow : Window
         Top = b.Top * dpiY;
         Width = b.Width * dpiX;
 
-        // If Windows locks a top taskbar reservation (e.g. Top taskbar), stretch TopBar seamlessly to fill the gap
+        // If Windows locks a top taskbar reservation (e.g. Top taskbar), stretch TopBar seamlessly (+2px to cover DWM border)
         int lockedTopPx = wa.Top - b.Top;
         if (_config.HideWindowsTaskbar && lockedTopPx > 0 && lockedTopPx <= 64)
         {
-            Height = Math.Max(28, lockedTopPx * dpiY);
+            Height = Math.Max(28, (lockedTopPx * dpiY) + 2);
         }
         else
         {
-            Height = 28;
+            Height = 29;
         }
     }
 
