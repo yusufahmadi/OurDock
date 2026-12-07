@@ -162,6 +162,57 @@
                 </Border>
             </UniformGrid>
 
+            <!-- Expandable System Tools (Win+X) -->
+            <Border x:Name="SystemToolsCard" CornerRadius="10" Padding="5" Margin="0,0,0,10">
+                <StackPanel>
+                    <Button x:Name="ToggleSystemToolsBtn" Style="{StaticResource PopupActionRowStyle}" Click="ToggleSystemTools_Click" Padding="8,6">
+                        <DockPanel>
+                            <TextBlock x:Name="SystemToolsArrowText" DockPanel.Dock="Right" Text="▾" FontSize="12" VerticalAlignment="Center" />
+                            <TextBlock x:Name="SystemToolsHeaderText" Text="System Tools (Win + X)" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Button>
+
+                    <UniformGrid x:Name="SystemToolsGrid" Columns="2" Visibility="Collapsed" Margin="2,4,2,2">
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="terminal" Click="SystemTool_Click">
+                            <TextBlock Text="Terminal" FontSize="11.5" />
+                        </Button>
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="terminal_admin" Click="SystemTool_Click">
+                            <TextBlock Text="Terminal (Admin)" FontSize="11.5" />
+                        </Button>
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="run" Click="SystemTool_Click">
+                            <TextBlock Text="Run..." FontSize="11.5" />
+                        </Button>
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="installed_apps" Click="SystemTool_Click">
+                            <TextBlock Text="Installed Apps" FontSize="11.5" />
+                        </Button>
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="devmgmt" Click="SystemTool_Click">
+                            <TextBlock Text="Device Manager" FontSize="11.5" />
+                        </Button>
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="diskmgmt" Click="SystemTool_Click">
+                            <TextBlock Text="Disk Management" FontSize="11.5" />
+                        </Button>
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="network" Click="SystemTool_Click">
+                            <TextBlock Text="Network Connections" FontSize="11.5" />
+                        </Button>
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="compmgmt" Click="SystemTool_Click">
+                            <TextBlock Text="Computer Mgmt" FontSize="11.5" />
+                        </Button>
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="eventvwr" Click="SystemTool_Click">
+                            <TextBlock Text="Event Viewer" FontSize="11.5" />
+                        </Button>
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="power_options" Click="SystemTool_Click">
+                            <TextBlock Text="Power Options" FontSize="11.5" />
+                        </Button>
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="system_info" Click="SystemTool_Click">
+                            <TextBlock Text="System Info" FontSize="11.5" />
+                        </Button>
+                        <Button Style="{StaticResource PopupActionRowStyle}" Padding="8,5" Tag="mobility" Click="SystemTool_Click">
+                            <TextBlock Text="Mobility Center" FontSize="11.5" />
+                        </Button>
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+
             <!-- Session & Power Section -->
             <Border x:Name="PowerCard" CornerRadius="10" Padding="5">
                 <StackPanel>

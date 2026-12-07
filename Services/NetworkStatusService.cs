@@ -94,15 +94,39 @@ public static class NetworkStatusService
         }
     }
 
-    public static void OpenSettingsUri(string uri)
+    public static void OpenSettingsUri(string uri) => OpenShell(uri);
+
+    public static void OpenRunDialog()
+        => OpenShell("explorer.exe", "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}");
+
+    public static void OpenTerminal(bool asAdmin = false)
+    {
+        if (!TryOpenShell("wt.exe", string.Empty, asAdmin))
+            TryOpenShell("powershell.exe", string.Empty, asAdmin);
+    }
+
+    public static void OpenShell(string fileName, string arguments = "", bool asAdmin = false)
+        => TryOpenShell(fileName, arguments, asAdmin);
+
+    private static bool TryOpenShell(string fileName, string arguments = "", bool asAdmin = false)
     {
         try
         {
-            Process.Start(new ProcessStartInfo { FileName = uri, UseShellExecute = true });
+            var psi = new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                UseShellExecute = true
+            };
+            if (asAdmin)
+                psi.Verb = "runas";
+
+            Process.Start(psi);
+            return true;
         }
         catch
         {
-            // Ignore shell launch errors
+            return false;
         }
     }
 

@@ -49,6 +49,7 @@ public partial class UserProfilePopupWindow : Window
             tile.MouseLeave += (_, _) => tile.Background = cardBg;
         }
 
+        SystemToolsCard.Background = cardBg;
         PowerCard.Background = cardBg;
         PowerDivider.Background = new SolidColorBrush(isLight
             ? Color.FromArgb(0x20, 0x00, 0x00, 0x00)
@@ -58,11 +59,19 @@ public partial class UserProfilePopupWindow : Window
         AccountMetaText.Foreground = secondary;
         AccountChevronText.Foreground = secondary;
         LockHintText.Foreground = secondary;
+        SystemToolsHeaderText.Foreground = primary;
+        SystemToolsArrowText.Foreground = secondary;
 
         foreach (TextBlock t in new[] { TaskMgrTitle, WinSettingsTitle, PreferencesTitle, ShowDesktopTitle })
             t.Foreground = primary;
         foreach (TextBlock s in new[] { TaskMgrSub, WinSettingsSub, PreferencesSub, ShowDesktopSub })
             s.Foreground = secondary;
+
+        foreach (UIElement child in SystemToolsGrid.Children)
+        {
+            if (child is Button toolBtn)
+                toolBtn.Foreground = primary;
+        }
 
         foreach (Button b in new[] { LockBtn, SignOutBtn, SleepBtn, RestartBtn })
             b.Foreground = primary;
@@ -153,6 +162,60 @@ public partial class UserProfilePopupWindow : Window
     {
         CloseSafely();
         NetworkStatusService.ShowDesktop();
+    }
+
+    private void ToggleSystemTools_Click(object sender, RoutedEventArgs e)
+    {
+        bool expand = SystemToolsGrid.Visibility != Visibility.Visible;
+        SystemToolsGrid.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+        SystemToolsArrowText.Text = expand ? "▴" : "▾";
+        UpdateLayout();
+    }
+
+    private void SystemTool_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tool }) return;
+        CloseSafely();
+
+        switch (tool)
+        {
+            case "terminal":
+                NetworkStatusService.OpenTerminal(asAdmin: false);
+                break;
+            case "terminal_admin":
+                NetworkStatusService.OpenTerminal(asAdmin: true);
+                break;
+            case "run":
+                NetworkStatusService.OpenRunDialog();
+                break;
+            case "installed_apps":
+                NetworkStatusService.OpenSettingsUri("ms-settings:appsfeatures");
+                break;
+            case "devmgmt":
+                NetworkStatusService.OpenShell("devmgmt.msc");
+                break;
+            case "diskmgmt":
+                NetworkStatusService.OpenShell("diskmgmt.msc");
+                break;
+            case "network":
+                NetworkStatusService.OpenShell("ncpa.cpl");
+                break;
+            case "compmgmt":
+                NetworkStatusService.OpenShell("compmgmt.msc");
+                break;
+            case "eventvwr":
+                NetworkStatusService.OpenShell("eventvwr.msc");
+                break;
+            case "power_options":
+                NetworkStatusService.OpenSettingsUri("ms-settings:powersleep");
+                break;
+            case "system_info":
+                NetworkStatusService.OpenSettingsUri("ms-settings:about");
+                break;
+            case "mobility":
+                NetworkStatusService.OpenShell("mblctr.exe");
+                break;
+        }
     }
 
     private void LockScreen_Click(object sender, RoutedEventArgs e)
