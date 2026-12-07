@@ -1,7 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using OurDock.Models;
 using OurDock.Services;
+using Button = System.Windows.Controls.Button;
+using Color = System.Windows.Media.Color;
 using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 
 namespace OurDock;
@@ -11,6 +15,7 @@ public partial class SettingsWindow : Window
     private readonly DockConfig _config;
     private readonly Action _onConfigChanged;
     private bool _isInitializing = true;
+    private string _activeCategory = "General";
 
     public SettingsWindow(DockConfig config, Action onConfigChanged)
     {
@@ -20,6 +25,7 @@ public partial class SettingsWindow : Window
 
         LoadValues();
         _isInitializing = false;
+        ApplyCategoryAndSearch();
     }
 
     private void LoadValues()
@@ -33,17 +39,105 @@ public partial class SettingsWindow : Window
         IconSizeSlider.Value = Math.Clamp(_config.IconSize, 20, 64);
         OpacitySlider.Value = Math.Clamp(_config.DockOpacity, 0.25, 1.0);
         BottomOffsetSlider.Value = Math.Clamp(_config.BottomOffset, 0, 28);
+
         ShowEndTaskCheckBox.IsChecked = _config.ShowEndTaskInMenu;
         ShowStartButtonCheckBox.IsChecked = _config.ShowStartButton;
         ShowTopBarCheckBox.IsChecked = _config.ShowTopBar;
         ShowBadgesCheckBox.IsChecked = _config.ShowNotificationBadges;
+        ShowRecycleBinCheckBox.IsChecked = _config.ShowRecycleBin;
         HideTaskbarCheckBox.IsChecked = _config.HideWindowsTaskbar;
+        LockDraggingCheckBox.IsChecked = _config.LockIconDragging;
         RunAtStartupCheckBox.IsChecked = StartupService.IsEnabled();
 
         UpdateLogoLabels();
         UpdateValueLabels();
         RefreshPinnedList();
     }
+
+    private void ApplyCategoryAndSearch()
+    {
+        string query = SearchBox.Text.Trim();
+        bool isSearching = !string.IsNullOrEmpty(query);
+
+        SearchPlaceholder.Visibility = isSearching ? Visibility.Collapsed : Visibility.Visible;
+        ClearSearchBtn.Visibility = isSearching ? Visibility.Visible : Visibility.Collapsed;
+
+        SectionTitleText.Text = isSearching
+            ? $"Search Results for \"{query}\""
+            : _activeCategory switch
+            {
+                "General" => "General",
+                "Appearance" => "Appearance",
+                "DockBehaviour" => "Look & Behaviour",
+                "Displays" => "Screen & Displays",
+                "PinnedApps" => "Pinned Apps & Logos",
+                _ => "Preferences"
+            };
+
+        UpdateSidebarHighlights(isSearching);
+
+        int visibleCount = 0;
+        foreach (var child in CardsHost.Children)
+        {
+            if (child is not Border card) continue;
+            string tag = card.Tag?.ToString() ?? string.Empty;
+            var parts = tag.Split('|', 2);
+            string cardCategory = parts.Length > 0 ? parts[0] : string.Empty;
+            string keywords = parts.Length > 1 ? parts[1] : string.Empty;
+
+            bool match = isSearching
+                ? (keywords.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                   cardCategory.Contains(query, StringComparison.OrdinalIgnoreCase))
+                : string.Equals(cardCategory, _activeCategory, StringComparison.OrdinalIgnoreCase);
+
+            card.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+            if (match) visibleCount++;
+        }
+
+        NoSearchResultsText.Visibility = (isSearching && visibleCount == 0)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void UpdateSidebarHighlights(bool isSearching)
+    {
+        var activeBg = new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF));
+        var transparent = System.Windows.Media.Brushes.Transparent;
+
+        Button[] navButtons = [NavGeneral, NavAppearance, NavDockBehaviour, NavDisplays, NavPinned];
+        foreach (var btn in navButtons)
+        {
+            bool active = !isSearching && string.Equals(btn.Tag?.ToString(), _activeCategory, StringComparison.OrdinalIgnoreCase);
+            btn.Background = active ? activeBg : transparent;
+        }
+    }
+
+    private void Nav_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string cat) return;
+        _activeCategory = cat;
+        if (!string.IsNullOrEmpty(SearchBox.Text))
+            SearchBox.Clear();
+        ApplyCategoryAndSearch();
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyCategoryAndSearch();
+
+    private void ClearSearch_Click(object sender, MouseButtonEventArgs e)
+    {
+        SearchBox.Clear();
+        SearchBox.Focus();
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == MouseButtonState.Pressed)
+            DragMove();
+    }
+
+    private void Minimize_Click(object sender, MouseButtonEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void Close_Click(object sender, MouseButtonEventArgs e) => Close();
 
     private void UpdateLogoLabels()
     {
@@ -214,10 +308,24 @@ public partial class SettingsWindow : Window
         SaveAndNotify();
     }
 
+    private void ShowRecycleBinCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.ShowRecycleBin = ShowRecycleBinCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
     private void HideTaskbarCheckBox_Changed(object sender, RoutedEventArgs e)
     {
         if (_isInitializing) return;
         _config.HideWindowsTaskbar = HideTaskbarCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void LockDraggingCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.LockIconDragging = LockDraggingCheckBox.IsChecked == true;
         SaveAndNotify();
     }
 
@@ -289,6 +397,4 @@ public partial class SettingsWindow : Window
         ConfigManager.Save(_config);
         _onConfigChanged();
     }
-
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
 }

@@ -52,6 +52,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private DockItem? _draggedItem;
     private bool _isDraggingReorder;
     private bool _wasReordered;
+    private bool? _lastRecycleBinEmpty;
 
     private double _tileSize = 48;
     private double _imageSize = 38;
@@ -217,12 +218,30 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             DockSeparator.Width = Math.Max(16, TileSize * 0.65);
             DockSeparator.Height = 1;
             DockSeparator.Margin = new Thickness(0, 6, 0, 6);
+
+            RecycleBinSeparator.Width = DockSeparator.Width;
+            RecycleBinSeparator.Height = 1;
+            RecycleBinSeparator.Margin = new Thickness(0, 6, 0, 6);
         }
         else
         {
             DockSeparator.Width = 1;
             DockSeparator.Height = Math.Max(18, TileSize * 0.65);
             DockSeparator.Margin = new Thickness(6, 0, 6, 2);
+
+            RecycleBinSeparator.Width = 1;
+            RecycleBinSeparator.Height = DockSeparator.Height;
+            RecycleBinSeparator.Margin = new Thickness(6, 0, 6, 2);
+        }
+
+        var rbVis = _config.ShowRecycleBin ? Visibility.Visible : Visibility.Collapsed;
+        RecycleBinSeparator.Visibility = rbVis;
+        RecycleBinContainer.Visibility = rbVis;
+        if (_config.ShowRecycleBin && RecycleBinImage.Source is null)
+        {
+            bool empty = RecycleBinService.IsEmpty();
+            _lastRecycleBinEmpty = empty;
+            RecycleBinImage.Source = RecycleBinService.GetIcon(empty);
         }
 
         OuterRoot.Margin = _config.Position switch
@@ -405,12 +424,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     _topBarWindow?.UpdateConfig(_config, _hwnd, targetScreen);
             }
 
-            var (shouldHide, windows) = await Task.Run(() =>
+            var (shouldHide, windows, rbEmpty) = await Task.Run(() =>
             {
                 bool hide = WindowTracker.ShouldAutoHide(_hwnd, _config.AutoHideMode, _config.Position, targetScreen);
                 var list = hide ? [] : WindowTracker.GetRunningWindows();
-                return (hide, list);
+                bool? empty = (!hide && _config.ShowRecycleBin) ? RecycleBinService.IsEmpty() : null;
+                return (hide, list, empty);
             });
+
+            if (rbEmpty.HasValue && rbEmpty.Value != _lastRecycleBinEmpty)
+            {
+                _lastRecycleBinEmpty = rbEmpty.Value;
+                RecycleBinImage.Source = RecycleBinService.GetIcon(rbEmpty.Value);
+            }
 
             if (shouldHide)
             {
@@ -920,6 +946,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var list = new List<Border>();
         CollectHosts(PinnedItemsControl, list);
         CollectHosts(RunningItemsControl, list);
+        if (RecycleBinContainer.Visibility == Visibility.Visible)
+            list.Add(IconHost);
         return list;
     }
 
@@ -1008,6 +1036,39 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         bounce.KeyFrames.Add(new EasingDoubleKeyFrame(peak, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), new CubicEase { EasingMode = EasingMode.EaseOut }));
         bounce.KeyFrames.Add(new EasingDoubleKeyFrame(rest, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220)), new CubicEase { EasingMode = EasingMode.EaseIn }));
         translate.BeginAnimation(prop, bounce);
+    }
+
+    private void RecycleBin_Click(object sender, MouseButtonEventArgs e)
+    {
+        _hideGraceUntil = DateTime.UtcNow.AddSeconds(2.0);
+        PlayClickPulse(IconHost);
+        RecycleBinService.Open();
+    }
+
+    private void RecycleBin_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        var menu = new DockMenuWindow();
+        menu.AddItem("Open Recycle Bin", RecycleBinService.Open);
+        menu.AddItem("Empty Recycle Bin", () =>
+        {
+            RecycleBinService.Empty(_hwnd);
+            _lastRecycleBinEmpty = null;
+            _ = SyncWindowsAsync();
+        }, isDestructive: true);
+        menu.AddItem("Hide Recycle Bin", () =>
+        {
+            _config.ShowRecycleBin = false;
+            ConfigManager.Save(_config);
+            ApplyVisualConfig();
+            foreach (var sec in _secondaryDocks)
+                sec.ApplyExternalConfig(_config);
+        });
+        menu.AddSeparator();
+        menu.AddItem("Preferences", OpenSettings);
+        menu.AddItem("Quit", ExitApp, isDestructive: true);
+
+        ShowDockMenuWindow(menu);
+        e.Handled = true;
     }
 
     private static void OpenWindowsStartMenu()

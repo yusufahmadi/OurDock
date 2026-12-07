@@ -64,6 +64,7 @@ public sealed class DockConfig
     public bool RunAtStartup { get; set; } = false;
     public bool HideWindowsTaskbar { get; set; } = false;
     public bool ShowNotificationBadges { get; set; } = true;
+    public bool ShowRecycleBin { get; set; } = true;
     public string CustomAppLogoPath { get; set; } = string.Empty;
     public string CustomStartLogoPath { get; set; } = string.Empty;
     public DockAnimationStyle AnimationStyle { get; set; } = DockAnimationStyle.ScaleUp;
