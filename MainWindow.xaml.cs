@@ -69,6 +69,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private Thickness _pillPadding = new(12, 8, 12, 6);
     private Thickness _itemMargin = new(5, 3, 5, 1);
     private Orientation _dockOrientation = Orientation.Horizontal;
+    private System.Windows.Media.Brush _tileBackgroundBrush = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
+    private System.Windows.Media.Brush _separatorBrush = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+    private System.Windows.Media.Brush _dockOuterBorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 0x00, 0x00, 0x00));
+    private System.Windows.Media.Brush _dockBorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
+    private System.Windows.Media.Brush _runningDotBrush = new SolidColorBrush(Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF));
+    private System.Windows.Media.Brush _activeDotBrush = new SolidColorBrush(Color.FromRgb(0x66, 0xD9, 0xFF));
 
     public double TileSize
     {
@@ -116,6 +122,42 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         get => _dockOrientation;
         set { if (_dockOrientation != value) { _dockOrientation = value; OnPropertyChanged(); } }
+    }
+
+    public System.Windows.Media.Brush TileBackgroundBrush
+    {
+        get => _tileBackgroundBrush;
+        set { if (!Equals(_tileBackgroundBrush, value)) { _tileBackgroundBrush = value; OnPropertyChanged(); } }
+    }
+
+    public System.Windows.Media.Brush SeparatorBrush
+    {
+        get => _separatorBrush;
+        set { if (!Equals(_separatorBrush, value)) { _separatorBrush = value; OnPropertyChanged(); } }
+    }
+
+    public System.Windows.Media.Brush DockOuterBorderBrush
+    {
+        get => _dockOuterBorderBrush;
+        set { if (!Equals(_dockOuterBorderBrush, value)) { _dockOuterBorderBrush = value; OnPropertyChanged(); } }
+    }
+
+    public System.Windows.Media.Brush DockBorderBrush
+    {
+        get => _dockBorderBrush;
+        set { if (!Equals(_dockBorderBrush, value)) { _dockBorderBrush = value; OnPropertyChanged(); } }
+    }
+
+    public System.Windows.Media.Brush RunningDotBrush
+    {
+        get => _runningDotBrush;
+        set { if (!Equals(_runningDotBrush, value)) { _runningDotBrush = value; OnPropertyChanged(); } }
+    }
+
+    public System.Windows.Media.Brush ActiveDotBrush
+    {
+        get => _activeDotBrush;
+        set { if (!Equals(_activeDotBrush, value)) { _activeDotBrush = value; OnPropertyChanged(); } }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -257,18 +299,35 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _ => new Thickness(20, 24, 20, 8)
         };
 
+        var palette = DockSkinService.GetPalette(_config.DockSkin);
+
         double rawAlpha = Math.Clamp(_config.DockOpacity, 0.25, 1.0);
         double effectiveAlpha = _config.BackdropStyle == BackdropStyle.SolidGlass
             ? rawAlpha
             : rawAlpha * 0.45;
         byte alpha = (byte)(effectiveAlpha * 255);
+        var pillColor = Color.FromArgb(alpha, palette.PillBaseColor.R, palette.PillBaseColor.G, palette.PillBaseColor.B);
         if (DockPill.Background is SolidColorBrush existingBrush && !existingBrush.IsFrozen)
-            existingBrush.Color = Color.FromArgb(alpha, 0x1A, 0x1C, 0x23);
+            existingBrush.Color = pillColor;
         else
-            DockPill.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x1A, 0x1C, 0x23));
+            DockPill.Background = new SolidColorBrush(pillColor);
+
+        TileBackgroundBrush = CreateFrozenBrush(palette.TileBackgroundColor);
+        SeparatorBrush = CreateFrozenBrush(palette.SeparatorColor);
+        DockOuterBorderBrush = CreateFrozenBrush(palette.OuterRimColor);
+        DockBorderBrush = CreateFrozenBrush(palette.PillBorderColor);
+        RunningDotBrush = CreateFrozenBrush(palette.RunningDotColor);
+        ActiveDotBrush = CreateFrozenBrush(palette.ActiveDotColor);
 
         PositionDock();
         SyncBackdrop();
+    }
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     private void ApplyVisualConfig()
@@ -1093,12 +1152,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private static void SetGlowState(Border host, bool active)
     {
-        host.BorderBrush = active
-            ? new SolidColorBrush(Color.FromArgb(0xCC, 0x66, 0xD9, 0xFF))
-            : System.Windows.Media.Brushes.Transparent;
-        host.Background = new SolidColorBrush(active
-            ? Color.FromArgb(0x45, 0x66, 0xD9, 0xFF)
-            : Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
+        if (active)
+        {
+            host.BorderBrush = new SolidColorBrush(Color.FromArgb(0xCC, 0x66, 0xD9, 0xFF));
+            host.Background = new SolidColorBrush(Color.FromArgb(0x45, 0x66, 0xD9, 0xFF));
+        }
+        else
+        {
+            host.BorderBrush = System.Windows.Media.Brushes.Transparent;
+            host.ClearValue(Border.BackgroundProperty);
+        }
     }
 
     private void PlayClickPulse(Border host)

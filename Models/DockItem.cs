@@ -74,6 +74,16 @@ public enum SystemTrayMode
     Disabled = 2
 }
 
+public enum DockSkin
+{
+    DarkGlass = 0,
+    LightFrosted = 1,
+    MidnightOLED = 2,
+    OceanBlue = 3,
+    NordFrost = 4,
+    CyberNeon = 5
+}
+
 public sealed class PinnedAppConfig
 {
     public string Name { get; set; } = string.Empty;
@@ -104,6 +114,7 @@ public sealed class DockConfig
     public DockPosition Position { get; set; } = DockPosition.Bottom;
     public MultiDisplayMode MultiDisplayMode { get; set; } = MultiDisplayMode.PrimaryOnly;
     public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.Acrylic;
+    public DockSkin DockSkin { get; set; } = DockSkin.DarkGlass;
     public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Transparent;
     public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Right;
     public TopBarClockFormat TopBarClockFormat { get; set; } = TopBarClockFormat.DateAnd24H;

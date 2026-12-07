@@ -375,9 +375,19 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- APPEARANCE: Backdrop Blur & Top Bar Theme / Clock -->
-                        <Border x:Name="CardAppearanceBackdrop" Tag="Appearance|backdrop blur acrylic mica solid glass top bar theme transparent light dark clock position format time date seconds" Style="{StaticResource SettingCard}">
+                        <!-- APPEARANCE: Skin, Backdrop Blur & Top Bar Theme / Clock -->
+                        <Border x:Name="CardAppearanceBackdrop" Tag="Appearance|skin theme color dark light frosted oled ocean nord cyber backdrop blur acrylic mica solid glass top bar theme transparent clock position format time date seconds" Style="{StaticResource SettingCard}">
                             <StackPanel>
+                                <TextBlock Text="Dock Skin" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="DockSkinCombo" SelectionChanged="DockSkinCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Dark Glass (Default)" Tag="0" />
+                                    <ComboBoxItem Content="Light Frosted" Tag="1" />
+                                    <ComboBoxItem Content="Midnight OLED" Tag="2" />
+                                    <ComboBoxItem Content="Ocean Blue" Tag="3" />
+                                    <ComboBoxItem Content="Nord Frost" Tag="4" />
+                                    <ComboBoxItem Content="Cyber Neon" Tag="5" />
+                                </ComboBox>
+
                                 <TextBlock Text="Backdrop Style" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="BackdropCombo" SelectionChanged="BackdropCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Solid Glass (No Blur)" Tag="0" />

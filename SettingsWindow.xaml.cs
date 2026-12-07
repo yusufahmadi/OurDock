@@ -54,6 +54,7 @@ public partial class SettingsWindow : Window
         PositionCombo.SelectedIndex = (int)_config.Position;
         MultiDisplayCombo.SelectedIndex = (int)_config.MultiDisplayMode;
         BackdropCombo.SelectedIndex = (int)_config.BackdropStyle;
+        DockSkinCombo.SelectedIndex = (int)_config.DockSkin;
         TopBarThemeCombo.SelectedIndex = (int)_config.TopBarTheme;
         ClockPositionCombo.SelectedIndex = (int)_config.TopBarClockPosition;
         ClockFormatCombo.SelectedIndex = (int)_config.TopBarClockFormat;
@@ -252,6 +253,18 @@ public partial class SettingsWindow : Window
         {
             _config.BackdropStyle = (BackdropStyle)val;
             SaveAndNotify();
+        }
+    }
+
+    private void DockSkinCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (DockSkinCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.DockSkin = (DockSkin)val;
+            _saveDebounceTimer.Stop();
+            ConfigManager.Save(_config);
+            (_onAppearanceChanged ?? _onConfigChanged)();
         }
     }
 
@@ -538,6 +551,7 @@ public partial class SettingsWindow : Window
             _config.Position = imported.Position;
             _config.MultiDisplayMode = imported.MultiDisplayMode;
             _config.BackdropStyle = imported.BackdropStyle;
+            _config.DockSkin = imported.DockSkin;
             _config.TopBarTheme = imported.TopBarTheme;
             _config.TopBarClockPosition = imported.TopBarClockPosition;
             _config.TopBarClockFormat = imported.TopBarClockFormat;

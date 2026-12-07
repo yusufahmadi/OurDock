@@ -47,7 +47,7 @@
 
                 <!-- Custom Separator Visual (matches DockSeparator proportions) -->
                 <Border Grid.Row="0"
-                        Background="#38FFFFFF"
+                        Background="{Binding DataContext.SeparatorBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center">
                     <Border.Style>
@@ -75,7 +75,7 @@
                         Width="{Binding DataContext.TileSize, RelativeSource={RelativeSource AncestorType=Window}}"
                         Height="{Binding DataContext.TileSize, RelativeSource={RelativeSource AncestorType=Window}}"
                         CornerRadius="{Binding DataContext.TileCornerRadius, RelativeSource={RelativeSource AncestorType=Window}}"
-                        Background="#22FFFFFF"
+                        Background="{Binding DataContext.TileBackgroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                         BorderBrush="Transparent"
                         BorderThickness="1.5"
                         RenderTransformOrigin="0.5,0.5">
@@ -137,10 +137,10 @@
                          Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
                     <Ellipse.Style>
                         <Style TargetType="Ellipse">
-                            <Setter Property="Fill" Value="#B0FFFFFF" />
+                            <Setter Property="Fill" Value="{Binding DataContext.RunningDotBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                    <Setter Property="Fill" Value="#FF66D9FF" />
+                                    <Setter Property="Fill" Value="{Binding DataContext.ActiveDotBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -154,12 +154,12 @@
     <Grid x:Name="OuterRoot" Margin="20,24,20,8">
         <Border CornerRadius="{Binding PillOuterCornerRadius}"
                 Padding="1"
-                Background="#28000000">
+                Background="{Binding DockOuterBorderBrush}">
             <Border x:Name="DockPill"
                     CornerRadius="{Binding PillCornerRadius}"
                     Padding="{Binding PillPadding}"
                     Background="#D81A1C23"
-                    BorderBrush="#40FFFFFF"
+                    BorderBrush="{Binding DockBorderBrush}"
                     BorderThickness="1"
                     MouseMove="DockPill_MouseMove"
                     MouseLeave="DockPill_MouseLeave">
@@ -179,7 +179,7 @@
                             Width="1"
                             Height="28"
                             Margin="6,0,6,2"
-                            Background="#38FFFFFF"
+                            Background="{Binding SeparatorBrush}"
                             Visibility="Collapsed" />
 
                     <!-- Running Unpinned Apps -->
@@ -197,7 +197,7 @@
                             Width="1"
                             Height="28"
                             Margin="6,0,6,2"
-                            Background="#38FFFFFF"
+                            Background="{Binding SeparatorBrush}"
                             Visibility="Collapsed" />
 
                     <!-- Recycle Bin (far right) -->
@@ -220,7 +220,7 @@
                                 Width="{Binding TileSize}"
                                 Height="{Binding TileSize}"
                                 CornerRadius="{Binding TileCornerRadius}"
-                                Background="#22FFFFFF"
+                                Background="{Binding TileBackgroundBrush}"
                                 BorderBrush="Transparent"
                                 BorderThickness="1.5"
                                 RenderTransformOrigin="0.5,0.5">
