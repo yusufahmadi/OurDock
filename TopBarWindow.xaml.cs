@@ -53,48 +53,58 @@ public partial class TopBarWindow : Window
         _targetScreen = targetScreen;
 
         ApplyTheme(config);
+        ApplyClockLayout(config);
 
         var customLogo = IconHelper.LoadCustomImage(config.CustomAppLogoPath);
         if (customLogo is not null)
             TopBarLogo.Source = customLogo;
 
         PositionOnScreen();
+        UpdateClockText();
+    }
+
+    private void ApplyClockLayout(DockConfig config)
+    {
+        LeftClockText.Visibility = config.TopBarClockPosition == TopBarClockPosition.Left
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        CenterClockText.Visibility = config.TopBarClockPosition == TopBarClockPosition.Center
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        RightClockText.Visibility = config.TopBarClockPosition == TopBarClockPosition.Right
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void UpdateClockText()
+    {
+        string formatted = ClockFormatter.Format(DateTime.Now, _config.TopBarClockFormat, _config.CustomClockFormat);
+        LeftClockText.Text = formatted;
+        CenterClockText.Text = formatted;
+        RightClockText.Text = formatted;
     }
 
     private void ApplyTheme(DockConfig config)
     {
+        SolidColorBrush primary;
+        SolidColorBrush secondary;
+
         switch (config.TopBarTheme)
         {
             case TopBarTheme.Light:
                 BarContainer.Background = new SolidColorBrush(Color.FromArgb(0xF0, 0xF2, 0xF4, 0xF8));
                 BarContainer.BorderBrush = new SolidColorBrush(Color.FromArgb(0x22, 0x00, 0x00, 0x00));
                 MediaPill.Background = new SolidColorBrush(Color.FromArgb(0x14, 0x00, 0x00, 0x00));
-
-                var lightPrimary = new SolidColorBrush(Color.FromRgb(0x18, 0x1A, 0x20));
-                var lightSecondary = new SolidColorBrush(Color.FromRgb(0x4A, 0x51, 0x62));
-                ActiveAppText.Foreground = lightPrimary;
-                ClockText.Foreground = lightPrimary;
-                SystemStatsText.Foreground = lightSecondary;
-                BatteryText.Foreground = lightSecondary;
-                MediaPrevBtn.Foreground = lightPrimary;
-                MediaPlayBtn.Foreground = lightPrimary;
-                MediaNextBtn.Foreground = lightPrimary;
+                primary = new SolidColorBrush(Color.FromRgb(0x18, 0x1A, 0x20));
+                secondary = new SolidColorBrush(Color.FromRgb(0x4A, 0x51, 0x62));
                 break;
 
             case TopBarTheme.Dark:
                 BarContainer.Background = new SolidColorBrush(Color.FromArgb(0xFA, 0x11, 0x13, 0x18));
                 BarContainer.BorderBrush = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
                 MediaPill.Background = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
-
-                var darkPrimary = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
-                var darkSecondary = new SolidColorBrush(Color.FromRgb(0xB8, 0xC0, 0xCE));
-                ActiveAppText.Foreground = darkPrimary;
-                ClockText.Foreground = darkPrimary;
-                SystemStatsText.Foreground = darkSecondary;
-                BatteryText.Foreground = darkSecondary;
-                MediaPrevBtn.Foreground = darkPrimary;
-                MediaPlayBtn.Foreground = darkPrimary;
-                MediaNextBtn.Foreground = darkPrimary;
+                primary = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
+                secondary = new SolidColorBrush(Color.FromRgb(0xB8, 0xC0, 0xCE));
                 break;
 
             case TopBarTheme.Transparent:
@@ -103,18 +113,20 @@ public partial class TopBarWindow : Window
                 BarContainer.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x15, 0x18, 0x20));
                 BarContainer.BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
                 MediaPill.Background = new SolidColorBrush(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF));
-
-                var transPrimary = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
-                var transSecondary = new SolidColorBrush(Color.FromRgb(0xB8, 0xC0, 0xCE));
-                ActiveAppText.Foreground = transPrimary;
-                ClockText.Foreground = transPrimary;
-                SystemStatsText.Foreground = transSecondary;
-                BatteryText.Foreground = transSecondary;
-                MediaPrevBtn.Foreground = transPrimary;
-                MediaPlayBtn.Foreground = transPrimary;
-                MediaNextBtn.Foreground = transPrimary;
+                primary = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
+                secondary = new SolidColorBrush(Color.FromRgb(0xB8, 0xC0, 0xCE));
                 break;
         }
+
+        ActiveAppText.Foreground = primary;
+        LeftClockText.Foreground = primary;
+        CenterClockText.Foreground = primary;
+        RightClockText.Foreground = primary;
+        SystemStatsText.Foreground = secondary;
+        BatteryText.Foreground = secondary;
+        MediaPrevBtn.Foreground = primary;
+        MediaPlayBtn.Foreground = primary;
+        MediaNextBtn.Foreground = primary;
     }
 
     private void PositionOnScreen()
@@ -149,7 +161,7 @@ public partial class TopBarWindow : Window
             return;
         }
 
-        ClockText.Text = DateTime.Now.ToString("ddd, MMM d  HH:mm");
+        UpdateClockText();
 
         var (shouldHide, appName, stats) = await Task.Run(() =>
         {

@@ -35,6 +35,12 @@ public partial class SettingsWindow : Window
         MultiDisplayCombo.SelectedIndex = (int)_config.MultiDisplayMode;
         BackdropCombo.SelectedIndex = (int)_config.BackdropStyle;
         TopBarThemeCombo.SelectedIndex = (int)_config.TopBarTheme;
+        ClockPositionCombo.SelectedIndex = (int)_config.TopBarClockPosition;
+        ClockFormatCombo.SelectedIndex = (int)_config.TopBarClockFormat;
+        CustomClockFormatBox.Text = string.IsNullOrWhiteSpace(_config.CustomClockFormat)
+            ? "ddd, MMM d  HH:mm"
+            : _config.CustomClockFormat;
+        UpdateCustomClockVisibility();
         AnimationCombo.SelectedIndex = (int)_config.AnimationStyle;
 
         IconSizeSlider.Value = Math.Clamp(_config.IconSize, 20, 64);
@@ -226,6 +232,48 @@ public partial class SettingsWindow : Window
             _config.TopBarTheme = (TopBarTheme)val;
             SaveAndNotify();
         }
+    }
+
+    private void ClockPositionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (ClockPositionCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.TopBarClockPosition = (TopBarClockPosition)val;
+            SaveAndNotify();
+        }
+    }
+
+    private void ClockFormatCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (ClockFormatCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.TopBarClockFormat = (TopBarClockFormat)val;
+            UpdateCustomClockVisibility();
+            SaveAndNotify();
+        }
+    }
+
+    private void CustomClockFormatBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.CustomClockFormat = CustomClockFormatBox.Text;
+        UpdateCustomClockPreview();
+        SaveAndNotify();
+    }
+
+    private void UpdateCustomClockVisibility()
+    {
+        bool isCustom = _config.TopBarClockFormat == TopBarClockFormat.Custom;
+        CustomClockPanel.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+        if (isCustom)
+            UpdateCustomClockPreview();
+    }
+
+    private void UpdateCustomClockPreview()
+    {
+        CustomClockPreviewText.Text = ClockFormatter.Format(DateTime.Now, TopBarClockFormat.Custom, CustomClockFormatBox.Text);
     }
 
     private void Slider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

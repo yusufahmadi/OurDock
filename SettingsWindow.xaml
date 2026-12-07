@@ -361,8 +361,8 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- APPEARANCE: Backdrop Blur & Top Bar Theme -->
-                        <Border x:Name="CardAppearanceBackdrop" Tag="Appearance|backdrop blur acrylic mica solid glass top bar theme transparent light dark" Style="{StaticResource SettingCard}">
+                        <!-- APPEARANCE: Backdrop Blur & Top Bar Theme / Clock -->
+                        <Border x:Name="CardAppearanceBackdrop" Tag="Appearance|backdrop blur acrylic mica solid glass top bar theme transparent light dark clock position format time date seconds" Style="{StaticResource SettingCard}">
                             <StackPanel>
                                 <TextBlock Text="Backdrop Style" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="BackdropCombo" SelectionChanged="BackdropCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
@@ -372,11 +372,44 @@
                                 </ComboBox>
 
                                 <TextBlock Text="Top Menu Bar Theme" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="TopBarThemeCombo" SelectionChanged="TopBarThemeCombo_SelectionChanged" Padding="8,6">
+                                <ComboBox x:Name="TopBarThemeCombo" SelectionChanged="TopBarThemeCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Transparent" Tag="0" />
                                     <ComboBoxItem Content="Light Mode" Tag="1" />
                                     <ComboBoxItem Content="Dark Mode" Tag="2" />
                                 </ComboBox>
+
+                                <TextBlock Text="Top Bar Clock Position" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="ClockPositionCombo" SelectionChanged="ClockPositionCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Right" Tag="0" />
+                                    <ComboBoxItem Content="Center (macOS Style)" Tag="1" />
+                                    <ComboBoxItem Content="Left (After Active App)" Tag="2" />
+                                </ComboBox>
+
+                                <TextBlock Text="Top Bar Clock Format" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="ClockFormatCombo" SelectionChanged="ClockFormatCombo_SelectionChanged" Padding="8,6">
+                                    <ComboBoxItem Content="Date &amp; 24-Hour (Tue, Dec 8  04:30)" Tag="0" />
+                                    <ComboBoxItem Content="Date &amp; 24-Hour + Seconds (Tue, Dec 8  04:30:19)" Tag="1" />
+                                    <ComboBoxItem Content="Date &amp; 12-Hour AM/PM (Tue, Dec 8  4:30 AM)" Tag="2" />
+                                    <ComboBoxItem Content="Time Only 24-Hour (04:30)" Tag="3" />
+                                    <ComboBoxItem Content="Time Only + Seconds (04:30:19)" Tag="4" />
+                                    <ComboBoxItem Content="Full Date &amp; Time (Tuesday, 08 Dec 2026  04:30)" Tag="5" />
+                                    <ComboBoxItem Content="Custom Format..." Tag="6" />
+                                </ComboBox>
+
+                                <StackPanel x:Name="CustomClockPanel" Visibility="Collapsed" Margin="0,12,0,0">
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock Text="Custom Clock Format" FontSize="12" />
+                                        <TextBlock x:Name="CustomClockPreviewText" DockPanel.Dock="Right" FontSize="11.5" Foreground="#FF0A84FF" HorizontalAlignment="Right" />
+                                    </DockPanel>
+                                    <TextBox x:Name="CustomClockFormatBox"
+                                             Background="#FF161920"
+                                             BorderBrush="#FF3C4252"
+                                             Foreground="#FFF0F2F5"
+                                             CaretBrush="#FF0A84FF"
+                                             Padding="8,5"
+                                             FontSize="12"
+                                             TextChanged="CustomClockFormatBox_TextChanged" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 

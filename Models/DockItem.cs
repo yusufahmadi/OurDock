@@ -49,6 +49,24 @@ public enum TopBarTheme
     Dark = 2
 }
 
+public enum TopBarClockPosition
+{
+    Right = 0,
+    Center = 1,
+    Left = 2
+}
+
+public enum TopBarClockFormat
+{
+    DateAnd24H = 0,
+    DateAnd24HSeconds = 1,
+    DateAnd12H = 2,
+    TimeOnly24H = 3,
+    TimeOnly24HSeconds = 4,
+    FullDateAndTime = 5,
+    Custom = 6
+}
+
 public sealed class PinnedAppConfig
 {
     public string Name { get; set; } = string.Empty;
@@ -79,6 +97,9 @@ public sealed class DockConfig
     public MultiDisplayMode MultiDisplayMode { get; set; } = MultiDisplayMode.PrimaryOnly;
     public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.Acrylic;
     public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Transparent;
+    public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Right;
+    public TopBarClockFormat TopBarClockFormat { get; set; } = TopBarClockFormat.DateAnd24H;
+    public string CustomClockFormat { get; set; } = "ddd, MMM d  HH:mm";
     public List<PinnedAppConfig> PinnedApps { get; set; } = [];
 }
 
