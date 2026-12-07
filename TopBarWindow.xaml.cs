@@ -455,6 +455,11 @@ public partial class TopBarWindow : Window
         menu.AddItem("Hide Top Bar", () => HideTopBarRequested?.Invoke());
         menu.AddItem("Restart dock", () => RestartRequested?.Invoke());
         menu.AddSeparator();
+        menu.AddItem("Lock Screen", PowerService.LockScreen);
+        menu.AddItem("Sleep", PowerService.Sleep);
+        menu.AddItem("Restart...", PowerService.RestartWindows);
+        menu.AddItem("Shut Down...", PowerService.ShutDownWindows, isDestructive: true);
+        menu.AddSeparator();
         menu.AddItem("Quit", () => QuitRequested?.Invoke(), isDestructive: true);
         menu.ShowAtCursor(showBottomCaret: false);
     }
