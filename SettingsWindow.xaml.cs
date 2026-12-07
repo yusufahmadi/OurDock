@@ -78,6 +78,16 @@ public partial class SettingsWindow : Window
         BounceAttentionCheckBox.IsChecked = _config.BounceIconOnAttention;
         RunAtStartupCheckBox.IsChecked = StartupService.IsEnabled();
 
+        var hidden = new HashSet<string>(_config.TopBarHiddenWidgets ?? [], StringComparer.OrdinalIgnoreCase);
+        WidgetMediaCheckBox.IsChecked = !hidden.Contains("Media");
+        WidgetStatsCheckBox.IsChecked = !hidden.Contains("SystemStats");
+        WidgetBatteryCheckBox.IsChecked = !hidden.Contains("Battery");
+        WidgetSpotlightCheckBox.IsChecked = !hidden.Contains("Spotlight");
+        WidgetTrayCheckBox.IsChecked = !hidden.Contains("SystemTray");
+        WidgetControlCenterCheckBox.IsChecked = !hidden.Contains("ControlCenter");
+        WidgetClockCheckBox.IsChecked = !hidden.Contains("Clock");
+        WidgetProfileCheckBox.IsChecked = !hidden.Contains("Profile");
+
         UpdateLogoLabels();
         UpdateValueLabels();
         RefreshPinnedList();
@@ -276,6 +286,19 @@ public partial class SettingsWindow : Window
             _config.TopBarTheme = (TopBarTheme)val;
             SaveAndNotify();
         }
+    }
+
+    private void TopBarWidgetToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (sender is not System.Windows.Controls.CheckBox cb || cb.Tag is not string key) return;
+
+        _config.TopBarHiddenWidgets ??= [];
+        _config.TopBarHiddenWidgets.RemoveAll(w => string.Equals(w, key, StringComparison.OrdinalIgnoreCase));
+        if (cb.IsChecked != true)
+            _config.TopBarHiddenWidgets.Add(key);
+
+        SaveAndNotify();
     }
 
     private void ClockPositionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -557,6 +580,7 @@ public partial class SettingsWindow : Window
             _config.TopBarClockFormat = imported.TopBarClockFormat;
             _config.CustomClockFormat = imported.CustomClockFormat;
             _config.TopBarRightOrder = TopBarWidgetOrderHelper.Normalize(imported.TopBarRightOrder);
+            _config.TopBarHiddenWidgets = imported.TopBarHiddenWidgets ?? [];
             _config.PinnedApps = imported.PinnedApps ?? [];
 
             StartupService.SetEnabled(_config.RunAtStartup);

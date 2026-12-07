@@ -46,7 +46,8 @@ public enum TopBarTheme
 {
     Transparent = 0,
     Light = 1,
-    Dark = 2
+    Dark = 2,
+    MatchDockSkin = 3
 }
 
 public enum TopBarClockPosition
@@ -91,6 +92,7 @@ public sealed class PinnedAppConfig
     public string Arguments { get; set; } = string.Empty;
     public string CustomIconPath { get; set; } = string.Empty;
     public bool IsSeparator { get; set; } = false;
+    public bool IsFolder { get; set; } = false;
 }
 
 public sealed class DockConfig
@@ -131,6 +133,7 @@ public sealed class DockConfig
         "Clock",
         "Profile"
     ];
+    public List<string> TopBarHiddenWidgets { get; set; } = [];
     public List<PinnedAppConfig> PinnedApps { get; set; } = [];
 }
 
@@ -142,6 +145,7 @@ public sealed class DockItem : INotifyPropertyChanged
     private bool _isPinned;
     private bool _isStartButton;
     private bool _isSeparator;
+    private bool _isFolder;
     private bool _isRunning;
     private bool _isActive;
     private bool _isMinimized;
@@ -184,6 +188,12 @@ public sealed class DockItem : INotifyPropertyChanged
     {
         get => _isSeparator;
         set { if (_isSeparator != value) { _isSeparator = value; OnPropertyChanged(); } }
+    }
+
+    public bool IsFolder
+    {
+        get => _isFolder;
+        set { if (_isFolder != value) { _isFolder = value; OnPropertyChanged(); } }
     }
 
     public bool IsRunning

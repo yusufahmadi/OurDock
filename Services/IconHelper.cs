@@ -40,6 +40,54 @@ public static class IconHelper
         return icon;
     }
 
+    public static ImageSource? GetIconForPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        bool isDir = Directory.Exists(path);
+        string cacheKey = isDir ? path : $"ext:{Path.GetExtension(path)}";
+        if (Cache.TryGetValue(cacheKey, out var cached) && cached is not null)
+            return cached;
+
+        if (!isDir && !File.Exists(path))
+            return null;
+
+        try
+        {
+            var shfi = new Win32.SHFILEINFO();
+            uint flags = Win32.SHGFI_ICON | Win32.SHGFI_LARGEICON;
+            IntPtr res = Win32.SHGetFileInfo(
+                path,
+                0,
+                ref shfi,
+                (uint)System.Runtime.InteropServices.Marshal.SizeOf<Win32.SHFILEINFO>(),
+                flags);
+
+            if (res == IntPtr.Zero || shfi.hIcon == IntPtr.Zero)
+                return null;
+
+            try
+            {
+                var source = Imaging.CreateBitmapSourceFromHIcon(
+                    shfi.hIcon,
+                    Int32Rect.Empty,
+                    BitmapSizeOptions.FromEmptyOptions());
+                source.Freeze();
+                Cache[cacheKey] = source;
+                return source;
+            }
+            finally
+            {
+                Win32.DestroyIcon(shfi.hIcon);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public static ImageSource? LoadCustomImage(string? imagePath)
     {
         if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))

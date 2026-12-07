@@ -25,6 +25,7 @@ public partial class TopBarWindow : Window
     private bool _isDraggingWidget;
     private bool _wasWidgetReordered;
     private bool _suppressClickAfterDrag;
+    private string _lastMediaAppId = string.Empty;
 
     public event Action? PreferencesRequested;
     public event Action? RestartRequested;
@@ -85,9 +86,7 @@ public partial class TopBarWindow : Window
 
         ApplyTheme(config);
         ApplyClockLayout(config);
-        TrayBtn.Visibility = config.SystemTrayMode == SystemTrayMode.Disabled
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        ApplyRightWidgetVisibility(config);
         ApplyRightWidgetOrder(config);
 
         var customLogo = IconHelper.LoadCustomImage(config.CustomAppLogoPath);
@@ -106,9 +105,36 @@ public partial class TopBarWindow : Window
         CenterClockText.Visibility = config.TopBarClockPosition == TopBarClockPosition.Center
             ? Visibility.Visible
             : Visibility.Collapsed;
-        RightClockText.Visibility = config.TopBarClockPosition == TopBarClockPosition.Right
+        RightClockText.Visibility = (config.TopBarClockPosition == TopBarClockPosition.Right && !IsWidgetHidden("Clock"))
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    private bool IsWidgetHidden(string key)
+        => _config.TopBarHiddenWidgets?.Any(w => string.Equals(w, key, StringComparison.OrdinalIgnoreCase)) == true;
+
+    private void ApplyRightWidgetVisibility(DockConfig config)
+    {
+        MediaPill.Visibility = IsWidgetHidden("Media") ? Visibility.Collapsed : Visibility.Visible;
+        SystemStatsText.Visibility = IsWidgetHidden("SystemStats") ? Visibility.Collapsed : Visibility.Visible;
+        SpotlightBtn.Visibility = IsWidgetHidden("Spotlight") ? Visibility.Collapsed : Visibility.Visible;
+        TrayBtn.Visibility = (config.SystemTrayMode == SystemTrayMode.Disabled || IsWidgetHidden("SystemTray"))
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        ControlCenterBtn.Visibility = IsWidgetHidden("ControlCenter") ? Visibility.Collapsed : Visibility.Visible;
+        ProfileBtn.Visibility = IsWidgetHidden("Profile") ? Visibility.Collapsed : Visibility.Visible;
+        if (IsWidgetHidden("Battery"))
+            BatteryText.Visibility = Visibility.Collapsed;
+    }
+
+    private TopBarTheme GetEffectivePopupTheme()
+    {
+        if (_config.TopBarTheme != TopBarTheme.MatchDockSkin)
+            return _config.TopBarTheme;
+
+        return _config.DockSkin == DockSkin.LightFrosted
+            ? TopBarTheme.Light
+            : TopBarTheme.Dark;
     }
 
     private void UpdateClockText()
@@ -140,6 +166,22 @@ public partial class TopBarWindow : Window
                 MediaPill.Background = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
                 primary = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
                 secondary = new SolidColorBrush(Color.FromRgb(0xB8, 0xC0, 0xCE));
+                break;
+
+            case TopBarTheme.MatchDockSkin:
+                var palette = DockSkinService.GetPalette(config.DockSkin);
+                bool isLightSkin = config.DockSkin == DockSkin.LightFrosted;
+                byte skinAlpha = (byte)(Math.Clamp(config.DockOpacity, 0.25, 1.0) * (isLightSkin ? 240 : 215));
+                BarContainer.Background = new SolidColorBrush(Color.FromArgb(
+                    skinAlpha, palette.PillBaseColor.R, palette.PillBaseColor.G, palette.PillBaseColor.B));
+                BarContainer.BorderBrush = new SolidColorBrush(palette.PillBorderColor);
+                MediaPill.Background = new SolidColorBrush(palette.TileBackgroundColor);
+                primary = isLightSkin
+                    ? new SolidColorBrush(Color.FromRgb(0x18, 0x1A, 0x20))
+                    : new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
+                secondary = isLightSkin
+                    ? new SolidColorBrush(Color.FromRgb(0x4A, 0x51, 0x62))
+                    : new SolidColorBrush(palette.RunningDotColor);
                 break;
 
             case TopBarTheme.Transparent:
@@ -229,11 +271,12 @@ public partial class TopBarWindow : Window
         ActiveAppText.Text = appName;
         SystemStatsText.Text = $"CPU {stats.CpuPercent}%  •  RAM {stats.RamPercent}%";
 
+        _lastMediaAppId = media.SourceAppId;
         MediaPlayBtn.Content = media.HasSession ? (media.IsPlaying ? "⏸" : "▶") : "⏯";
         if (!string.IsNullOrWhiteSpace(media.DisplayText))
         {
             MediaTrackText.Text = media.DisplayText;
-            MediaTrackText.ToolTip = media.DisplayText;
+            MediaTrackText.ToolTip = $"{media.DisplayText} (Click to open player)";
             MediaTrackText.Visibility = Visibility.Visible;
         }
         else
@@ -241,7 +284,7 @@ public partial class TopBarWindow : Window
             MediaTrackText.Visibility = Visibility.Collapsed;
         }
 
-        if (stats.BatteryPercent.HasValue)
+        if (stats.BatteryPercent.HasValue && !IsWidgetHidden("Battery"))
         {
             string icon = stats.IsCharging ? "⚡" : "🔋";
             BatteryText.Text = $"{icon} {stats.BatteryPercent.Value}%";
@@ -496,7 +539,7 @@ public partial class TopBarWindow : Window
     {
         if (_suppressClickAfterDrag) return;
         if (sender is not FrameworkElement anchor) return;
-        var popup = new ClockPopupWindow(_config.TopBarTheme);
+        var popup = new ClockPopupWindow(GetEffectivePopupTheme());
         popup.ShowBelowAnchor(anchor, _targetScreen, Height);
     }
 
@@ -511,7 +554,7 @@ public partial class TopBarWindow : Window
         if (_suppressClickAfterDrag) return;
         if (_config.SystemTrayMode == SystemTrayMode.NativePopup)
         {
-            var popup = new TrayPopupWindow(_config.TopBarTheme);
+            var popup = new TrayPopupWindow(GetEffectivePopupTheme());
             popup.ShowBelowAnchor(TrayBtn, _targetScreen, Height);
         }
         else if (_config.SystemTrayMode == SystemTrayMode.QuickPeek)
@@ -523,7 +566,7 @@ public partial class TopBarWindow : Window
     private void ControlCenter_Click(object sender, RoutedEventArgs e)
     {
         if (_suppressClickAfterDrag) return;
-        var popup = new ControlCenterWindow(_config.TopBarTheme);
+        var popup = new ControlCenterWindow(GetEffectivePopupTheme());
         popup.AudioStateChanged += UpdateVolumeBadge;
         popup.ShowBelowAnchor(ControlCenterBtn, _targetScreen, Height);
     }
@@ -544,9 +587,16 @@ public partial class TopBarWindow : Window
     private void ProfileBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_suppressClickAfterDrag) return;
-        var popup = new UserProfilePopupWindow(_config.TopBarTheme);
+        var popup = new UserProfilePopupWindow(GetEffectivePopupTheme());
         popup.PreferencesRequested += () => PreferencesRequested?.Invoke();
         popup.ShowBelowAnchor(ProfileBtn, _targetScreen, Height);
+    }
+
+    private void MediaTrack_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_suppressClickAfterDrag) return;
+        MediaSessionService.FocusSessionApp(_lastMediaAppId);
+        e.Handled = true;
     }
 
     private void ControlCenter_MouseWheel(object sender, MouseWheelEventArgs e)

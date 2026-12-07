@@ -17,12 +17,14 @@ namespace OurDock;
 public partial class UserProfilePopupWindow : Window
 {
     private bool _isClosing;
+    private IntPtr _targetWindowHwnd;
 
     public event Action? PreferencesRequested;
 
     public UserProfilePopupWindow(TopBarTheme theme)
     {
         InitializeComponent();
+        _targetWindowHwnd = WindowTilingService.GetEligibleForegroundWindow();
         ApplyTheme(theme);
         LoadProfile();
     }
@@ -50,6 +52,7 @@ public partial class UserProfilePopupWindow : Window
         }
 
         SystemToolsCard.Background = cardBg;
+        WindowTilingCard.Background = cardBg;
         PowerCard.Background = cardBg;
         PowerDivider.Background = new SolidColorBrush(isLight
             ? Color.FromArgb(0x20, 0x00, 0x00, 0x00)
@@ -61,6 +64,7 @@ public partial class UserProfilePopupWindow : Window
         LockHintText.Foreground = secondary;
         SystemToolsHeaderText.Foreground = primary;
         SystemToolsArrowText.Foreground = secondary;
+        WindowTilingHeaderText.Foreground = secondary;
 
         foreach (TextBlock t in new[] { TaskMgrTitle, WinSettingsTitle, PreferencesTitle, ShowDesktopTitle })
             t.Foreground = primary;
@@ -72,6 +76,9 @@ public partial class UserProfilePopupWindow : Window
             if (child is Button toolBtn)
                 toolBtn.Foreground = primary;
         }
+
+        foreach (Button b in new[] { TileLeftBtn, TileRightBtn, TileCenterBtn, TileMaxBtn })
+            b.Foreground = primary;
 
         foreach (Button b in new[] { LockBtn, SignOutBtn, SleepBtn, RestartBtn })
             b.Foreground = primary;
@@ -162,6 +169,19 @@ public partial class UserProfilePopupWindow : Window
     {
         CloseSafely();
         NetworkStatusService.ShowDesktop();
+    }
+
+    private void TileLeft_Click(object sender, RoutedEventArgs e) => SnapAndClose(WindowSnapLayout.LeftHalf);
+    private void TileRight_Click(object sender, RoutedEventArgs e) => SnapAndClose(WindowSnapLayout.RightHalf);
+    private void TileCenter_Click(object sender, RoutedEventArgs e) => SnapAndClose(WindowSnapLayout.CenterLarge);
+    private void TileMax_Click(object sender, RoutedEventArgs e) => SnapAndClose(WindowSnapLayout.Maximize);
+
+    private void SnapAndClose(WindowSnapLayout layout)
+    {
+        IntPtr target = _targetWindowHwnd;
+        CloseSafely();
+        if (target != IntPtr.Zero)
+            WindowTilingService.SnapWindow(target, layout);
     }
 
     private void ToggleSystemTools_Click(object sender, RoutedEventArgs e)

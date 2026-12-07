@@ -213,6 +213,27 @@
                 </StackPanel>
             </Border>
 
+            <!-- Window Tiling Quick Actions -->
+            <Border x:Name="WindowTilingCard" CornerRadius="10" Padding="8,7" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock x:Name="WindowTilingHeaderText" Text="Snap Active Window" FontSize="11" FontWeight="SemiBold" Margin="2,0,0,6" />
+                    <UniformGrid Columns="4">
+                        <Button x:Name="TileLeftBtn" Style="{StaticResource PopupActionRowStyle}" Padding="4,5" Click="TileLeft_Click" ToolTip="Snap Left Half">
+                            <TextBlock Text="◧ Left" FontSize="11" HorizontalAlignment="Center" />
+                        </Button>
+                        <Button x:Name="TileRightBtn" Style="{StaticResource PopupActionRowStyle}" Padding="4,5" Click="TileRight_Click" ToolTip="Snap Right Half">
+                            <TextBlock Text="◨ Right" FontSize="11" HorizontalAlignment="Center" />
+                        </Button>
+                        <Button x:Name="TileCenterBtn" Style="{StaticResource PopupActionRowStyle}" Padding="4,5" Click="TileCenter_Click" ToolTip="Center Window">
+                            <TextBlock Text="▣ Center" FontSize="11" HorizontalAlignment="Center" />
+                        </Button>
+                        <Button x:Name="TileMaxBtn" Style="{StaticResource PopupActionRowStyle}" Padding="4,5" Click="TileMax_Click" ToolTip="Maximize Window">
+                            <TextBlock Text="⛶ Max" FontSize="11" HorizontalAlignment="Center" />
+                        </Button>
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+
             <!-- Session & Power Section -->
             <Border x:Name="PowerCard" CornerRadius="10" Padding="5">
                 <StackPanel>

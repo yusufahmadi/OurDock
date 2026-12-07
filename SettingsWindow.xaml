@@ -400,6 +400,7 @@
                                     <ComboBoxItem Content="Transparent" Tag="0" />
                                     <ComboBoxItem Content="Light Mode" Tag="1" />
                                     <ComboBoxItem Content="Dark Mode" Tag="2" />
+                                    <ComboBoxItem Content="Match Dock Skin" Tag="3" />
                                 </ComboBox>
 
                                 <TextBlock Text="Top Bar Clock Position" FontSize="13" Margin="0,0,0,8" />
@@ -434,6 +435,25 @@
                                              FontSize="12"
                                              TextChanged="CustomClockFormatBox_TextChanged" />
                                 </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- APPEARANCE: Top Bar Right Widgets Visibility -->
+                        <Border x:Name="CardAppearanceTopBarWidgets" Tag="Appearance|top bar widgets media cpu ram battery spotlight tray control center clock profile hide show" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Top Bar Right Widgets" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <TextBlock Text="Choose which widgets appear on the right side of the Top Menu Bar (drag widgets on the bar to reorder)."
+                                           FontSize="11.5" Foreground="#FF8C93A4" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                <UniformGrid Columns="2">
+                                    <CheckBox x:Name="WidgetMediaCheckBox" Tag="Media" Content="Media Controls" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    <CheckBox x:Name="WidgetStatsCheckBox" Tag="SystemStats" Content="CPU &amp; RAM" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    <CheckBox x:Name="WidgetBatteryCheckBox" Tag="Battery" Content="Battery" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    <CheckBox x:Name="WidgetSpotlightCheckBox" Tag="Spotlight" Content="Spotlight Search" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    <CheckBox x:Name="WidgetTrayCheckBox" Tag="SystemTray" Content="System Tray" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    <CheckBox x:Name="WidgetControlCenterCheckBox" Tag="ControlCenter" Content="Control Center" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    <CheckBox x:Name="WidgetClockCheckBox" Tag="Clock" Content="Clock (Right)" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    <CheckBox x:Name="WidgetProfileCheckBox" Tag="Profile" Content="User Profile" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                </UniformGrid>
                             </StackPanel>
                         </Border>
 

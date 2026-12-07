@@ -529,8 +529,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 ExecutablePath = app.ExecutablePath,
                 Arguments = app.Arguments,
                 IsPinned = true,
+                IsFolder = app.IsFolder,
                 Icon = IconHelper.LoadCustomImage(app.CustomIconPath)
-                       ?? IconHelper.GetIconForExecutable(app.ExecutablePath)
+                       ?? (app.IsFolder
+                           ? IconHelper.GetIconForPath(app.ExecutablePath)
+                           : IconHelper.GetIconForExecutable(app.ExecutablePath))
             });
         }
     }
@@ -870,6 +873,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (item.IsStartButton)
         {
             OpenWindowsStartMenu();
+            return;
+        }
+
+        if (item.IsFolder)
+        {
+            var stack = new FolderStackPopupWindow(item.ExecutablePath, item.Name, _config.DockSkin);
+            stack.ShowNearAnchor(container, ResolveTargetScreen(), _config.Position);
             return;
         }
 
@@ -1279,9 +1289,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             e.Handled = true;
             return;
         }
-        menu.AddItem(item.Name, () => LaunchItem(item));
+        menu.AddItem(item.IsFolder ? "Open in File Explorer" : item.Name, () => LaunchItem(item));
 
-        if (!string.IsNullOrWhiteSpace(item.ExecutablePath))
+        if (!item.IsFolder && !string.IsNullOrWhiteSpace(item.ExecutablePath))
         {
             menu.AddItem("Run as administrator", () => LaunchItem(item, asAdmin: true));
         }
@@ -1523,6 +1533,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             onAppearanceChanged: () =>
             {
                 ApplyDockDimensionsAndOpacity();
+                if (_config.TopBarTheme == TopBarTheme.MatchDockSkin)
+                    SyncTopBar();
                 foreach (var sec in _secondaryDocks)
                     sec.ApplyLiveAppearanceConfig(_config);
             });
@@ -1657,6 +1669,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         foreach (var file in files)
         {
+            if (Directory.Exists(file))
+            {
+                await PinFolderAsync(file);
+                continue;
+            }
+
             var ext = Path.GetExtension(file);
             if (string.Equals(ext, ".exe", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(ext, ".lnk", StringComparison.OrdinalIgnoreCase))
@@ -1665,6 +1683,30 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 await PinExecutableAsync(targetPath, args, name);
             }
         }
+    }
+
+    private async Task PinFolderAsync(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath)) return;
+        string normalized = folderPath.TrimEnd('\\', '/');
+        if (_config.PinnedApps.Any(p => string.Equals(p.ExecutablePath.TrimEnd('\\', '/'), normalized, StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        string name = Path.GetFileName(normalized);
+        if (string.IsNullOrWhiteSpace(name))
+            name = normalized;
+
+        _config.PinnedApps.Add(new PinnedAppConfig
+        {
+            Name = name,
+            ExecutablePath = normalized,
+            IsFolder = true
+        });
+        ConfigManager.Save(_config);
+        LoadPinnedApps();
+        foreach (var sec in _secondaryDocks)
+            sec.ApplyExternalConfig(_config);
+        await SyncWindowsAsync();
     }
 
     private System.Drawing.Icon LoadAppIcon()
