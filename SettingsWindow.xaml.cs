@@ -139,6 +139,8 @@ public partial class SettingsWindow : Window
 
     private void Close_Click(object sender, MouseButtonEventArgs e) => Close();
 
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+
     private void UpdateLogoLabels()
     {
         AppLogoPathText.Text = string.IsNullOrWhiteSpace(_config.CustomAppLogoPath)

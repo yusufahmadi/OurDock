@@ -258,14 +258,24 @@
                         MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
                         Padding="20,0,16,0">
                     <DockPanel>
-                        <Ellipse DockPanel.Dock="Right"
-                                 Width="13"
-                                 Height="13"
-                                 Fill="#FFFF5F57"
-                                 Cursor="Hand"
-                                 ToolTip="Close"
-                                 VerticalAlignment="Center"
-                                 MouseLeftButtonUp="Close_Click" />
+                        <Button DockPanel.Dock="Right"
+                                Width="14"
+                                Height="14"
+                                Cursor="Hand"
+                                ToolTip="Close"
+                                VerticalAlignment="Center"
+                                Click="CloseButton_Click">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Ellipse x:Name="Dot" Fill="#FFFF5F57" />
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Dot" Property="Fill" Value="#FFFF7A73" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
                         <TextBlock x:Name="SectionTitleText"
                                    Text="General"
                                    FontSize="15"

@@ -271,7 +271,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (_isPrimaryInstance)
         {
-            TaskbarService.SetTaskbarVisible(!_config.HideWindowsTaskbar);
+            int topBarPx = _config.ShowTopBar ? GetTopBarHeightDevicePx() : 0;
+            TaskbarService.SetTaskbarVisible(!_config.HideWindowsTaskbar, topBarPx);
             if (_trayIcon is not null)
                 _trayIcon.Icon = LoadAppIcon();
             if (_settingsWindow is { IsLoaded: true })
@@ -287,7 +288,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (!_config.ShowTopBar)
         {
-            _topBarWindow?.Hide();
+            if (_topBarWindow is not null)
+            {
+                _topBarWindow.Close();
+                _topBarWindow = null;
+            }
             return;
         }
 
@@ -1170,11 +1175,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         e.Handled = true;
     }
 
+    private int GetTopBarHeightDevicePx()
+    {
+        var source = PresentationSource.FromVisual(this);
+        double scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+        return (int)Math.Round(28 * scaleY);
+    }
+
     private void ToggleWindowsTaskbar()
     {
         _config.HideWindowsTaskbar = !_config.HideWindowsTaskbar;
         ConfigManager.Save(_config);
-        TaskbarService.SetTaskbarVisible(!_config.HideWindowsTaskbar);
+        int topBarPx = _config.ShowTopBar ? GetTopBarHeightDevicePx() : 0;
+        TaskbarService.SetTaskbarVisible(!_config.HideWindowsTaskbar, topBarPx);
         PositionDock();
         SyncBackdrop();
         foreach (var sec in _secondaryDocks)

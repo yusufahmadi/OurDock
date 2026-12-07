@@ -303,4 +303,13 @@ internal static class Win32
 
     [DllImport("shell32.dll")]
     public static extern int SHGetStockIconInfo(uint siid, uint uFlags, ref SHSTOCKICONINFO psii);
+
+    public const uint SPI_GETWORKAREA = 0x0030;
+    public const uint SPI_SETWORKAREA = 0x002F;
+    public const uint SPIF_UPDATEINIFILE = 0x0001;
+    public const uint SPIF_SENDCHANGE = 0x0002;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, ref RECT pvParam, uint fWinIni);
 }

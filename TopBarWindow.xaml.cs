@@ -76,6 +76,12 @@ public partial class TopBarWindow : Window
 
     private async Task RefreshAsync()
     {
+        if (!_config.ShowTopBar)
+        {
+            if (IsVisible) Hide();
+            return;
+        }
+
         ClockText.Text = DateTime.Now.ToString("ddd, MMM d  HH:mm");
 
         var (shouldHide, appName, stats) = await Task.Run(() =>
