@@ -248,6 +248,7 @@ internal static class Win32
     public const byte VK_MEDIA_PREV_TRACK = 0xB1;
     public const byte VK_MEDIA_PLAY_PAUSE = 0xB3;
     public const byte VK_A = 0x41;
+    public const byte VK_D = 0x44;
     public const byte VK_N = 0x4E;
 
     [StructLayout(LayoutKind.Sequential)]

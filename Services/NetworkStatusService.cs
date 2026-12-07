@@ -76,6 +76,24 @@ public static class NetworkStatusService
 
     public static void OpenNotificationsCenter() => SendWinChord(Win32.VK_N);
 
+    public static void ShowDesktop() => SendWinChord(Win32.VK_D);
+
+    public static void OpenTaskManager()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "taskmgr.exe",
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Ignore shell launch errors
+        }
+    }
+
     public static void OpenSettingsUri(string uri)
     {
         try

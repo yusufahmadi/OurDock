@@ -1201,6 +1201,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         menu.AddSeparator();
         menu.AddItem(_config.HideWindowsTaskbar ? "Show taskbar" : "Hide taskbar", ToggleWindowsTaskbar);
         menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
+        menu.AddItem("Task Manager", NetworkStatusService.OpenTaskManager);
         menu.AddItem("Restart dock", async () => await RestartDockAsync());
         if (!IsRunningAsAdministrator())
             menu.AddItem("Restart as administrator", RestartAsAdministrator);

@@ -44,7 +44,8 @@
             Background="#D6151820"
             BorderBrush="#2CFFFFFF"
             BorderThickness="0,0,0,1"
-            Padding="12,0,12,0">
+            Padding="12,0,12,0"
+            MouseRightButtonUp="BarContainer_RightClick">
         <Grid>
             <!-- Left: OurDock Menu + Active App Name + Optional Left Clock -->
             <StackPanel HorizontalAlignment="Left" Orientation="Horizontal" VerticalAlignment="Center">

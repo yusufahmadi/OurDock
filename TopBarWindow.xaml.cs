@@ -234,6 +234,20 @@ public partial class TopBarWindow : Window
         menu.ShowAtCursor(showBottomCaret: false);
     }
 
+    private void BarContainer_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        var menu = new DockMenuWindow();
+        menu.AddItem("Task Manager", NetworkStatusService.OpenTaskManager);
+        menu.AddItem("Show Desktop", NetworkStatusService.ShowDesktop);
+        menu.AddSeparator();
+        menu.AddItem("Preferences", () => PreferencesRequested?.Invoke());
+        menu.AddItem("Hide Top Bar", () => HideTopBarRequested?.Invoke());
+        menu.AddItem("Restart dock", () => RestartRequested?.Invoke());
+        menu.AddItem("Quit", () => QuitRequested?.Invoke(), isDestructive: true);
+        menu.ShowAtCursor(showBottomCaret: false);
+        e.Handled = true;
+    }
+
     private void UpdateVolumeBadge()
     {
         bool muted = AudioService.IsMuted();
