@@ -70,6 +70,7 @@ public sealed class DockItem : INotifyPropertyChanged
     private bool _isActive;
     private IntPtr _windowHandle;
     private ImageSource? _icon;
+    private List<OurDock.Services.RunningWindowInfo> _runningWindows = [];
 
     public string Name
     {
@@ -123,6 +124,12 @@ public sealed class DockItem : INotifyPropertyChanged
     {
         get => _icon;
         set { if (!Equals(_icon, value)) { _icon = value; OnPropertyChanged(); } }
+    }
+
+    public List<OurDock.Services.RunningWindowInfo> RunningWindows
+    {
+        get => _runningWindows;
+        set { _runningWindows = value; OnPropertyChanged(); }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

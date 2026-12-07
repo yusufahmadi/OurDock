@@ -35,6 +35,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private NotifyIcon? _trayIcon;
     private SettingsWindow? _settingsWindow;
     private DockMenuWindow? _activeMenuWindow;
+    private WindowPreviewPopup? _previewPopup;
+    private readonly DispatcherTimer _previewShowTimer;
+    private readonly DispatcherTimer _previewHideTimer;
+    private DockItem? _hoveredPreviewItem;
+    private FrameworkElement? _hoveredPreviewAnchor;
     private bool _isSyncing;
     private bool _isWaveRendering;
     private bool _isWaveHovering;
@@ -124,6 +129,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Interval = TimeSpan.FromMilliseconds(450)
         };
         _syncTimer.Tick += async (_, _) => await SyncWindowsAsync();
+
+        _previewShowTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
+        _previewShowTimer.Tick += (_, _) =>
+        {
+            _previewShowTimer.Stop();
+            ShowHoveredPreview();
+        };
+
+        _previewHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+        _previewHideTimer.Tick += (_, _) =>
+        {
+            _previewHideTimer.Stop();
+            if (_previewPopup is { IsMouseOver: true }) return;
+            _previewPopup?.HidePreview();
+        };
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -312,7 +332,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             if (shouldHide)
             {
-                if (IsMouseOver || DateTime.UtcNow < _hideGraceUntil)
+                if (IsMouseOver || _previewPopup is { IsMouseOver: true } || DateTime.UtcNow < _hideGraceUntil)
                     return;
 
                 if (Visibility == Visibility.Visible)
@@ -332,75 +352,82 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 if (pinned.IsStartButton) continue;
 
-                var match = windows.FirstOrDefault(w =>
+                var matches = windows.Where(w =>
                     !string.IsNullOrEmpty(w.ExecutablePath) &&
-                    string.Equals(w.ExecutablePath, pinned.ExecutablePath, StringComparison.OrdinalIgnoreCase));
+                    string.Equals(w.ExecutablePath, pinned.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
 
-                if (match is not null)
+                if (matches.Count > 0)
                 {
+                    var primaryMatch = matches.FirstOrDefault(m => m.IsForeground) ?? matches[0];
                     pinned.IsRunning = true;
-                    pinned.IsActive = match.IsForeground;
-                    pinned.WindowHandle = match.Handle;
+                    pinned.IsActive = matches.Any(m => m.IsForeground);
+                    pinned.WindowHandle = primaryMatch.Handle;
+                    pinned.RunningWindows = matches;
                     if (pinned.Icon is null)
-                        pinned.Icon = IconHelper.GetIconForExecutable(match.ExecutablePath, match.Handle);
+                        pinned.Icon = IconHelper.GetIconForExecutable(primaryMatch.ExecutablePath, primaryMatch.Handle);
 
-                    foreach (var w in windows.Where(x =>
-                        string.Equals(x.ExecutablePath, pinned.ExecutablePath, StringComparison.OrdinalIgnoreCase)))
-                    {
+                    foreach (var w in matches)
                         matchedHandles.Add(w.Handle);
-                    }
                 }
                 else
                 {
                     pinned.IsRunning = false;
                     pinned.IsActive = false;
                     pinned.WindowHandle = IntPtr.Zero;
+                    pinned.RunningWindows = [];
                 }
             }
 
             var unpinnedGroups = windows
                 .Where(w => !matchedHandles.Contains(w.Handle))
                 .GroupBy(w => string.IsNullOrEmpty(w.ExecutablePath) ? w.Handle.ToString() : w.ExecutablePath.ToLowerInvariant())
-                .Select(g => g.FirstOrDefault(x => x.IsForeground) ?? g.First())
+                .Select(g => g.ToList())
                 .ToList();
 
             for (int i = _runningItems.Count - 1; i >= 0; i--)
             {
                 var item = _runningItems[i];
-                bool stillExists = unpinnedGroups.Any(g =>
-                    (!string.IsNullOrEmpty(g.ExecutablePath) &&
-                     string.Equals(g.ExecutablePath, item.ExecutablePath, StringComparison.OrdinalIgnoreCase)) ||
-                    g.Handle == item.WindowHandle);
+                bool stillExists = unpinnedGroups.Any(group =>
+                {
+                    var rep = group[0];
+                    return (!string.IsNullOrEmpty(rep.ExecutablePath) &&
+                            string.Equals(rep.ExecutablePath, item.ExecutablePath, StringComparison.OrdinalIgnoreCase)) ||
+                           group.Any(w => w.Handle == item.WindowHandle);
+                });
 
                 if (!stillExists)
                     _runningItems.RemoveAt(i);
             }
 
-            foreach (var win in unpinnedGroups)
+            foreach (var group in unpinnedGroups)
             {
+                var rep = group.FirstOrDefault(x => x.IsForeground) ?? group[0];
                 var existing = _runningItems.FirstOrDefault(item =>
-                    (!string.IsNullOrEmpty(win.ExecutablePath) &&
-                     string.Equals(item.ExecutablePath, win.ExecutablePath, StringComparison.OrdinalIgnoreCase)) ||
-                    item.WindowHandle == win.Handle);
+                    (!string.IsNullOrEmpty(rep.ExecutablePath) &&
+                     string.Equals(item.ExecutablePath, rep.ExecutablePath, StringComparison.OrdinalIgnoreCase)) ||
+                    group.Any(w => w.Handle == item.WindowHandle));
 
                 if (existing is not null)
                 {
-                    existing.WindowHandle = win.Handle;
-                    existing.IsActive = win.IsForeground;
+                    existing.WindowHandle = rep.Handle;
+                    existing.IsActive = group.Any(w => w.IsForeground);
                     existing.IsRunning = true;
-                    existing.Name = win.ProcessName;
+                    existing.Name = rep.ProcessName;
+                    existing.RunningWindows = group;
                 }
                 else
                 {
                     _runningItems.Add(new DockItem
                     {
-                        Name = win.ProcessName,
-                        ExecutablePath = win.ExecutablePath,
+                        Name = rep.ProcessName,
+                        ExecutablePath = rep.ExecutablePath,
                         IsPinned = false,
                         IsRunning = true,
-                        IsActive = win.IsForeground,
-                        WindowHandle = win.Handle,
-                        Icon = IconHelper.GetIconForExecutable(win.ExecutablePath, win.Handle)
+                        IsActive = group.Any(w => w.IsForeground),
+                        WindowHandle = rep.Handle,
+                        RunningWindows = group,
+                        Icon = IconHelper.GetIconForExecutable(rep.ExecutablePath, rep.Handle)
                     });
                 }
             }
@@ -471,6 +498,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
 
         _hideGraceUntil = DateTime.UtcNow.AddSeconds(2.0);
+        _previewShowTimer.Stop();
+        _previewPopup?.HidePreview();
 
         if (FindIconHost(container) is { } host)
             PlayClickPulse(host);
@@ -481,7 +510,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
-        if (item.IsRunning && item.WindowHandle != IntPtr.Zero)
+        if (item.IsRunning && item.RunningWindows.Count > 1)
+        {
+            // Cycle to the next open window if one is currently active, otherwise activate the primary window
+            int activeIdx = item.RunningWindows.FindIndex(w => w.IsForeground);
+            var target = activeIdx >= 0
+                ? item.RunningWindows[(activeIdx + 1) % item.RunningWindows.Count]
+                : item.RunningWindows[0];
+            WindowTracker.ActivateOrToggleWindow(target.Handle);
+        }
+        else if (item.IsRunning && item.WindowHandle != IntPtr.Zero)
         {
             WindowTracker.ActivateOrToggleWindow(item.WindowHandle);
         }
@@ -495,6 +533,23 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_activeMenuWindow is not null) return;
         if (sender is not FrameworkElement container) return;
+
+        _previewHideTimer.Stop();
+        if (container.DataContext is DockItem item &&
+            item.IsRunning &&
+            !item.IsStartButton &&
+            item.RunningWindows.Count > 0)
+        {
+            _hoveredPreviewItem = item;
+            _hoveredPreviewAnchor = container;
+            _previewShowTimer.Stop();
+            _previewShowTimer.Start();
+        }
+        else
+        {
+            _previewShowTimer.Stop();
+            _previewHideTimer.Start();
+        }
 
         switch (_config.AnimationStyle)
         {
@@ -532,6 +587,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_activeMenuWindow is not null) return;
         if (sender is not FrameworkElement container) return;
+
+        _previewShowTimer.Stop();
+        _previewHideTimer.Start();
+
         if (_config.AnimationStyle == DockAnimationStyle.NeighborWave) return;
 
         if (FindIconHost(container) is { } host)
@@ -826,9 +885,38 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         e.Handled = true;
     }
 
+    private void ShowHoveredPreview()
+    {
+        if (_activeMenuWindow is not null ||
+            _hoveredPreviewItem is null ||
+            _hoveredPreviewAnchor is null ||
+            !_hoveredPreviewItem.IsRunning ||
+            _hoveredPreviewItem.RunningWindows.Count == 0)
+        {
+            return;
+        }
+
+        if (_previewPopup is null)
+        {
+            _previewPopup = new WindowPreviewPopup();
+            _previewPopup.MouseEnter += (_, _) => _previewHideTimer.Stop();
+            _previewPopup.MouseLeave += (_, _) => _previewHideTimer.Start();
+            _previewPopup.WindowSelected += hWnd =>
+            {
+                _hideGraceUntil = DateTime.UtcNow.AddSeconds(2.0);
+                WindowTracker.ActivateOrToggleWindow(hWnd);
+            };
+            _previewPopup.WindowClosed += async _ => await SyncWindowsAsync();
+        }
+
+        _previewPopup.ShowPreviews(_hoveredPreviewItem.RunningWindows, _hoveredPreviewAnchor, _config.Position);
+    }
+
     private void ShowDockMenuWindow(DockMenuWindow menu)
     {
         _activeMenuWindow?.Close();
+        _previewShowTimer.Stop();
+        _previewPopup?.HidePreview();
 
         _isWaveHovering = false;
         StopWaveRendering();
@@ -1030,6 +1118,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         _syncTimer.Stop();
+        _previewShowTimer.Stop();
+        _previewHideTimer.Stop();
+        _previewPopup?.Close();
         StopWaveRendering();
         _settingsWindow?.Close();
         foreach (var sec in _secondaryDocks)
@@ -1047,6 +1138,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         _syncTimer.Stop();
+        _previewShowTimer.Stop();
+        _previewHideTimer.Stop();
+        _previewPopup?.Close();
         StopWaveRendering();
         if (_trayIcon is not null)
         {
