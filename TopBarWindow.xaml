@@ -147,12 +147,22 @@
                 <!-- System Tray Button (Quick Peek / Native UIA Popup) -->
                 <Button x:Name="TrayBtn"
                         Tag="SystemTray"
-                        Content="⌃"
                         Style="{StaticResource TopBarButtonStyle}"
                         Click="TrayBtn_Click"
                         ToolTip="System Tray"
-                        Padding="6,1"
-                        FontSize="13" />
+                        Padding="6,4"
+                        VerticalAlignment="Center">
+                    <Path Data="M 1,7 L 5,3 L 9,7"
+                          Width="10"
+                          Height="10"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.7"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center" />
+                </Button>
 
                 <!-- Control Center (Volume, Brightness, Wi-Fi, Bluetooth) -->
                 <Button x:Name="ControlCenterBtn"
