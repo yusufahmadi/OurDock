@@ -11,6 +11,7 @@ internal static class Win32
     public const int WS_EX_NOACTIVATE = 0x08000000;
     public const int WS_EX_TRANSPARENT = 0x00000020;
 
+    public const int SW_HIDE = 0;
     public const int SW_RESTORE = 9;
     public const int SW_MINIMIZE = 6;
     public const int SW_SHOW = 5;
@@ -49,6 +50,9 @@ internal static class Win32
         public int Right;
         public int Bottom;
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
 
     [DllImport("user32.dll")]
     public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);

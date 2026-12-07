@@ -61,6 +61,9 @@ public sealed class DockConfig
     public bool ShowStartButton { get; set; } = true;
     public bool ShowTopBar { get; set; } = true;
     public bool LockIconDragging { get; set; } = false;
+    public bool RunAtStartup { get; set; } = false;
+    public bool HideWindowsTaskbar { get; set; } = false;
+    public bool ShowNotificationBadges { get; set; } = true;
     public string CustomAppLogoPath { get; set; } = string.Empty;
     public string CustomStartLogoPath { get; set; } = string.Empty;
     public DockAnimationStyle AnimationStyle { get; set; } = DockAnimationStyle.ScaleUp;
@@ -82,6 +85,7 @@ public sealed class DockItem : INotifyPropertyChanged
     private bool _isActive;
     private IntPtr _windowHandle;
     private ImageSource? _icon;
+    private string _badgeText = string.Empty;
     private List<OurDock.Services.RunningWindowInfo> _runningWindows = [];
 
     public string Name
@@ -143,6 +147,22 @@ public sealed class DockItem : INotifyPropertyChanged
         get => _icon;
         set { if (!Equals(_icon, value)) { _icon = value; OnPropertyChanged(); } }
     }
+
+    public string BadgeText
+    {
+        get => _badgeText;
+        set
+        {
+            if (_badgeText != value)
+            {
+                _badgeText = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasBadge));
+            }
+        }
+    }
+
+    public bool HasBadge => !string.IsNullOrEmpty(_badgeText);
 
     public List<OurDock.Services.RunningWindowInfo> RunningWindows
     {

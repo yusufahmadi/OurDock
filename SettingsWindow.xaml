@@ -78,6 +78,24 @@
                                   Margin="0,8,0,0"
                                   Checked="ShowTopBarCheckBox_Changed"
                                   Unchecked="ShowTopBarCheckBox_Changed" />
+                        <CheckBox x:Name="ShowBadgesCheckBox"
+                                  Content="Show notification badges on Dock icons"
+                                  Foreground="#FFE6E8EC"
+                                  Margin="0,8,0,0"
+                                  Checked="ShowBadgesCheckBox_Changed"
+                                  Unchecked="ShowBadgesCheckBox_Changed" />
+                        <CheckBox x:Name="HideTaskbarCheckBox"
+                                  Content="Hide default Windows taskbar"
+                                  Foreground="#FFE6E8EC"
+                                  Margin="0,8,0,0"
+                                  Checked="HideTaskbarCheckBox_Changed"
+                                  Unchecked="HideTaskbarCheckBox_Changed" />
+                        <CheckBox x:Name="RunAtStartupCheckBox"
+                                  Content="Run OurDock at Windows startup"
+                                  Foreground="#FFE6E8EC"
+                                  Margin="0,8,0,0"
+                                  Checked="RunAtStartupCheckBox_Changed"
+                                  Unchecked="RunAtStartupCheckBox_Changed" />
                     </StackPanel>
                 </Border>
 

@@ -36,6 +36,9 @@ public partial class SettingsWindow : Window
         ShowEndTaskCheckBox.IsChecked = _config.ShowEndTaskInMenu;
         ShowStartButtonCheckBox.IsChecked = _config.ShowStartButton;
         ShowTopBarCheckBox.IsChecked = _config.ShowTopBar;
+        ShowBadgesCheckBox.IsChecked = _config.ShowNotificationBadges;
+        HideTaskbarCheckBox.IsChecked = _config.HideWindowsTaskbar;
+        RunAtStartupCheckBox.IsChecked = StartupService.IsEnabled();
 
         UpdateLogoLabels();
         UpdateValueLabels();
@@ -201,6 +204,29 @@ public partial class SettingsWindow : Window
     {
         if (_isInitializing) return;
         _config.ShowTopBar = ShowTopBarCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void ShowBadgesCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.ShowNotificationBadges = ShowBadgesCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void HideTaskbarCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.HideWindowsTaskbar = HideTaskbarCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void RunAtStartupCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        bool enabled = RunAtStartupCheckBox.IsChecked == true;
+        _config.RunAtStartup = enabled;
+        StartupService.SetEnabled(enabled);
         SaveAndNotify();
     }
 

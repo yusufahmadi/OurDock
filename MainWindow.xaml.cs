@@ -252,6 +252,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (_isPrimaryInstance)
         {
+            TaskbarService.SetTaskbarVisible(!_config.HideWindowsTaskbar);
             if (_trayIcon is not null)
                 _trayIcon.Icon = LoadAppIcon();
             if (_settingsWindow is { IsLoaded: true })
@@ -449,6 +450,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     pinned.IsActive = matches.Any(m => m.IsForeground);
                     pinned.WindowHandle = primaryMatch.Handle;
                     pinned.RunningWindows = matches;
+                    pinned.BadgeText = _config.ShowNotificationBadges ? BadgeHelper.ExtractBadgeText(matches) : string.Empty;
                     if (pinned.Icon is null)
                         pinned.Icon = IconHelper.GetIconForExecutable(primaryMatch.ExecutablePath, primaryMatch.Handle);
 
@@ -461,6 +463,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     pinned.IsActive = false;
                     pinned.WindowHandle = IntPtr.Zero;
                     pinned.RunningWindows = [];
+                    pinned.BadgeText = string.Empty;
                 }
             }
 
@@ -500,6 +503,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     existing.IsRunning = true;
                     existing.Name = rep.ProcessName;
                     existing.RunningWindows = group;
+                    existing.BadgeText = _config.ShowNotificationBadges ? BadgeHelper.ExtractBadgeText(group) : string.Empty;
                 }
                 else
                 {
@@ -512,6 +516,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                         IsActive = group.Any(w => w.IsForeground),
                         WindowHandle = rep.Handle,
                         RunningWindows = group,
+                        BadgeText = _config.ShowNotificationBadges ? BadgeHelper.ExtractBadgeText(group) : string.Empty,
                         Icon = IconHelper.GetIconForExecutable(rep.ExecutablePath, rep.Handle)
                     });
                 }
@@ -1087,6 +1092,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         menu.AddItem("Add an app icon", async () => await AddAppFromDialogAsync());
         menu.AddItem("Add a separator", async () => await AddSeparatorAsync());
         menu.AddSeparator();
+        menu.AddItem(_config.HideWindowsTaskbar ? "Show taskbar" : "Hide taskbar", ToggleWindowsTaskbar);
         menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
         menu.AddItem("Restart dock", async () => await RestartDockAsync());
         menu.AddItem("Preferences", OpenSettings);
@@ -1094,6 +1100,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         ShowDockMenuWindow(menu);
         e.Handled = true;
+    }
+
+    private void ToggleWindowsTaskbar()
+    {
+        _config.HideWindowsTaskbar = !_config.HideWindowsTaskbar;
+        ConfigManager.Save(_config);
+        TaskbarService.SetTaskbarVisible(!_config.HideWindowsTaskbar);
+        PositionDock();
     }
 
     private async Task AddAppFromDialogAsync()
@@ -1397,6 +1411,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
+        if (_isPrimaryInstance)
+        {
+            TaskbarService.SetTaskbarVisible(true);
+        }
+
         _syncTimer.Stop();
         _previewShowTimer.Stop();
         _previewHideTimer.Stop();
@@ -1419,6 +1438,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        if (_isPrimaryInstance)
+        {
+            TaskbarService.SetTaskbarVisible(true);
+        }
+
         _syncTimer.Stop();
         _previewShowTimer.Stop();
         _previewHideTimer.Stop();
