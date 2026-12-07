@@ -69,9 +69,21 @@ public partial class TopBarWindow : Window
         double dpiY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
 
         var b = _targetScreen.Bounds;
+        var wa = _targetScreen.WorkingArea;
         Left = b.Left * dpiX;
         Top = b.Top * dpiY;
         Width = b.Width * dpiX;
+
+        // If Windows locks a top taskbar reservation (e.g. Top taskbar), stretch TopBar seamlessly to fill the gap
+        int lockedTopPx = wa.Top - b.Top;
+        if (_config.HideWindowsTaskbar && lockedTopPx > 0 && lockedTopPx <= 64)
+        {
+            Height = Math.Max(28, lockedTopPx * dpiY);
+        }
+        else
+        {
+            Height = 28;
+        }
     }
 
     private async Task RefreshAsync()
