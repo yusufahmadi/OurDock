@@ -539,7 +539,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         double dpiX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
         double dpiY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
 
-        var wa = target.WorkingArea;
+        var wa = _config.HideWindowsTaskbar ? target.Bounds : target.WorkingArea;
         double left = wa.Left * dpiX;
         double top = wa.Top * dpiY;
         double width = wa.Width * dpiX;
@@ -1108,6 +1108,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ConfigManager.Save(_config);
         TaskbarService.SetTaskbarVisible(!_config.HideWindowsTaskbar);
         PositionDock();
+        SyncBackdrop();
+        foreach (var sec in _secondaryDocks)
+            sec.ApplyExternalConfig(_config);
     }
 
     private async Task AddAppFromDialogAsync()
