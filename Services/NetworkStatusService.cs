@@ -23,13 +23,53 @@ public static class NetworkStatusService
                 return new NetworkSnapshot(false, "Disconnected", false);
 
             bool isWifi = active.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
-            string label = isWifi ? "Wi-Fi Connected" : "Ethernet";
+            string label = isWifi ? (GetConnectedWifiSsid() ?? "Wi-Fi Connected") : "Ethernet";
             return new NetworkSnapshot(true, label, isWifi);
         }
         catch
         {
             return new NetworkSnapshot(false, "Network", false);
         }
+    }
+
+    private static string? GetConnectedWifiSsid()
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "netsh",
+                Arguments = "wlan show interfaces",
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (proc is null) return null;
+
+            string output = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(800);
+
+            foreach (var rawLine in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                var line = rawLine.Trim();
+                if (line.StartsWith("SSID", StringComparison.OrdinalIgnoreCase) &&
+                    !line.StartsWith("BSSID", StringComparison.OrdinalIgnoreCase))
+                {
+                    int colonIdx = line.IndexOf(':');
+                    if (colonIdx >= 0 && colonIdx + 1 < line.Length)
+                    {
+                        var ssid = line[(colonIdx + 1)..].Trim();
+                        if (!string.IsNullOrWhiteSpace(ssid))
+                            return ssid;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Fallback to generic label
+        }
+        return null;
     }
 
     public static void OpenQuickSettings() => SendWinChord(Win32.VK_A);

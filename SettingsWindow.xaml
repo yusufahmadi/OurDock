@@ -335,6 +335,20 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- GENERAL: Backup & Restore -->
+                        <Border x:Name="CardGeneralBackup" Tag="General|export import backup restore config json settings" Style="{StaticResource SettingCard}">
+                            <DockPanel>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Backup &amp; Restore Preferences" FontSize="13" FontWeight="SemiBold" />
+                                    <TextBlock Text="Export or import your OurDock configuration (.json)" FontSize="11" Foreground="#FF8C93A4" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button Content="Export..." Click="ExportConfig_Click" Margin="0,0,6,0" />
+                                    <Button Content="Import..." Click="ImportConfig_Click" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
                         <!-- APPEARANCE: Size & Opacity -->
                         <Border x:Name="CardAppearanceSliders" Tag="Appearance|icon size scale opacity transparency edge offset margin" Style="{StaticResource SettingCard}">
                             <StackPanel>

@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,6 +9,7 @@ using OurDock.Services;
 using Button = System.Windows.Controls.Button;
 using Color = System.Windows.Media.Color;
 using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
+using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
 
 namespace OurDock;
 
@@ -451,6 +454,73 @@ public partial class SettingsWindow : Window
 
         _config.PinnedApps[idx].CustomIconPath = path;
         SaveAndNotify();
+    }
+
+    private void ExportConfig_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Filter = "OurDock Config (*.json)|*.json",
+            FileName = "ourdock-config.json",
+            Title = "Export OurDock Preferences"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        var json = JsonSerializer.Serialize(_config, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(dialog.FileName, json);
+    }
+
+    private void ImportConfig_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = "OurDock Config (*.json)|*.json",
+            Title = "Import OurDock Preferences"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            var json = File.ReadAllText(dialog.FileName);
+            var imported = JsonSerializer.Deserialize<DockConfig>(json);
+            if (imported is null) return;
+
+            _config.AutoHideMode = imported.AutoHideMode;
+            _config.IconSize = imported.IconSize;
+            _config.DockOpacity = imported.DockOpacity;
+            _config.BottomOffset = imported.BottomOffset;
+            _config.ShowEndTaskInMenu = imported.ShowEndTaskInMenu;
+            _config.ShowStartButton = imported.ShowStartButton;
+            _config.ShowTopBar = imported.ShowTopBar;
+            _config.LockIconDragging = imported.LockIconDragging;
+            _config.RunAtStartup = imported.RunAtStartup;
+            _config.HideWindowsTaskbar = imported.HideWindowsTaskbar;
+            _config.ShowNotificationBadges = imported.ShowNotificationBadges;
+            _config.ShowRecycleBin = imported.ShowRecycleBin;
+            _config.CustomAppLogoPath = imported.CustomAppLogoPath;
+            _config.CustomStartLogoPath = imported.CustomStartLogoPath;
+            _config.AnimationStyle = imported.AnimationStyle;
+            _config.Position = imported.Position;
+            _config.MultiDisplayMode = imported.MultiDisplayMode;
+            _config.BackdropStyle = imported.BackdropStyle;
+            _config.TopBarTheme = imported.TopBarTheme;
+            _config.TopBarClockPosition = imported.TopBarClockPosition;
+            _config.TopBarClockFormat = imported.TopBarClockFormat;
+            _config.CustomClockFormat = imported.CustomClockFormat;
+            _config.PinnedApps = imported.PinnedApps ?? [];
+
+            StartupService.SetEnabled(_config.RunAtStartup);
+
+            _isInitializing = true;
+            LoadValues();
+            _isInitializing = false;
+            ApplyCategoryAndSearch();
+            SaveAndNotify();
+        }
+        catch
+        {
+            System.Windows.MessageBox.Show("Invalid OurDock configuration file.", "Import Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void SaveAndNotify()
