@@ -72,6 +72,12 @@
                                   Margin="0,8,0,0"
                                   Checked="ShowStartButtonCheckBox_Changed"
                                   Unchecked="ShowStartButtonCheckBox_Changed" />
+                        <CheckBox x:Name="ShowTopBarCheckBox"
+                                  Content="Show Top Menu Bar (Clock, Media &amp; System Status)"
+                                  Foreground="#FFE6E8EC"
+                                  Margin="0,8,0,0"
+                                  Checked="ShowTopBarCheckBox_Changed"
+                                  Unchecked="ShowTopBarCheckBox_Changed" />
                     </StackPanel>
                 </Border>
 

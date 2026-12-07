@@ -37,6 +37,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private DockMenuWindow? _activeMenuWindow;
     private WindowPreviewPopup? _previewPopup;
     private BlurBackdropWindow? _backdropWindow;
+    private TopBarWindow? _topBarWindow;
     private readonly DispatcherTimer _previewShowTimer;
     private readonly DispatcherTimer _previewHideTimer;
     private DockItem? _hoveredPreviewItem;
@@ -257,8 +258,41 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 _settingsWindow.Icon = IconHelper.LoadCustomImage(_config.CustomAppLogoPath) ?? Icon;
         }
 
+        SyncTopBar();
         PositionDock();
         SyncBackdrop();
+    }
+
+    private void SyncTopBar()
+    {
+        if (!_config.ShowTopBar)
+        {
+            _topBarWindow?.Hide();
+            return;
+        }
+
+        if (_topBarWindow is null)
+        {
+            _topBarWindow = new TopBarWindow();
+            _topBarWindow.PreferencesRequested += OpenSettings;
+            _topBarWindow.RestartRequested += async () => await RestartDockAsync();
+            _topBarWindow.HideTopBarRequested += () =>
+            {
+                _config.ShowTopBar = false;
+                ConfigManager.Save(_config);
+                ApplyVisualConfig();
+                foreach (var sec in _secondaryDocks)
+                    sec.ApplyExternalConfig(_config);
+            };
+            _topBarWindow.QuitRequested += ExitApp;
+            _topBarWindow.Show();
+        }
+        else if (!_topBarWindow.IsVisible)
+        {
+            _topBarWindow.Show();
+        }
+
+        _topBarWindow.UpdateConfig(_config, _hwnd, ResolveTargetScreen());
     }
 
     private void SyncBackdrop()
@@ -366,6 +400,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 _lastScreenDevice = targetScreen.DeviceName;
                 PositionDock(targetScreen);
+                if (_config.ShowTopBar)
+                    _topBarWindow?.UpdateConfig(_config, _hwnd, targetScreen);
             }
 
             var (shouldHide, windows) = await Task.Run(() =>
@@ -509,7 +545,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             case DockPosition.Top:
                 Left = left + (width - ActualWidth) / 2.0;
-                Top = top - 8 + offset;
+                Top = top - 8 + offset + (_config.ShowTopBar ? 28 : 0);
                 break;
 
             case DockPosition.Left:
@@ -1366,6 +1402,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _previewHideTimer.Stop();
         _previewPopup?.Close();
         _backdropWindow?.Close();
+        _topBarWindow?.Close();
         StopWaveRendering();
         _settingsWindow?.Close();
         foreach (var sec in _secondaryDocks)
@@ -1387,6 +1424,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _previewHideTimer.Stop();
         _previewPopup?.Close();
         _backdropWindow?.Close();
+        _topBarWindow?.Close();
         StopWaveRendering();
         if (_trayIcon is not null)
         {

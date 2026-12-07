@@ -35,6 +35,7 @@ public partial class SettingsWindow : Window
         BottomOffsetSlider.Value = Math.Clamp(_config.BottomOffset, 0, 28);
         ShowEndTaskCheckBox.IsChecked = _config.ShowEndTaskInMenu;
         ShowStartButtonCheckBox.IsChecked = _config.ShowStartButton;
+        ShowTopBarCheckBox.IsChecked = _config.ShowTopBar;
 
         UpdateLogoLabels();
         UpdateValueLabels();
@@ -193,6 +194,13 @@ public partial class SettingsWindow : Window
     {
         if (_isInitializing) return;
         _config.ShowStartButton = ShowStartButtonCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void ShowTopBarCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.ShowTopBar = ShowTopBarCheckBox.IsChecked == true;
         SaveAndNotify();
     }
 

@@ -59,6 +59,7 @@ public sealed class DockConfig
     public double BottomOffset { get; set; } = 6;
     public bool ShowEndTaskInMenu { get; set; } = false;
     public bool ShowStartButton { get; set; } = true;
+    public bool ShowTopBar { get; set; } = true;
     public bool LockIconDragging { get; set; } = false;
     public string CustomAppLogoPath { get; set; } = string.Empty;
     public string CustomStartLogoPath { get; set; } = string.Empty;
