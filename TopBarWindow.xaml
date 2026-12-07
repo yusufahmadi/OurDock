@@ -94,14 +94,14 @@
                        MouseLeftButtonUp="Clock_Click"
                        Visibility="Collapsed" />
 
-            <!-- Right: Media Controls + System Status + Optional Right Clock -->
-            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <!-- Right: Reorderable Media Controls + System Status + Controls + Optional Right Clock -->
+            <StackPanel x:Name="RightWidgetsPanel" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <!-- Media Controls Pill -->
                 <Border x:Name="MediaPill"
+                        Tag="Media"
                         Background="#16FFFFFF"
                         CornerRadius="6"
                         Padding="4,1"
-                        Margin="0,0,10,0"
                         VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="MediaPrevBtn" Content="⏮" Style="{StaticResource TopBarButtonStyle}" Click="MediaPrev_Click" ToolTip="Previous Track" Padding="5,1" FontSize="11" />
@@ -120,42 +120,43 @@
 
                 <!-- CPU & RAM -->
                 <TextBlock x:Name="SystemStatsText"
+                           Tag="SystemStats"
                            Text="CPU 0%  •  RAM 0%"
                            Foreground="#FFB8C0CE"
                            FontSize="11.5"
-                           VerticalAlignment="Center"
-                           Margin="0,0,10,0" />
+                           VerticalAlignment="Center" />
 
                 <!-- Battery (hidden on desktops without battery) -->
                 <TextBlock x:Name="BatteryText"
+                           Tag="Battery"
                            Foreground="#FFB8C0CE"
                            FontSize="11.5"
                            VerticalAlignment="Center"
-                           Margin="0,0,8,0"
                            Visibility="Collapsed" />
 
                 <!-- Spotlight Search Button -->
                 <Button x:Name="SpotlightBtn"
+                        Tag="Spotlight"
                         Content="🔍"
                         Style="{StaticResource TopBarButtonStyle}"
                         Click="SpotlightBtn_Click"
                         ToolTip="Spotlight Search (Alt + Space)"
                         Padding="6,1"
-                        FontSize="11.5"
-                        Margin="0,0,2,0" />
+                        FontSize="11.5" />
 
                 <!-- System Tray Button (Quick Peek / Native UIA Popup) -->
                 <Button x:Name="TrayBtn"
+                        Tag="SystemTray"
                         Content="⌃"
                         Style="{StaticResource TopBarButtonStyle}"
                         Click="TrayBtn_Click"
                         ToolTip="System Tray"
                         Padding="6,1"
-                        FontSize="13"
-                        Margin="0,0,2,0" />
+                        FontSize="13" />
 
                 <!-- Control Center (Volume, Brightness, Wi-Fi, Bluetooth) -->
                 <Button x:Name="ControlCenterBtn"
+                        Tag="ControlCenter"
                         Content="🔊"
                         Style="{StaticResource TopBarButtonStyle}"
                         Click="ControlCenter_Click"
@@ -166,10 +167,10 @@
 
                 <!-- Right Clock -->
                 <TextBlock x:Name="RightClockText"
+                           Tag="Clock"
                            Foreground="#FFF4F6FA"
                            FontSize="12"
                            FontWeight="Medium"
-                           Margin="8,0,0,0"
                            Cursor="Hand"
                            ToolTip="Open Calendar &amp; Clock"
                            MouseLeftButtonUp="Clock_Click"

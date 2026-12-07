@@ -542,6 +542,7 @@ public partial class SettingsWindow : Window
             _config.TopBarClockPosition = imported.TopBarClockPosition;
             _config.TopBarClockFormat = imported.TopBarClockFormat;
             _config.CustomClockFormat = imported.CustomClockFormat;
+            _config.TopBarRightOrder = TopBarWidgetOrderHelper.Normalize(imported.TopBarRightOrder);
             _config.PinnedApps = imported.PinnedApps ?? [];
 
             StartupService.SetEnabled(_config.RunAtStartup);

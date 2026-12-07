@@ -15,20 +15,46 @@ public partial class TopBarWindow : Window
 {
     private readonly SystemStatusService _statusService = new();
     private readonly DispatcherTimer _tickTimer;
+    private readonly Dictionary<string, FrameworkElement> _rightWidgetsByKey;
     private IntPtr _hwnd;
     private IntPtr _mainDockHwnd;
     private DockConfig _config = new();
     private Screen _targetScreen = Screen.PrimaryScreen ?? Screen.AllScreens[0];
+    private FrameworkElement? _dragCandidateWidget;
+    private System.Windows.Point _dragStartPoint;
+    private bool _isDraggingWidget;
+    private bool _wasWidgetReordered;
+    private bool _suppressClickAfterDrag;
 
     public event Action? PreferencesRequested;
     public event Action? RestartRequested;
     public event Action? HideTopBarRequested;
     public event Action? SpotlightRequested;
     public event Action? QuitRequested;
+    public event Action<List<string>>? RightWidgetOrderChanged;
 
     public TopBarWindow()
     {
         InitializeComponent();
+
+        _rightWidgetsByKey = new Dictionary<string, FrameworkElement>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Media"] = MediaPill,
+            ["SystemStats"] = SystemStatsText,
+            ["Battery"] = BatteryText,
+            ["Spotlight"] = SpotlightBtn,
+            ["SystemTray"] = TrayBtn,
+            ["ControlCenter"] = ControlCenterBtn,
+            ["Clock"] = RightClockText
+        };
+
+        foreach (var widget in _rightWidgetsByKey.Values)
+        {
+            widget.PreviewMouseLeftButtonDown += RightWidget_PreviewMouseLeftButtonDown;
+            widget.PreviewMouseMove += RightWidget_PreviewMouseMove;
+            widget.PreviewMouseLeftButtonUp += RightWidget_PreviewMouseLeftButtonUp;
+            widget.LostMouseCapture += RightWidget_LostMouseCapture;
+        }
 
         _tickTimer = new DispatcherTimer
         {
@@ -59,6 +85,7 @@ public partial class TopBarWindow : Window
         TrayBtn.Visibility = config.SystemTrayMode == SystemTrayMode.Disabled
             ? Visibility.Collapsed
             : Visibility.Visible;
+        ApplyRightWidgetOrder(config);
 
         var customLogo = IconHelper.LoadCustomImage(config.CustomAppLogoPath);
         if (customLogo is not null)
@@ -215,12 +242,209 @@ public partial class TopBarWindow : Window
         {
             string icon = stats.IsCharging ? "⚡" : "🔋";
             BatteryText.Text = $"{icon} {stats.BatteryPercent.Value}%";
-            BatteryText.Visibility = Visibility.Visible;
+            if (BatteryText.Visibility != Visibility.Visible)
+            {
+                BatteryText.Visibility = Visibility.Visible;
+                UpdateRightWidgetMargins();
+            }
         }
-        else
+        else if (BatteryText.Visibility != Visibility.Collapsed)
         {
             BatteryText.Visibility = Visibility.Collapsed;
+            UpdateRightWidgetMargins();
         }
+    }
+
+    private void ApplyRightWidgetOrder(DockConfig config)
+    {
+        var normalized = TopBarWidgetOrderHelper.Normalize(config.TopBarRightOrder);
+        if (_isDraggingWidget) return;
+
+        bool alreadyMatches = RightWidgetsPanel.Children.Count == normalized.Count;
+        if (alreadyMatches)
+        {
+            for (int i = 0; i < normalized.Count; i++)
+            {
+                if (RightWidgetsPanel.Children[i] is not FrameworkElement el ||
+                    !string.Equals(el.Tag?.ToString(), normalized[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    alreadyMatches = false;
+                    break;
+                }
+            }
+        }
+
+        if (!alreadyMatches)
+        {
+            RightWidgetsPanel.Children.Clear();
+            foreach (var key in normalized)
+            {
+                if (_rightWidgetsByKey.TryGetValue(key, out var widget))
+                    RightWidgetsPanel.Children.Add(widget);
+            }
+        }
+
+        UpdateRightWidgetMargins();
+    }
+
+    private static bool IsCompactIconButton(FrameworkElement el)
+        => el.Tag is string key && key is "Spotlight" or "SystemTray" or "ControlCenter";
+
+    private void UpdateRightWidgetMargins()
+    {
+        var visible = new List<FrameworkElement>(RightWidgetsPanel.Children.Count);
+        foreach (UIElement child in RightWidgetsPanel.Children)
+        {
+            if (child is FrameworkElement fe && fe.Visibility == Visibility.Visible)
+                visible.Add(fe);
+        }
+
+        for (int i = 0; i < visible.Count; i++)
+        {
+            var current = visible[i];
+            if (i == visible.Count - 1)
+            {
+                current.Margin = new Thickness(0);
+                continue;
+            }
+
+            var next = visible[i + 1];
+            double gap = (IsCompactIconButton(current) && IsCompactIconButton(next)) ? 2 : 10;
+            current.Margin = new Thickness(0, 0, gap, 0);
+        }
+    }
+
+    private List<string> GetCurrentRightWidgetOrder()
+    {
+        var order = new List<string>(RightWidgetsPanel.Children.Count);
+        foreach (UIElement child in RightWidgetsPanel.Children)
+        {
+            if (child is FrameworkElement { Tag: string key })
+                order.Add(key);
+        }
+        return TopBarWidgetOrderHelper.Normalize(order);
+    }
+
+    private void RightWidget_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement widget) return;
+        _dragCandidateWidget = widget;
+        _dragStartPoint = e.GetPosition(RightWidgetsPanel);
+        _isDraggingWidget = false;
+        _wasWidgetReordered = false;
+        _suppressClickAfterDrag = false;
+    }
+
+    private void RightWidget_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (sender is not FrameworkElement widget || widget != _dragCandidateWidget) return;
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+
+        var pos = e.GetPosition(RightWidgetsPanel);
+        if (!_isDraggingWidget)
+        {
+            if (Math.Abs(pos.X - _dragStartPoint.X) < 6 &&
+                Math.Abs(pos.Y - _dragStartPoint.Y) < 6)
+            {
+                return;
+            }
+
+            _isDraggingWidget = true;
+            _suppressClickAfterDrag = true;
+            widget.Opacity = 0.65;
+            widget.CaptureMouse();
+        }
+
+        int currentIdx = RightWidgetsPanel.Children.IndexOf(widget);
+        if (currentIdx < 0) return;
+
+        int targetIdx = GetTargetRightWidgetIndex(currentIdx, pos.X);
+        if (targetIdx < 0 || targetIdx == currentIdx) return;
+
+        RightWidgetsPanel.Children.RemoveAt(currentIdx);
+        RightWidgetsPanel.Children.Insert(targetIdx, widget);
+        UpdateRightWidgetMargins();
+        _wasWidgetReordered = true;
+    }
+
+    private int GetTargetRightWidgetIndex(int currentIdx, double cursorX)
+    {
+        for (int i = 0; i < currentIdx; i++)
+        {
+            if (RightWidgetsPanel.Children[i] is not FrameworkElement child ||
+                child.Visibility != Visibility.Visible ||
+                child.ActualWidth <= 0)
+            {
+                continue;
+            }
+
+            double left = child.TranslatePoint(new System.Windows.Point(0, 0), RightWidgetsPanel).X;
+            if (cursorX < left + child.ActualWidth * 0.45)
+                return i;
+        }
+
+        for (int i = RightWidgetsPanel.Children.Count - 1; i > currentIdx; i--)
+        {
+            if (RightWidgetsPanel.Children[i] is not FrameworkElement child ||
+                child.Visibility != Visibility.Visible ||
+                child.ActualWidth <= 0)
+            {
+                continue;
+            }
+
+            double left = child.TranslatePoint(new System.Windows.Point(0, 0), RightWidgetsPanel).X;
+            if (cursorX > left + child.ActualWidth * 0.55)
+                return i;
+        }
+
+        return -1;
+    }
+
+    private void RightWidget_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement widget || widget != _dragCandidateWidget) return;
+
+        bool wasDragging = _isDraggingWidget;
+        FinishRightWidgetDrag(widget);
+        if (wasDragging)
+        {
+            _suppressClickAfterDrag = false;
+            e.Handled = true;
+        }
+    }
+
+    private void RightWidget_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (sender is FrameworkElement widget && widget == _dragCandidateWidget && _isDraggingWidget)
+        {
+            FinishRightWidgetDrag(widget);
+            _suppressClickAfterDrag = false;
+        }
+    }
+
+    private void FinishRightWidgetDrag(FrameworkElement widget)
+    {
+        bool notifyOrder = _wasWidgetReordered;
+        _dragCandidateWidget = null;
+        _isDraggingWidget = false;
+        _wasWidgetReordered = false;
+        widget.Opacity = 1.0;
+
+        if (widget.IsMouseCaptured)
+            widget.ReleaseMouseCapture();
+
+        if (notifyOrder)
+        {
+            _config.TopBarRightOrder = GetCurrentRightWidgetOrder();
+            RightWidgetOrderChanged?.Invoke([.. _config.TopBarRightOrder]);
+        }
+    }
+
+    private void ResetRightWidgetOrder()
+    {
+        _config.TopBarRightOrder = [.. TopBarWidgetOrderHelper.DefaultOrder];
+        ApplyRightWidgetOrder(_config);
+        RightWidgetOrderChanged?.Invoke([.. _config.TopBarRightOrder]);
     }
 
     private void LogoButton_Click(object sender, RoutedEventArgs e)
@@ -239,6 +463,7 @@ public partial class TopBarWindow : Window
         var menu = new DockMenuWindow();
         menu.AddItem("Task Manager", NetworkStatusService.OpenTaskManager);
         menu.AddItem("Show Desktop", NetworkStatusService.ShowDesktop);
+        menu.AddItem("Reset Widget Order", ResetRightWidgetOrder);
         menu.AddSeparator();
         menu.AddItem("Preferences", () => PreferencesRequested?.Invoke());
         menu.AddItem("Hide Top Bar", () => HideTopBarRequested?.Invoke());
@@ -260,16 +485,21 @@ public partial class TopBarWindow : Window
 
     private void Clock_Click(object sender, MouseButtonEventArgs e)
     {
+        if (_suppressClickAfterDrag) return;
         if (sender is not FrameworkElement anchor) return;
         var popup = new ClockPopupWindow(_config.TopBarTheme);
         popup.ShowBelowAnchor(anchor, _targetScreen, Height);
     }
 
     private void SpotlightBtn_Click(object sender, RoutedEventArgs e)
-        => SpotlightRequested?.Invoke();
+    {
+        if (_suppressClickAfterDrag) return;
+        SpotlightRequested?.Invoke();
+    }
 
     private void TrayBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (_suppressClickAfterDrag) return;
         if (_config.SystemTrayMode == SystemTrayMode.NativePopup)
         {
             var popup = new TrayPopupWindow(_config.TopBarTheme);
@@ -283,6 +513,7 @@ public partial class TopBarWindow : Window
 
     private void ControlCenter_Click(object sender, RoutedEventArgs e)
     {
+        if (_suppressClickAfterDrag) return;
         var popup = new ControlCenterWindow(_config.TopBarTheme);
         popup.AudioStateChanged += UpdateVolumeBadge;
         popup.ShowBelowAnchor(ControlCenterBtn, _targetScreen, Height);
@@ -300,13 +531,22 @@ public partial class TopBarWindow : Window
     }
 
     private void MediaPrev_Click(object sender, RoutedEventArgs e)
-        => SystemStatusService.SendMediaKey(Win32.VK_MEDIA_PREV_TRACK);
+    {
+        if (_suppressClickAfterDrag) return;
+        SystemStatusService.SendMediaKey(Win32.VK_MEDIA_PREV_TRACK);
+    }
 
     private void MediaPlayPause_Click(object sender, RoutedEventArgs e)
-        => SystemStatusService.SendMediaKey(Win32.VK_MEDIA_PLAY_PAUSE);
+    {
+        if (_suppressClickAfterDrag) return;
+        SystemStatusService.SendMediaKey(Win32.VK_MEDIA_PLAY_PAUSE);
+    }
 
     private void MediaNext_Click(object sender, RoutedEventArgs e)
-        => SystemStatusService.SendMediaKey(Win32.VK_MEDIA_NEXT_TRACK);
+    {
+        if (_suppressClickAfterDrag) return;
+        SystemStatusService.SendMediaKey(Win32.VK_MEDIA_NEXT_TRACK);
+    }
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {

@@ -109,6 +109,16 @@ public sealed class DockConfig
     public TopBarClockFormat TopBarClockFormat { get; set; } = TopBarClockFormat.DateAnd24H;
     public string CustomClockFormat { get; set; } = "ddd, MMM d  HH:mm";
     public SystemTrayMode SystemTrayMode { get; set; } = SystemTrayMode.QuickPeek;
+    public List<string> TopBarRightOrder { get; set; } =
+    [
+        "Media",
+        "SystemStats",
+        "Battery",
+        "Spotlight",
+        "SystemTray",
+        "ControlCenter",
+        "Clock"
+    ];
     public List<PinnedAppConfig> PinnedApps { get; set; } = [];
 }
 

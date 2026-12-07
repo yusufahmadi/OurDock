@@ -348,6 +348,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 bar.PreferencesRequested += OpenSettings;
                 bar.RestartRequested += async () => await RestartDockAsync();
                 bar.SpotlightRequested += OpenSpotlight;
+                bar.RightWidgetOrderChanged += order =>
+                {
+                    _config.TopBarRightOrder = [.. order];
+                    ConfigManager.Save(_config);
+                    SyncTopBar();
+                };
                 bar.HideTopBarRequested += () =>
                 {
                     _config.ShowTopBar = false;
