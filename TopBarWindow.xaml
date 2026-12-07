@@ -75,6 +75,9 @@
                            FontWeight="Medium"
                            VerticalAlignment="Center"
                            Margin="12,0,0,0"
+                           Cursor="Hand"
+                           ToolTip="Open Calendar &amp; Clock"
+                           MouseLeftButtonUp="Clock_Click"
                            Visibility="Collapsed" />
             </StackPanel>
 
@@ -85,6 +88,9 @@
                        FontSize="12"
                        FontWeight="Medium"
                        VerticalAlignment="Center"
+                       Cursor="Hand"
+                       ToolTip="Open Calendar &amp; Clock"
+                       MouseLeftButtonUp="Clock_Click"
                        Visibility="Collapsed" />
 
             <!-- Right: Media Controls + System Status + Optional Right Clock -->
@@ -116,14 +122,28 @@
                            Foreground="#FFB8C0CE"
                            FontSize="11.5"
                            VerticalAlignment="Center"
+                           Margin="0,0,8,0"
                            Visibility="Collapsed" />
+
+                <!-- Control Center (Volume, Brightness, Wi-Fi, Bluetooth) -->
+                <Button x:Name="ControlCenterBtn"
+                        Content="🔊"
+                        Style="{StaticResource TopBarButtonStyle}"
+                        Click="ControlCenter_Click"
+                        MouseWheel="ControlCenter_MouseWheel"
+                        ToolTip="Control Center (Scroll to adjust Volume)"
+                        Padding="6,1"
+                        FontSize="12" />
 
                 <!-- Right Clock -->
                 <TextBlock x:Name="RightClockText"
                            Foreground="#FFF4F6FA"
                            FontSize="12"
                            FontWeight="Medium"
-                           Margin="10,0,0,0"
+                           Margin="8,0,0,0"
+                           Cursor="Hand"
+                           ToolTip="Open Calendar &amp; Clock"
+                           MouseLeftButtonUp="Clock_Click"
                            VerticalAlignment="Center" />
             </StackPanel>
         </Grid>

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Forms;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -127,6 +128,7 @@ public partial class TopBarWindow : Window
         MediaPrevBtn.Foreground = primary;
         MediaPlayBtn.Foreground = primary;
         MediaNextBtn.Foreground = primary;
+        ControlCenterBtn.Foreground = primary;
     }
 
     private void PositionOnScreen()
@@ -162,6 +164,7 @@ public partial class TopBarWindow : Window
         }
 
         UpdateClockText();
+        UpdateVolumeBadge();
 
         var (shouldHide, appName, stats) = await Task.Run(() =>
         {
@@ -209,6 +212,41 @@ public partial class TopBarWindow : Window
         menu.AddSeparator();
         menu.AddItem("Quit", () => QuitRequested?.Invoke(), isDestructive: true);
         menu.ShowAtCursor(showBottomCaret: false);
+    }
+
+    private void UpdateVolumeBadge()
+    {
+        bool muted = AudioService.IsMuted();
+        int vol = AudioService.GetVolumePercent();
+        ControlCenterBtn.Content = (muted || vol == 0) ? "🔇" : (vol < 45 ? "🔉" : "🔊");
+        ControlCenterBtn.ToolTip = muted
+            ? "Volume: Muted (Scroll to adjust, Click for Control Center)"
+            : $"Volume: {vol}% (Scroll to adjust, Click for Control Center)";
+    }
+
+    private void Clock_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor) return;
+        var popup = new ClockPopupWindow(_config.TopBarTheme);
+        popup.ShowBelowAnchor(anchor, _targetScreen, Height);
+    }
+
+    private void ControlCenter_Click(object sender, RoutedEventArgs e)
+    {
+        var popup = new ControlCenterWindow(_config.TopBarTheme);
+        popup.AudioStateChanged += UpdateVolumeBadge;
+        popup.ShowBelowAnchor(ControlCenterBtn, _targetScreen, Height);
+    }
+
+    private void ControlCenter_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        int current = AudioService.GetVolumePercent();
+        int delta = e.Delta > 0 ? 4 : -4;
+        int next = Math.Clamp(current + delta, 0, 100);
+        if (next > 0 && AudioService.IsMuted())
+            AudioService.SetMuted(false);
+        AudioService.SetVolumePercent(next);
+        UpdateVolumeBadge();
     }
 
     private void MediaPrev_Click(object sender, RoutedEventArgs e)
