@@ -56,6 +56,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isDraggingReorder;
     private bool _wasReordered;
     private bool? _lastRecycleBinEmpty;
+    private bool? _appliedHideTaskbar;
+    private int _appliedTopBarReservePx = -1;
+    private BackdropStyle? _appliedBackdropStyle;
+    private string? _appliedAppLogoPath;
 
     private double _tileSize = 48;
     private double _imageSize = 38;
@@ -192,7 +196,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _ = SyncWindowsAsync();
     }
 
-    private void ApplyVisualConfig()
+    internal void ApplyLiveAppearanceConfig(DockConfig config)
+    {
+        _config = config;
+        ApplyDockDimensionsAndOpacity();
+    }
+
+    private void ApplyDockDimensionsAndOpacity()
     {
         TileSize = Math.Clamp(_config.IconSize, 20, 64);
         ImageSize = Math.Max(14, Math.Round(TileSize * 0.78));
@@ -239,16 +249,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             RecycleBinSeparator.Margin = new Thickness(6, 0, 6, 2);
         }
 
-        var rbVis = _config.ShowRecycleBin ? Visibility.Visible : Visibility.Collapsed;
-        RecycleBinSeparator.Visibility = rbVis;
-        RecycleBinContainer.Visibility = rbVis;
-        if (_config.ShowRecycleBin && RecycleBinImage.Source is null)
-        {
-            bool empty = RecycleBinService.IsEmpty();
-            _lastRecycleBinEmpty = empty;
-            RecycleBinImage.Source = RecycleBinService.GetIcon(empty);
-        }
-
         OuterRoot.Margin = _config.Position switch
         {
             DockPosition.Top => new Thickness(20, 8, 20, 24),
@@ -262,31 +262,65 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             ? rawAlpha
             : rawAlpha * 0.45;
         byte alpha = (byte)(effectiveAlpha * 255);
-        DockPill.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x1A, 0x1C, 0x23));
+        if (DockPill.Background is SolidColorBrush existingBrush && !existingBrush.IsFrozen)
+            existingBrush.Color = Color.FromArgb(alpha, 0x1A, 0x1C, 0x23);
+        else
+            DockPill.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x1A, 0x1C, 0x23));
+
+        PositionDock();
+        SyncBackdrop();
+    }
+
+    private void ApplyVisualConfig()
+    {
+        var rbVis = _config.ShowRecycleBin ? Visibility.Visible : Visibility.Collapsed;
+        RecycleBinSeparator.Visibility = rbVis;
+        RecycleBinContainer.Visibility = rbVis;
+        if (_config.ShowRecycleBin && RecycleBinImage.Source is null)
+        {
+            bool empty = RecycleBinService.IsEmpty();
+            _lastRecycleBinEmpty = empty;
+            RecycleBinImage.Source = RecycleBinService.GetIcon(empty);
+        }
 
         if (_config.BackdropStyle != BackdropStyle.SolidGlass)
         {
+            bool created = _backdropWindow is null;
             _backdropWindow ??= new BlurBackdropWindow();
-            _backdropWindow.ApplyBackdrop(_config.BackdropStyle);
+            if (created || _appliedBackdropStyle != _config.BackdropStyle)
+            {
+                _backdropWindow.ApplyBackdrop(_config.BackdropStyle);
+                _appliedBackdropStyle = _config.BackdropStyle;
+            }
         }
         else
         {
             _backdropWindow?.Hide();
+            _appliedBackdropStyle = BackdropStyle.SolidGlass;
         }
 
         if (_isPrimaryInstance)
         {
             int topBarPx = _config.ShowTopBar ? GetTopBarHeightDevicePx() : 0;
-            TaskbarService.SetTaskbarVisible(!_config.HideWindowsTaskbar, topBarPx);
-            if (_trayIcon is not null)
-                _trayIcon.Icon = LoadAppIcon();
-            if (_settingsWindow is { IsLoaded: true })
-                _settingsWindow.Icon = IconHelper.LoadCustomImage(_config.CustomAppLogoPath) ?? Icon;
+            if (_appliedHideTaskbar != _config.HideWindowsTaskbar || _appliedTopBarReservePx != topBarPx)
+            {
+                TaskbarService.SetTaskbarVisible(!_config.HideWindowsTaskbar, topBarPx);
+                _appliedHideTaskbar = _config.HideWindowsTaskbar;
+                _appliedTopBarReservePx = topBarPx;
+            }
+
+            if (!string.Equals(_appliedAppLogoPath, _config.CustomAppLogoPath, StringComparison.Ordinal))
+            {
+                if (_trayIcon is not null)
+                    _trayIcon.Icon = LoadAppIcon();
+                if (_settingsWindow is { IsLoaded: true })
+                    _settingsWindow.Icon = IconHelper.LoadCustomImage(_config.CustomAppLogoPath) ?? Icon;
+                _appliedAppLogoPath = _config.CustomAppLogoPath;
+            }
         }
 
         SyncTopBar();
-        PositionDock();
-        SyncBackdrop();
+        ApplyDockDimensionsAndOpacity();
     }
 
     private void SyncTopBar()
@@ -1285,6 +1319,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private async Task RestartDockAsync()
     {
         _config = ConfigManager.Load();
+        _appliedHideTaskbar = null;
+        _appliedTopBarReservePx = -1;
+        _appliedBackdropStyle = null;
+        _appliedAppLogoPath = null;
         ApplyVisualConfig();
         ResetAllDockHosts();
         LoadPinnedApps();
@@ -1354,16 +1392,24 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
-        _settingsWindow = new SettingsWindow(_config, async () =>
-        {
-            ApplyVisualConfig();
-            ResetAllDockHosts();
-            LoadPinnedApps();
-            SyncMultiDisplayWindows();
-            foreach (var sec in _secondaryDocks)
-                sec.ApplyExternalConfig(_config);
-            await SyncWindowsAsync();
-        });
+        _settingsWindow = new SettingsWindow(
+            _config,
+            onConfigChanged: async () =>
+            {
+                ApplyVisualConfig();
+                ResetAllDockHosts();
+                LoadPinnedApps();
+                SyncMultiDisplayWindows();
+                foreach (var sec in _secondaryDocks)
+                    sec.ApplyExternalConfig(_config);
+                await SyncWindowsAsync();
+            },
+            onAppearanceChanged: () =>
+            {
+                ApplyDockDimensionsAndOpacity();
+                foreach (var sec in _secondaryDocks)
+                    sec.ApplyLiveAppearanceConfig(_config);
+            });
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using OurDock.Models;
 using OurDock.Services;
 using Button = System.Windows.Controls.Button;
@@ -17,14 +18,29 @@ public partial class SettingsWindow : Window
 {
     private readonly DockConfig _config;
     private readonly Action _onConfigChanged;
+    private readonly Action? _onAppearanceChanged;
+    private readonly DispatcherTimer _saveDebounceTimer;
     private bool _isInitializing = true;
     private string _activeCategory = "General";
 
-    public SettingsWindow(DockConfig config, Action onConfigChanged)
+    public SettingsWindow(DockConfig config, Action onConfigChanged, Action? onAppearanceChanged = null)
     {
         InitializeComponent();
         _config = config;
         _onConfigChanged = onConfigChanged;
+        _onAppearanceChanged = onAppearanceChanged;
+
+        _saveDebounceTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(250)
+        };
+        _saveDebounceTimer.Tick += (_, _) =>
+        {
+            _saveDebounceTimer.Stop();
+            ConfigManager.Save(_config);
+        };
+
+        Closing += (_, _) => FlushPendingSave();
 
         LoadValues();
         _isInitializing = false;
@@ -298,7 +314,7 @@ public partial class SettingsWindow : Window
         _config.DockOpacity = OpacitySlider.Value;
         _config.BottomOffset = BottomOffsetSlider.Value;
         UpdateValueLabels();
-        SaveAndNotify();
+        NotifyAppearanceOnly();
     }
 
     private void AddApp_Click(object sender, RoutedEventArgs e)
@@ -542,8 +558,23 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void NotifyAppearanceOnly()
+    {
+        _saveDebounceTimer.Stop();
+        _saveDebounceTimer.Start();
+        (_onAppearanceChanged ?? _onConfigChanged)();
+    }
+
+    private void FlushPendingSave()
+    {
+        if (!_saveDebounceTimer.IsEnabled) return;
+        _saveDebounceTimer.Stop();
+        ConfigManager.Save(_config);
+    }
+
     private void SaveAndNotify()
     {
+        _saveDebounceTimer.Stop();
         ConfigManager.Save(_config);
         _onConfigChanged();
     }
