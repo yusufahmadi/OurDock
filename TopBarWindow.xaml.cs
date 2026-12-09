@@ -38,6 +38,9 @@ public partial class TopBarWindow : Window
     private FrameworkElement? _suppressedHoverAnchor;
     private FrameworkElement? _lastClosedAnchor;
     private DateTime _lastClosedUtc = DateTime.MinValue;
+    private IntPtr _mouseHookHandle = IntPtr.Zero;
+    private Win32.LowLevelMouseProc? _mouseHookProc;
+    private Win32.RECT _activeAnchorScreenRect;
 
     public event Action? PreferencesRequested;
     public event Action? RestartRequested;
@@ -49,6 +52,7 @@ public partial class TopBarWindow : Window
     public TopBarWindow()
     {
         InitializeComponent();
+        Closed += (_, _) => UninstallOutsideClickHook();
 
         _rightWidgetsByKey = new Dictionary<string, FrameworkElement>(StringComparer.OrdinalIgnoreCase)
         {
@@ -1067,6 +1071,7 @@ public partial class TopBarWindow : Window
 
     private void CloseActivePopup()
     {
+        UninstallOutsideClickHook();
         if (_activePopup is null) return;
         var popup = _activePopup;
         _activePopup = null;
@@ -1162,16 +1167,92 @@ public partial class TopBarWindow : Window
 
         _activePopup = popup;
         _activePopupAnchor = anchor;
+        InstallOutsideClickHook(anchor);
         popup.Closed += (_, _) =>
         {
             if (_activePopup == popup)
             {
+                UninstallOutsideClickHook();
                 _activePopup = null;
                 _activePopupAnchor = null;
             }
             _lastClosedAnchor = anchor;
             _lastClosedUtc = DateTime.UtcNow;
         };
+    }
+
+    private void InstallOutsideClickHook(FrameworkElement anchor)
+    {
+        UninstallOutsideClickHook();
+        try
+        {
+            var topLeft = anchor.PointToScreen(new System.Windows.Point(0, 0));
+            var botRight = anchor.PointToScreen(new System.Windows.Point(anchor.ActualWidth, anchor.ActualHeight));
+            _activeAnchorScreenRect = new Win32.RECT
+            {
+                Left = (int)Math.Floor(topLeft.X),
+                Top = (int)Math.Floor(topLeft.Y),
+                Right = (int)Math.Ceiling(botRight.X),
+                Bottom = (int)Math.Ceiling(botRight.Y)
+            };
+
+            _mouseHookProc = OutsideMouseHookCallback;
+            using var curModule = System.Diagnostics.Process.GetCurrentProcess().MainModule;
+            IntPtr modHandle = Win32.GetModuleHandle(curModule?.ModuleName);
+            _mouseHookHandle = Win32.SetWindowsHookEx(Win32.WH_MOUSE_LL, _mouseHookProc, modHandle, 0);
+        }
+        catch
+        {
+            // Ignore hook installation errors
+        }
+    }
+
+    private void UninstallOutsideClickHook()
+    {
+        if (_mouseHookHandle != IntPtr.Zero)
+        {
+            Win32.UnhookWindowsHookEx(_mouseHookHandle);
+            _mouseHookHandle = IntPtr.Zero;
+        }
+        _mouseHookProc = null;
+    }
+
+    private IntPtr OutsideMouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode >= 0 && _activePopup is not null)
+        {
+            int msg = wParam.ToInt32();
+            if (msg == Win32.WM_LBUTTONDOWN || msg == Win32.WM_RBUTTONDOWN)
+            {
+                var info = System.Runtime.InteropServices.Marshal.PtrToStructure<Win32.MSLLHOOKSTRUCT>(lParam);
+                var pt = info.pt;
+
+                bool inAnchor = pt.X >= _activeAnchorScreenRect.Left && pt.X <= _activeAnchorScreenRect.Right &&
+                                pt.Y >= _activeAnchorScreenRect.Top && pt.Y <= _activeAnchorScreenRect.Bottom;
+
+                if (!inAnchor)
+                {
+                    IntPtr popupHwnd = new System.Windows.Interop.WindowInteropHelper(_activePopup).Handle;
+                    bool inPopup = false;
+                    if (popupHwnd != IntPtr.Zero && Win32.GetWindowRect(popupHwnd, out var popupRect))
+                    {
+                        inPopup = pt.X >= popupRect.Left && pt.X <= popupRect.Right &&
+                                  pt.Y >= popupRect.Top && pt.Y <= popupRect.Bottom;
+                    }
+
+                    if (!inPopup && popupHwnd != IntPtr.Zero)
+                    {
+                        IntPtr hitHwnd = Win32.WindowFromPoint(pt);
+                        if (hitHwnd != IntPtr.Zero && Win32.GetAncestor(hitHwnd, Win32.GA_ROOTOWNER) == popupHwnd)
+                            inPopup = true;
+                    }
+
+                    if (!inPopup)
+                        Dispatcher.BeginInvoke(CloseActivePopup);
+                }
+            }
+        }
+        return Win32.CallNextHookEx(_mouseHookHandle, nCode, wParam, lParam);
     }
 
     private void Clock_Click(object sender, MouseButtonEventArgs e)
