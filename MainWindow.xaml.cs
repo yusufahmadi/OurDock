@@ -976,8 +976,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         bool isVertical = _config.Position is DockPosition.Left or DockPosition.Right;
         double maxLength = isVertical
-            ? (targetScreen.WorkingArea.Height / dpiY) - 64
-            : (targetScreen.WorkingArea.Width / dpiX) - 64;
+            ? (targetScreen.WorkingArea.Height / dpiY) * 0.90
+            : (targetScreen.WorkingArea.Width / dpiX) * 0.90;
 
         double gap = TileSize < 30 ? 6 : 10;
         double slotSize = TileSize + gap;
