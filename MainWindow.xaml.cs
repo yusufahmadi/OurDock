@@ -25,6 +25,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 {
     private readonly ObservableCollection<DockItem> _pinnedItems = [];
     private readonly ObservableCollection<DockItem> _runningItems = [];
+    private readonly List<DockItem> _allRunningItems = [];
+    private readonly List<DockItem> _overflowItems = [];
+    private readonly Dictionary<string, string> _resolvedExeCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _syncTimer;
     private readonly DispatcherTimer _edgeRevealTimer;
     private bool _isDockSlidingOut;
@@ -787,9 +790,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 if (pinned.IsStartButton || pinned.IsSeparator) continue;
 
+                string pinnedExe = ResolveMatchExecutable(pinned.ExecutablePath);
                 var matches = windows.Where(w =>
                     !string.IsNullOrEmpty(w.ExecutablePath) &&
-                    string.Equals(w.ExecutablePath, pinned.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+                    !string.IsNullOrEmpty(pinnedExe) &&
+                    string.Equals(w.ExecutablePath, pinnedExe, StringComparison.OrdinalIgnoreCase))
                     .ToList();
 
                 if (matches.Count > 0)
@@ -831,9 +836,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 .Select(g => g.ToList())
                 .ToList();
 
-            for (int i = _runningItems.Count - 1; i >= 0; i--)
+            for (int i = _allRunningItems.Count - 1; i >= 0; i--)
             {
-                var item = _runningItems[i];
+                var item = _allRunningItems[i];
                 bool stillExists = unpinnedGroups.Any(group =>
                 {
                     var rep = group[0];
@@ -844,7 +849,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
                 if (!stillExists)
                 {
-                    _runningItems.RemoveAt(i);
+                    _allRunningItems.RemoveAt(i);
                     runningChanged = true;
                 }
             }
@@ -852,7 +857,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             foreach (var group in unpinnedGroups)
             {
                 var rep = group.FirstOrDefault(x => x.IsForeground) ?? group[0];
-                var existing = _runningItems.FirstOrDefault(item =>
+                var existing = _allRunningItems.FirstOrDefault(item =>
                     (!string.IsNullOrEmpty(rep.ExecutablePath) &&
                      string.Equals(item.ExecutablePath, rep.ExecutablePath, StringComparison.OrdinalIgnoreCase)) ||
                     group.Any(w => w.Handle == item.WindowHandle));
@@ -877,7 +882,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 else
                 {
                     runningChanged = true;
-                    _runningItems.Add(new DockItem
+                    _allRunningItems.Add(new DockItem
                     {
                         Name = rep.ProcessName,
                         ExecutablePath = rep.ExecutablePath,
@@ -893,7 +898,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 }
             }
 
-            var sepVis = (_pinnedItems.Count > 0 && _runningItems.Count > 0)
+            ApplyOverflowSplit(targetScreen, ref runningChanged);
+
+            var sepVis = (_pinnedItems.Count > 0 && (_runningItems.Count > 0 || _overflowItems.Count > 0))
                 ? Visibility.Visible
                 : Visibility.Collapsed;
             if (DockSeparator.Visibility != sepVis)
@@ -902,7 +909,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 runningChanged = true;
             }
 
-            var startSepVis = (_config.ShowStartButton && (_pinnedItems.Count > 0 || _runningItems.Count > 0))
+            var startSepVis = (_config.ShowStartButton && (_pinnedItems.Count > 0 || _runningItems.Count > 0 || _overflowItems.Count > 0))
                 ? Visibility.Visible
                 : Visibility.Collapsed;
             if (StartSeparator.Visibility != startSepVis)
@@ -933,6 +940,127 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         finally
         {
             _isSyncing = false;
+        }
+    }
+
+    private string ResolveMatchExecutable(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+        if (_resolvedExeCache.TryGetValue(path, out var cached))
+            return cached;
+
+        string resolved = path;
+        if (string.Equals(Path.GetExtension(path), ".lnk", StringComparison.OrdinalIgnoreCase))
+        {
+            var (targetPath, _, _) = ShortcutResolver.Resolve(path);
+            if (!string.IsNullOrWhiteSpace(targetPath) &&
+                !string.Equals(Path.GetExtension(targetPath), ".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                resolved = targetPath;
+            }
+            else if (Path.GetFileNameWithoutExtension(path).Contains("Explorer", StringComparison.OrdinalIgnoreCase))
+            {
+                resolved = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            }
+        }
+
+        _resolvedExeCache[path] = resolved;
+        return resolved;
+    }
+
+    private void ApplyOverflowSplit(Screen targetScreen, ref bool runningChanged)
+    {
+        var source = PresentationSource.FromVisual(this);
+        double dpiX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
+        double dpiY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
+
+        bool isVertical = _config.Position is DockPosition.Left or DockPosition.Right;
+        double maxLength = isVertical
+            ? (targetScreen.WorkingArea.Height / dpiY) - 64
+            : (targetScreen.WorkingArea.Width / dpiX) - 64;
+
+        double gap = TileSize < 30 ? 6 : 10;
+        double slotSize = TileSize + gap;
+        int sepCount = _pinnedItems.Count(p => p.IsSeparator);
+        int pinnedAppCount = _pinnedItems.Count - sepCount;
+
+        double fixedUsed = 64
+            + (_config.ShowStartButton ? slotSize + 13 : 0)
+            + (_config.ShowRecycleBin ? slotSize + 13 : 0)
+            + (pinnedAppCount * slotSize)
+            + (sepCount * 13)
+            + (_pinnedItems.Count > 0 && _allRunningItems.Count > 0 ? 13 : 0);
+
+        double availableForRunning = maxLength - fixedUsed;
+        int visibleCount = _allRunningItems.Count;
+        if (_allRunningItems.Count * slotSize > availableForRunning)
+        {
+            visibleCount = Math.Max(0, (int)Math.Floor((availableForRunning - slotSize) / slotSize));
+        }
+
+        _overflowItems.Clear();
+        for (int i = visibleCount; i < _allRunningItems.Count; i++)
+            _overflowItems.Add(_allRunningItems[i]);
+
+        var targetVisible = _allRunningItems.Take(visibleCount).ToList();
+        bool sameVisible = _runningItems.Count == targetVisible.Count &&
+                           Enumerable.Range(0, targetVisible.Count).All(i => ReferenceEquals(_runningItems[i], targetVisible[i]));
+        if (!sameVisible)
+        {
+            _runningItems.Clear();
+            foreach (var item in targetVisible)
+                _runningItems.Add(item);
+            runningChanged = true;
+        }
+
+        var overflowVis = _overflowItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (OverflowContainer.Visibility != overflowVis)
+        {
+            OverflowContainer.Visibility = overflowVis;
+            runningChanged = true;
+        }
+        if (_overflowItems.Count > 0)
+            OverflowCountText.Text = _overflowItems.Count.ToString();
+    }
+
+    private void OverflowButton_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (_overflowItems.Count == 0) return;
+
+        _activeMenuWindow?.Close();
+        var menu = new DockMenuWindow();
+        _activeMenuWindow = menu;
+        menu.Closed += (_, _) => { if (_activeMenuWindow == menu) _activeMenuWindow = null; };
+
+        foreach (var item in _overflowItems)
+        {
+            var captured = item;
+            string label = captured.IsActive ? $"● {captured.Name}" : captured.Name;
+            menu.AddItem(label, () => ActivateOverflowItem(captured));
+        }
+
+        menu.ShowAtCursor(showBottomCaret: false);
+    }
+
+    private void ActivateOverflowItem(DockItem item)
+    {
+        _hideGraceUntil = DateTime.UtcNow.AddSeconds(2.0);
+        if (item.IsRunning && item.RunningWindows.Count > 1)
+        {
+            int activeIdx = item.RunningWindows.FindIndex(w => w.IsForeground);
+            var target = activeIdx >= 0
+                ? item.RunningWindows[(activeIdx + 1) % item.RunningWindows.Count]
+                : item.RunningWindows[0];
+            WindowTracker.ActivateOrToggleWindow(target.Handle);
+        }
+        else if (item.IsRunning && item.WindowHandle != IntPtr.Zero)
+        {
+            WindowTracker.ActivateOrToggleWindow(item.WindowHandle);
+        }
+        else
+        {
+            LaunchItem(item);
         }
     }
 
@@ -1934,7 +2062,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private async Task PinExecutableAsync(string path, string arguments = "", string? customName = null)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
-        if (_config.PinnedApps.Any(p => string.Equals(p.ExecutablePath, path, StringComparison.OrdinalIgnoreCase)))
+        string resolvedNew = ResolveMatchExecutable(path);
+        if (_config.PinnedApps.Any(p =>
+            string.Equals(p.ExecutablePath, path, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrEmpty(resolvedNew) &&
+             string.Equals(ResolveMatchExecutable(p.ExecutablePath), resolvedNew, StringComparison.OrdinalIgnoreCase))))
             return;
 
         var name = string.IsNullOrWhiteSpace(customName)

@@ -5,27 +5,33 @@ A lightweight, macOS-inspired **Dock** and **Top Menu Bar** for Windows 10/11 bu
 ## Features
 
 ### Dock
-- **Pinned Apps, Separators & Folder Stacks**: Drag and drop `.exe`, `.lnk`, or folders directly onto the Dock (or add them via **Settings → Pinned Apps**). Clicking a pinned folder opens a **Folder Stack** popup with native shell icons.
+- **Pinned Apps, Separators & Folder Stacks**: Drag and drop `.exe`, `.lnk`, or folders directly onto the Dock, or **Import from Taskbar** via **Settings → Pinned Apps & Logos**. Shortcut `.lnk` targets (such as `File Explorer` ↔ `Windows Explorer`) are resolved automatically so running windows merge with their pinned icons.
+- **Overflow Button (`⋯`)**: When running unpinned apps exceed the available screen width, extra apps automatically group into a `⋯` overflow tile with a count badge and quick-switch menu.
 - **Live Window Tracking & Previews**: Shows running unpinned apps, active window dot indicators, notification badges, attention bounce, and DWM thumbnail previews on hover.
 - **Smooth Auto-Hide & Edge Reveal**: Slide/fade animations with fast edge-hover reveal (`Never`, `Fullscreen Only`, `Fullscreen or Maximized`, or `Always`).
 - **Position & Multi-Display**: Place the Dock on `Bottom`, `Top`, `Left`, or `Right`, and configure `Primary Display Only`, `Follow Active Display`, or `Show on All Displays`.
 - **Skins, Backdrop Blur & Accent Colors**:
-  - **6 Dock Skins**: `Dark Glass`, `Light Frosted`, `Midnight OLED`, `Ocean Blue`, `Nord Frost`, `Cyber Neon`
-  - **3 Backdrop Styles**: `Solid Glass`, `Windows 11 Acrylic`, `Windows 11 Mica`
-  - **6 Accent Colors**: `Blue`, `Purple`, `Emerald`, `Cyan`, `Rose`, `Amber`
+  - **Dock Skins**: `Dark Glass`, `Light Frosted`, `Midnight OLED`, `Ocean Blue`, `Nord Frost`, `Cyber Neon`
+  - **Backdrop Styles**: `Solid Glass`, `Windows 11 Acrylic`, `Windows 11 Mica`, or `None`
+  - **Accent Colors**: `Blue`, `Purple`, `Emerald`, `Cyan`, `Rose`, `Amber`
 - **Recycle Bin & Optional Windows Start Button**: Includes a live Recycle Bin icon and an optional Start button on the left side with a matching separator.
 
 ### Top Menu Bar
-- **Logo Menu (Left)**: Quick access to Preferences, Hide Top Bar, Restart Dock, Lock Screen, Sleep, Restart, Shut Down, and Quit.
-- **Active App & Clock**: Displays the foreground app name and configurable Clock (`Right`, `Center`, or `Left`) with preset or custom formats plus a live **Calendar & Clock** popup.
-- **Reorderable & Toggleable Right Widgets**: Drag and drop right-side widgets directly on the bar to reorder them, or toggle each widget on/off in **Settings → Appearance**:
-  - **Media Controls**: Play/pause, previous/next track, and clickable now-playing track title to focus the media player.
-  - **System Stats & Battery**: Live CPU %, RAM %, and battery/charging status.
+- **Top Bar Styles**: Choose between `Floating Islands`, `Notch`, `Corner Wings`, and `Full-Width Bar`, with `Transparent`, `Light Mode`, `Dark Mode`, or `Match Dock Skin` themes.
+- **Flexible Widget Zones & Hover Popups**: Assign widgets to `Left`, `Center`, or `Right` zones, drag and drop to reorder, hover to open popups, and click the same pill to dismiss:
+  - **Clock & Calendar**: Configurable clock formats (`Right`, `Center`, or `Left`) with a live digital Clock & Calendar popup and quick shortcuts to **Notifications**, **Alarms**, and **Date & Time**.
+  - **Network & Connectivity**: 2×2 round quick tiles (`Wi-Fi`, `Bluetooth`, `Quick Panel`, `Airplane mode`) with a Wi-Fi scanner (signal bars, lock badge, IP & link speed, connect/disconnect), paired Bluetooth device & battery list, and direct Wi-Fi/Bluetooth radio On/Off switches.
+  - **Sound & Volume**: Master volume slider & scroll-wheel control, Output/Input device selectors, Per-App Volume Mixer, and Sound Settings shortcut.
+  - **Battery & Power**: Battery %, charging/remaining time, Windows Power Mode switcher, **Display Brightness** slider, and Energy Saver shortcut.
+  - **System Stats**: Live CPU/RAM indicators with a detailed CPU, RAM, Disk, Network speed, and GPU popup.
+  - **Media Controls**: Minimal player with animated playing indicator, play/pause, previous/next track, and media popup.
+  - **System Tray**: 4-column grid of active tray applications (`Native Popup`), with left-click to open/focus and hover/right-click **End task**, plus `Quick Peek` and `Disabled` modes.
   - **Spotlight Search (`Alt + Space`)**: Quick app launcher and inline math evaluator.
-  - **System Tray**: `Quick Peek` (native tray reveal), `Native Popup` (UIA tray popup), or `Disabled`.
-  - **Control Center**: Wi-Fi/Network, Bluetooth, Volume slider & scroll-wheel control, Display Brightness, and Per-App Volume Mixer.
-  - **User Profile & Power**: Windows account avatar/name, quick settings, **Snap Active Window** (`Left`, `Right`, `Center`, `Maximize`), expandable **System Tools (`Win + X`)**, and session/power actions (`Lock Screen`, `Sign Out`, `Sleep`, `Restart`, `Shut Down`).
-- **Top Bar Themes**: `Transparent`, `Light Mode`, `Dark Mode`, or `Match Dock Skin`.
+  - **User Profile & Power**: Windows account avatar/name, **Snap Active Window** (`Left`, `Right`, `Center`, `Maximize`), expandable **System Tools (`Win + X`)**, and session/power actions (`Lock Screen`, `Sign Out`, `Sleep`, `Restart`, `Shut Down`).
+
+### Settings & Diagnostics
+- **Grouped Sidebar Preferences**: Organized into `General`, `Dock Settings`, `Top Bar Settings`, `Theme & Style`, `Screen & Displays`, `Pinned Apps & Logos`, and `Diagnostics & Logs`, with live search.
+- **Diagnostics & Error Logs**: Captures unhandled exceptions and service warnings/errors to `%LocalAppData%\OurDock\logs\ourdock.log` (auto-rotated at 2 MB) with an in-app log viewer, level filter, search, verbose toggle, copy, and clear controls.
 
 ## Requirements
 - Windows 10 (build 19041+) or Windows 11
@@ -43,8 +49,7 @@ dotnet run --project OurDock.csproj -c Release
 
 ```powershell
 dotnet publish OurDock.csproj -c Release -r win-x64 --self-contained false `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-  -o publish
+  -p:PublishSingleFile=true -o publish
 ```
 
 ## Configuration

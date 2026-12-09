@@ -267,6 +267,63 @@
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
 
+                    <!-- Overflow Button (⋯) when running apps exceed screen width -->
+                    <Grid x:Name="OverflowContainer"
+                          Margin="{Binding ItemMargin}"
+                          Background="Transparent"
+                          Cursor="Hand"
+                          ToolTip="More running apps"
+                          Visibility="Collapsed"
+                          MouseLeftButtonUp="OverflowButton_Click"
+                          MouseEnter="DockItem_MouseEnter"
+                          MouseLeave="DockItem_MouseLeave">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="6" />
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0"
+                                Width="{Binding TileSize}"
+                                Height="{Binding TileSize}"
+                                CornerRadius="{Binding TileCornerRadius}"
+                                Background="{Binding TileBackgroundBrush}"
+                                BorderBrush="Transparent"
+                                BorderThickness="1.5"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                                    <TranslateTransform X="0" Y="0" />
+                                </TransformGroup>
+                            </Border.RenderTransform>
+                            <Grid>
+                                <TextBlock Text="⋯"
+                                           FontSize="16"
+                                           FontWeight="Bold"
+                                           Foreground="#FFF4F6FA"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                                <Border HorizontalAlignment="Right"
+                                        VerticalAlignment="Top"
+                                        Margin="0,-3,-3,0"
+                                        MinWidth="15"
+                                        Height="15"
+                                        Padding="4,0"
+                                        CornerRadius="7.5"
+                                        Background="{DynamicResource AccentBrush}"
+                                        BorderBrush="#CC1A1C23"
+                                        BorderThickness="1">
+                                    <TextBlock x:Name="OverflowCountText"
+                                               Text="0"
+                                               Foreground="White"
+                                               FontSize="9.5"
+                                               FontWeight="Bold"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
                     <!-- Separator before Recycle Bin -->
                     <Border x:Name="RecycleBinSeparator"
                             Width="1"
