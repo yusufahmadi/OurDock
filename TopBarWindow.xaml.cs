@@ -179,7 +179,8 @@ public partial class TopBarWindow : Window
 
     private void ApplyRightWidgetVisibility(DockConfig config)
     {
-        MediaPill.Visibility = IsWidgetHidden("Media") ? Visibility.Collapsed : Visibility.Visible;
+        if (IsWidgetHidden("Media"))
+            MediaPill.Visibility = Visibility.Collapsed;
         StatsPill.Visibility = IsWidgetHidden("SystemStats") ? Visibility.Collapsed : Visibility.Visible;
         WifiPill.Visibility = IsWidgetHidden("Wifi") ? Visibility.Collapsed : Visibility.Visible;
         SpotlightBtn.Visibility = IsWidgetHidden("Spotlight") ? Visibility.Collapsed : Visibility.Visible;
@@ -647,12 +648,20 @@ public partial class TopBarWindow : Window
         RamStatsText.Text = $"RAM {stats.RamPercent}%";
 
         _lastMediaAppId = media.SourceAppId;
+        bool showMedia = media.HasSession && !IsWidgetHidden("Media");
+        var targetMediaVis = showMedia ? Visibility.Visible : Visibility.Collapsed;
+        if (MediaPill.Visibility != targetMediaVis)
+        {
+            MediaPill.Visibility = targetMediaVis;
+            UpdateRightWidgetMargins();
+        }
+
         MediaPlayPath.Data = System.Windows.Media.Geometry.Parse(
             media.HasSession && media.IsPlaying
                 ? "M 2,1.5 L 4,1.5 L 4,8.5 L 2,8.5 Z M 6,1.5 L 8,1.5 L 8,8.5 L 6,8.5 Z"
                 : "M 2,1.5 L 8.5,5 L 2,8.5 Z");
 
-        if (!string.IsNullOrWhiteSpace(media.DisplayText))
+        if (showMedia && !string.IsNullOrWhiteSpace(media.DisplayText))
         {
             MediaTrackText.Text = media.DisplayText;
             MediaTrackText.Visibility = Visibility.Visible;
