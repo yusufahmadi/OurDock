@@ -159,7 +159,7 @@ public sealed class DockConfig
     public bool ShowEndTaskInMenu { get; set; } = false;
     public bool ShowStartButton { get; set; } = true;
     public bool ShowTopBar { get; set; } = true;
-    public TopBarStyle TopBarStyle { get; set; } = TopBarStyle.FullWidth;
+    public TopBarStyle TopBarStyle { get; set; } = TopBarStyle.FloatingIslands;
     public double TopBarHeight { get; set; } = 33;
     public bool LockIconDragging { get; set; } = false;
     public bool RunAtStartup { get; set; } = false;
@@ -178,26 +178,32 @@ public sealed class DockConfig
     public DockSkin DockSkin { get; set; } = DockSkin.DarkGlass;
     public AccentColor AccentColor { get; set; } = AccentColor.Blue;
     public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Transparent;
-    public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Right;
-    public TopBarMediaPosition TopBarMediaPosition { get; set; } = TopBarMediaPosition.Right;
+    public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Center;
+    public TopBarMediaPosition TopBarMediaPosition { get; set; } = TopBarMediaPosition.Center;
     public TopBarClockFormat TopBarClockFormat { get; set; } = TopBarClockFormat.DateAnd24H;
     public string CustomClockFormat { get; set; } = "ddd, MMM d  HH:mm";
     public SystemTrayMode SystemTrayMode { get; set; } = SystemTrayMode.NativePopup;
     public bool EnableDebugLogging { get; set; } = false;
     public List<string> TopBarRightOrder { get; set; } =
     [
-        "Media",
-        "SystemStats",
-        "Battery",
-        "Wifi",
-        "Spotlight",
         "SystemTray",
         "ControlCenter",
-        "Clock",
-        "Profile"
+        "Battery",
+        "Wifi",
+        "Profile",
+        "SystemStats",
+        "Spotlight",
+        "Media",
+        "Clock"
     ];
     public List<string> TopBarHiddenWidgets { get; set; } = [];
-    public Dictionary<string, TopBarWidgetZone> TopBarWidgetZones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, TopBarWidgetZone> TopBarWidgetZones { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Clock"] = TopBarWidgetZone.Center,
+        ["Spotlight"] = TopBarWidgetZone.Center,
+        ["SystemStats"] = TopBarWidgetZone.Right,
+        ["Profile"] = TopBarWidgetZone.Left
+    };
     public List<PinnedAppConfig> PinnedApps { get; set; } = [];
 }
 

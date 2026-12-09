@@ -4,15 +4,15 @@ public static class TopBarWidgetOrderHelper
 {
     public static readonly IReadOnlyList<string> DefaultOrder =
     [
-        "Media",
-        "SystemStats",
-        "Battery",
-        "Wifi",
-        "Spotlight",
         "SystemTray",
         "ControlCenter",
-        "Clock",
-        "Profile"
+        "Battery",
+        "Wifi",
+        "Profile",
+        "SystemStats",
+        "Spotlight",
+        "Media",
+        "Clock"
     ];
 
     public static List<string> Normalize(IEnumerable<string>? configured)
