@@ -27,6 +27,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly ObservableCollection<DockItem> _runningItems = [];
     private readonly List<DockItem> _allRunningItems = [];
     private readonly List<DockItem> _overflowItems = [];
+    private int _overflowPage;
+    private int _overflowTotalPages = 1;
     private readonly Dictionary<string, string> _resolvedExeCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _syncTimer;
     private readonly DispatcherTimer _edgeRevealTimer;
@@ -976,8 +978,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         bool isVertical = _config.Position is DockPosition.Left or DockPosition.Right;
         double maxLength = isVertical
-            ? (targetScreen.WorkingArea.Height / dpiY) * 0.90
-            : (targetScreen.WorkingArea.Width / dpiX) * 0.90;
+            ? (targetScreen.WorkingArea.Height / dpiY) * 0.80
+            : (targetScreen.WorkingArea.Width / dpiX) * 0.80;
 
         double gap = TileSize < 30 ? 6 : 10;
         double slotSize = TileSize + gap;
@@ -992,17 +994,33 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             + (_pinnedItems.Count > 0 && _allRunningItems.Count > 0 ? 13 : 0);
 
         double availableForRunning = maxLength - fixedUsed;
-        int visibleCount = _allRunningItems.Count;
-        if (_allRunningItems.Count * slotSize > availableForRunning)
+        bool hasOverflow = _allRunningItems.Count * slotSize > availableForRunning;
+
+        List<DockItem> targetVisible;
+        if (!hasOverflow)
         {
-            visibleCount = Math.Max(0, (int)Math.Floor((availableForRunning - slotSize) / slotSize));
+            _overflowPage = 0;
+            _overflowTotalPages = 1;
+            _overflowItems.Clear();
+            targetVisible = [.. _allRunningItems];
+        }
+        else
+        {
+            int pageSize = Math.Max(1, (int)Math.Floor((availableForRunning - slotSize) / slotSize));
+            _overflowTotalPages = Math.Max(1, (int)Math.Ceiling((double)_allRunningItems.Count / pageSize));
+            _overflowPage = Math.Clamp(_overflowPage, 0, _overflowTotalPages - 1);
+
+            int start = _overflowPage * pageSize;
+            targetVisible = _allRunningItems.Skip(start).Take(pageSize).ToList();
+
+            _overflowItems.Clear();
+            for (int i = 0; i < _allRunningItems.Count; i++)
+            {
+                if (i < start || i >= start + targetVisible.Count)
+                    _overflowItems.Add(_allRunningItems[i]);
+            }
         }
 
-        _overflowItems.Clear();
-        for (int i = visibleCount; i < _allRunningItems.Count; i++)
-            _overflowItems.Add(_allRunningItems[i]);
-
-        var targetVisible = _allRunningItems.Take(visibleCount).ToList();
         bool sameVisible = _runningItems.Count == targetVisible.Count &&
                            Enumerable.Range(0, targetVisible.Count).All(i => ReferenceEquals(_runningItems[i], targetVisible[i]));
         if (!sameVisible)
@@ -1013,54 +1031,41 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             runningChanged = true;
         }
 
-        var overflowVis = _overflowItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (OverflowContainer.Visibility != overflowVis)
+        var backVis = (hasOverflow && _overflowPage == 0) ? Visibility.Visible : Visibility.Collapsed;
+        var frontVis = (hasOverflow && _overflowPage > 0) ? Visibility.Visible : Visibility.Collapsed;
+
+        if (OverflowContainer.Visibility != backVis)
         {
-            OverflowContainer.Visibility = overflowVis;
+            OverflowContainer.Visibility = backVis;
             runningChanged = true;
         }
-        if (_overflowItems.Count > 0)
+        if (OverflowFrontContainer.Visibility != frontVis)
+        {
+            OverflowFrontContainer.Visibility = frontVis;
+            runningChanged = true;
+        }
+
+        if (hasOverflow)
+        {
             OverflowCountText.Text = _overflowItems.Count.ToString();
+            OverflowFrontCountText.Text = $"{_overflowPage + 1}/{_overflowTotalPages}";
+        }
     }
 
     private void OverflowButton_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        if (_overflowItems.Count == 0) return;
+        if (_overflowTotalPages <= 1) return;
 
-        _activeMenuWindow?.Close();
-        var menu = new DockMenuWindow();
-        _activeMenuWindow = menu;
-        menu.Closed += (_, _) => { if (_activeMenuWindow == menu) _activeMenuWindow = null; };
-
-        foreach (var item in _overflowItems)
+        _overflowPage = (_overflowPage + 1) % _overflowTotalPages;
+        bool changed = false;
+        var screen = ResolveTargetScreen();
+        ApplyOverflowSplit(screen, ref changed);
+        if (changed)
         {
-            var captured = item;
-            string label = captured.IsActive ? $"● {captured.Name}" : captured.Name;
-            menu.AddItem(label, () => ActivateOverflowItem(captured));
-        }
-
-        menu.ShowAtCursor(showBottomCaret: false);
-    }
-
-    private void ActivateOverflowItem(DockItem item)
-    {
-        _hideGraceUntil = DateTime.UtcNow.AddSeconds(2.0);
-        if (item.IsRunning && item.RunningWindows.Count > 1)
-        {
-            int activeIdx = item.RunningWindows.FindIndex(w => w.IsForeground);
-            var target = activeIdx >= 0
-                ? item.RunningWindows[(activeIdx + 1) % item.RunningWindows.Count]
-                : item.RunningWindows[0];
-            WindowTracker.ActivateOrToggleWindow(target.Handle);
-        }
-        else if (item.IsRunning && item.WindowHandle != IntPtr.Zero)
-        {
-            WindowTracker.ActivateOrToggleWindow(item.WindowHandle);
-        }
-        else
-        {
-            LaunchItem(item);
+            UpdateLayout();
+            PositionDock(screen);
+            SyncBackdrop();
         }
     }
 
