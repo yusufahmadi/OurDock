@@ -1,11 +1,98 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using System.Windows;
 using OurDock.Native;
 
 namespace OurDock.Services;
 
+public sealed record PowerPlanInfo(string Guid, string Name, bool IsActive);
+
+public sealed record BatteryDetailSnapshot(
+    bool HasBattery,
+    int Percent,
+    bool IsCharging,
+    int RemainingSeconds,
+    List<PowerPlanInfo> Plans);
+
 public static class PowerService
 {
+    public static BatteryDetailSnapshot GetBatteryDetail()
+    {
+        bool hasBattery = false;
+        int pct = 100;
+        bool charging = true;
+        int remaining = -1;
+
+        try
+        {
+            var status = System.Windows.Forms.SystemInformation.PowerStatus;
+            hasBattery = (status.BatteryChargeStatus & System.Windows.Forms.BatteryChargeStatus.NoSystemBattery) == 0;
+            pct = Math.Clamp((int)Math.Round(status.BatteryLifePercent * 100f), 0, 100);
+            charging = status.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
+            remaining = status.BatteryLifeRemaining;
+        }
+        catch
+        {
+            // Fallback defaults
+        }
+
+        return new BatteryDetailSnapshot(hasBattery, pct, charging, remaining, GetPowerPlans());
+    }
+
+    private static List<PowerPlanInfo> GetPowerPlans()
+    {
+        var plans = new List<PowerPlanInfo>();
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "powercfg",
+                Arguments = "/list",
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (proc is null) return plans;
+
+            string output = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(1000);
+
+            var regex = new Regex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s+\(([^)]+)\)(\s*\*?)");
+            foreach (Match m in regex.Matches(output))
+            {
+                string guid = m.Groups[1].Value;
+                string name = m.Groups[2].Value.Trim();
+                bool active = m.Groups[3].Value.Contains('*');
+                plans.Add(new PowerPlanInfo(guid, name, active));
+            }
+        }
+        catch
+        {
+            // Ignore powercfg errors
+        }
+        return plans;
+    }
+
+    public static bool SetPowerPlan(string guid)
+    {
+        if (string.IsNullOrWhiteSpace(guid)) return false;
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "powercfg",
+                Arguments = $"/setactive {guid}",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            proc?.WaitForExit(1000);
+            return proc?.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
     public static void LockScreen()
     {
         try

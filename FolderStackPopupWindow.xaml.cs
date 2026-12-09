@@ -28,7 +28,7 @@ public partial class FolderStackPopupWindow : Window
         _folderPath = folderPath;
         FolderTitleText.Text = string.IsNullOrWhiteSpace(title) ? Path.GetFileName(folderPath) : title;
 
-        ApplyTheme(skin == DockSkin.LightFrosted);
+        ApplyTheme(DockSkinService.IsLightSkin(skin));
         PopulateEntries();
     }
 
@@ -233,10 +233,16 @@ public partial class FolderStackPopupWindow : Window
             CloseSafely();
     }
 
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        _isClosing = true;
+        base.OnClosing(e);
+    }
+
     private void CloseSafely()
     {
         if (_isClosing) return;
         _isClosing = true;
-        Close();
+        try { Close(); } catch (InvalidOperationException) { }
     }
 }

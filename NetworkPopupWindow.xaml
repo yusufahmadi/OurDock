@@ -1,0 +1,229 @@
+<Window x:Class="OurDock.NetworkPopupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize"
+        Deactivated="Window_Deactivated"
+        KeyDown="Window_KeyDown">
+
+    <Border x:Name="PopupRoot"
+            CornerRadius="14"
+            Background="#F2191C24"
+            BorderBrush="#38FFFFFF"
+            BorderThickness="1"
+            Padding="15,13"
+            Width="288">
+        <Grid>
+            <!-- MAIN 2x2 ROUND-TILE VIEW -->
+            <StackPanel x:Name="MainView">
+                <TextBlock x:Name="MainTitleText"
+                           Text="Network &amp; Connectivity"
+                           FontSize="13.5"
+                           FontWeight="SemiBold"
+                           Foreground="#FFF4F6FA"
+                           Margin="0,0,0,12" />
+                <UniformGrid Columns="2">
+                    <!-- Wi-Fi Round Tile -->
+                    <StackPanel Margin="0,0,4,10">
+                        <Border x:Name="WifiPill"
+                                Width="42" Height="42"
+                                CornerRadius="21"
+                                Background="{DynamicResource AccentBrush}"
+                                HorizontalAlignment="Center"
+                                Cursor="Hand"
+                                MouseLeftButtonUp="WifiExpand_Click">
+                            <Path x:Name="WifiTileIcon"
+                                  Data="M 1,4.5 A 9,9 0 0 1 13,4.5 M 3.2,6.8 A 6,6 0 0 1 10.8,6.8 M 5.4,9.1 A 2.8,2.8 0 0 1 8.6,9.1"
+                                  Width="15" Height="12"
+                                  Stroke="White" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock x:Name="WifiLabelText"
+                                   Text="Wi-Fi"
+                                   FontSize="10.5"
+                                   Foreground="#FFF4F6FA"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="2,5,2,0" />
+                    </StackPanel>
+
+                    <!-- Bluetooth Round Tile -->
+                    <StackPanel Margin="4,0,0,10">
+                        <Border x:Name="BtPill"
+                                Width="42" Height="42"
+                                CornerRadius="21"
+                                Background="{DynamicResource AccentBrush}"
+                                HorizontalAlignment="Center"
+                                Cursor="Hand"
+                                MouseLeftButtonUp="BluetoothExpand_Click">
+                            <TextBlock x:Name="BtTileIcon"
+                                       Text="ᛒ"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       Foreground="White"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock x:Name="BtLabelText"
+                                   Text="Bluetooth"
+                                   FontSize="10.5"
+                                   Foreground="#FFF4F6FA"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="2,5,2,0" />
+                    </StackPanel>
+
+                    <!-- Quick Panel Round Tile -->
+                    <StackPanel Margin="0,0,4,0">
+                        <Border x:Name="QuickPanelPill"
+                                Width="42" Height="42"
+                                CornerRadius="21"
+                                Background="#1CFFFFFF"
+                                HorizontalAlignment="Center"
+                                Cursor="Hand"
+                                MouseLeftButtonUp="QuickPanel_Click">
+                            <Path x:Name="QuickPanelIcon"
+                                  Data="M 1,3 L 13,3 M 1,9 L 13,9 M 4.5,0.8 L 4.5,5.2 M 9.5,6.8 L 9.5,11.2"
+                                  Width="14" Height="12"
+                                  Stroke="#FFF4F6FA" StrokeThickness="1.45" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock x:Name="QpLabelText"
+                                   Text="Quick Panel"
+                                   FontSize="10.5"
+                                   Foreground="#FFF4F6FA"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   Margin="2,5,2,0" />
+                    </StackPanel>
+
+                    <!-- Airplane Mode Round Tile -->
+                    <StackPanel Margin="4,0,0,0">
+                        <Border x:Name="AirplanePill"
+                                Width="42" Height="42"
+                                CornerRadius="21"
+                                Background="#1CFFFFFF"
+                                HorizontalAlignment="Center"
+                                Cursor="Hand"
+                                MouseLeftButtonUp="Airplane_Click">
+                            <Path x:Name="AirplaneIcon"
+                                  Data="M 6,1 L 7.5,5 L 11.5,6.5 L 11.5,8 L 7.5,7.2 L 7.5,10.2 L 9.2,11.5 L 9.2,12.5 L 6,11.7 L 2.8,12.5 L 2.8,11.5 L 4.5,10.2 L 4.5,7.2 L 0.5,8 L 0.5,6.5 L 4.5,5 Z"
+                                  Width="14" Height="14" Stretch="Uniform"
+                                  Fill="#FFF4F6FA"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock x:Name="AirLabelText"
+                                   Text="Airplane mode"
+                                   FontSize="10.5"
+                                   Foreground="#FFF4F6FA"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   Margin="2,5,2,0" />
+                    </StackPanel>
+                </UniformGrid>
+            </StackPanel>
+
+            <!-- SUBMENU VIEW (Wi-Fi list / Bluetooth devices) -->
+            <StackPanel x:Name="SubView" Visibility="Collapsed">
+                <!-- Header: Back + Title + Refresh -->
+                <DockPanel Margin="0,0,0,10">
+                    <Button x:Name="BackBtn"
+                            DockPanel.Dock="Left"
+                            Width="28" Height="26"
+                            Cursor="Hand"
+                            Click="Back_Click"
+                            Margin="0,0,6,0">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bg" CornerRadius="7" Background="Transparent">
+                                    <Path Data="M 8,2 L 3,6.5 L 8,11 M 3,6.5 L 12,6.5"
+                                          Width="13" Height="13"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bg" Property="Background" Value="#20FFFFFF" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+
+                    <Border x:Name="RadioSwitchBorder"
+                            DockPanel.Dock="Right"
+                            Width="36" Height="20"
+                            CornerRadius="10"
+                            Background="{DynamicResource AccentBrush}"
+                            Cursor="Hand"
+                            VerticalAlignment="Center"
+                            Margin="6,0,0,0"
+                            MouseLeftButtonUp="RadioSwitch_Click">
+                        <Border x:Name="RadioSwitchKnob"
+                                Width="14" Height="14"
+                                CornerRadius="7"
+                                Background="White"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Margin="3,0" />
+                    </Border>
+
+                    <Button x:Name="RefreshSubBtn"
+                            DockPanel.Dock="Right"
+                            Width="28" Height="26"
+                            Cursor="Hand"
+                            Click="RefreshSub_Click">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bg" CornerRadius="7" Background="Transparent">
+                                    <Path Data="M 11,4.5 A 4.8,4.8 0 1 0 11.5,8.8 M 11,1.8 L 11,4.8 L 8,4.8"
+                                          Width="14" Height="14"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bg" Property="Background" Value="#20FFFFFF" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+
+                    <TextBlock x:Name="SubHeaderText"
+                               Text="Wi-Fi"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="#FFF4F6FA"
+                               VerticalAlignment="Center" />
+                </DockPanel>
+
+                <!-- Scrollable List -->
+                <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="SubItemsPanel" />
+                </ScrollViewer>
+
+                <Border Height="1" Background="#20FFFFFF" Margin="0,10,0,8" />
+
+                <!-- Footer Settings Link -->
+                <TextBlock x:Name="MoreSettingsText"
+                           Text="More Wi-Fi settings"
+                           FontSize="11.5"
+                           FontWeight="Medium"
+                           Foreground="#FF9AA2B2"
+                           Cursor="Hand"
+                           MouseLeftButtonUp="MoreSettings_Click"
+                           Margin="2,0,0,0" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

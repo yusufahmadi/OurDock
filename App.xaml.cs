@@ -1,7 +1,8 @@
-using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
+using OurDock.Services;
 
 namespace OurDock;
 
@@ -29,13 +30,19 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        var cfg = ConfigManager.Load();
+        LogService.VerboseEnabled = cfg.EnableDebugLogging;
+        LogService.Info("App", $"OurDock starting (OS={Environment.OSVersion}, Debug={cfg.EnableDebugLogging})");
+
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
         base.OnStartup(e);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        LogService.Info("App", $"OurDock exiting (code={e.ApplicationExitCode})");
         if (_ownsMutex && _singleInstanceMutex is not null)
         {
             try { _singleInstanceMutex.ReleaseMutex(); } catch { }
@@ -47,28 +54,19 @@ public partial class App : System.Windows.Application
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        LogCrash(e.Exception);
+        LogService.Error("Dispatcher", "Unhandled UI exception", e.Exception);
         e.Handled = true;
     }
 
     private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
     {
         if (e.ExceptionObject is Exception ex)
-            LogCrash(ex);
+            LogService.Error("AppDomain", $"Unhandled exception (IsTerminating={e.IsTerminating})", ex);
     }
 
-    private static void LogCrash(Exception ex)
+    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
     {
-        try
-        {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OurDock");
-            Directory.CreateDirectory(dir);
-            var logPath = Path.Combine(dir, "crash.log");
-            File.AppendAllText(logPath, $"[{DateTime.Now:O}] {ex}\n\n");
-        }
-        catch
-        {
-            // Ignore logging errors
-        }
+        LogService.Error("TaskScheduler", "Unobserved task exception", e.Exception);
+        e.SetObserved();
     }
 }

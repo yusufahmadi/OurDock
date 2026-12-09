@@ -11,6 +11,8 @@
         ShowActivated="False"
         SizeToContent="WidthAndHeight"
         ResizeMode="NoResize"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
         AllowDrop="True"
         Drop="Dock_Drop"
         DragOver="Dock_DragOver"
@@ -20,8 +22,7 @@
 
     <Window.Resources>
         <DataTemplate x:Key="DockItemTemplate">
-            <Grid Margin="{Binding DataContext.ItemMargin, RelativeSource={RelativeSource AncestorType=Window}}"
-                  Background="Transparent"
+            <Grid Background="Transparent"
                   Cursor="Hand"
                   PreviewMouseLeftButtonDown="DockItem_PreviewMouseLeftButtonDown"
                   PreviewMouseMove="DockItem_PreviewMouseMove"
@@ -32,39 +33,58 @@
                   MouseLeave="DockItem_MouseLeave">
                 <Grid.Style>
                     <Style TargetType="Grid">
+                        <Setter Property="Margin" Value="{Binding DataContext.ItemMargin, RelativeSource={RelativeSource AncestorType=Window}}" />
                         <Setter Property="ToolTip" Value="{Binding Name}" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                                <Setter Property="Margin" Value="0" />
                                 <Setter Property="ToolTip" Value="{x:Null}" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Grid.Style>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="6" />
+                    <RowDefinition>
+                        <RowDefinition.Style>
+                            <Style TargetType="RowDefinition">
+                                <Setter Property="Height" Value="Auto" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                                        <Setter Property="Height" Value="*" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </RowDefinition.Style>
+                    </RowDefinition>
+                    <RowDefinition>
+                        <RowDefinition.Style>
+                            <Style TargetType="RowDefinition">
+                                <Setter Property="Height" Value="6" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                                        <Setter Property="Height" Value="0" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </RowDefinition.Style>
+                    </RowDefinition>
                 </Grid.RowDefinitions>
 
-                <!-- Custom Separator Visual (matches DockSeparator proportions) -->
+                <!-- Custom Separator Visual (identical to Start/Dock/RecycleBin separators) -->
                 <Border Grid.Row="0"
                         Grid.RowSpan="2"
+                        Width="{Binding DataContext.SeparatorWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                        Height="{Binding DataContext.SeparatorHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                        Margin="{Binding DataContext.SeparatorMargin, RelativeSource={RelativeSource AncestorType=Window}}"
                         Background="{Binding DataContext.SeparatorBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="Visibility" Value="Collapsed" />
-                            <Setter Property="Width" Value="1" />
-                            <Setter Property="Height" Value="{Binding Height, ElementName=DockSeparator}" />
-                            <Setter Property="Margin" Value="1,0,1,4" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsSeparator}" Value="True">
                                     <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding DataContext.DockOrientation, RelativeSource={RelativeSource AncestorType=Window}}" Value="Vertical">
-                                    <Setter Property="Width" Value="{Binding Width, ElementName=DockSeparator}" />
-                                    <Setter Property="Height" Value="1" />
-                                    <Setter Property="Margin" Value="0,1,0,1" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -89,7 +109,7 @@
                                     <Setter Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsMinimized}" Value="True">
-                                    <Setter Property="Opacity" Value="0.68" />
+                                    <Setter Property="Opacity" Value="0.92" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -105,7 +125,11 @@
                                Width="{Binding DataContext.ImageSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                Height="{Binding DataContext.ImageSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                Stretch="Uniform"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
+                               RenderOptions.BitmapScalingMode="HighQuality">
+                            <Image.Effect>
+                                <DropShadowEffect BlurRadius="8" ShadowDepth="2" Direction="270" Opacity="0.38" Color="#FF000000" />
+                            </Image.Effect>
+                        </Image>
 
                         <!-- Notification Badge -->
                         <Border HorizontalAlignment="Right"
@@ -199,7 +223,11 @@
                                    Width="{Binding ImageSize}"
                                    Height="{Binding ImageSize}"
                                    Stretch="Uniform"
-                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                   RenderOptions.BitmapScalingMode="HighQuality">
+                                <Image.Effect>
+                                    <DropShadowEffect BlurRadius="8" ShadowDepth="2" Direction="270" Opacity="0.38" Color="#FF000000" />
+                                </Image.Effect>
+                            </Image>
                         </Border>
                     </Grid>
 
@@ -281,7 +309,11 @@
                                    Width="{Binding ImageSize}"
                                    Height="{Binding ImageSize}"
                                    Stretch="Uniform"
-                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                   RenderOptions.BitmapScalingMode="HighQuality">
+                                <Image.Effect>
+                                    <DropShadowEffect BlurRadius="8" ShadowDepth="2" Direction="270" Opacity="0.38" Color="#FF000000" />
+                                </Image.Effect>
+                            </Image>
                         </Border>
                     </Grid>
                 </StackPanel>

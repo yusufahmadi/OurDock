@@ -7,6 +7,7 @@ public static class TopBarWidgetOrderHelper
         "Media",
         "SystemStats",
         "Battery",
+        "Wifi",
         "Spotlight",
         "SystemTray",
         "ControlCenter",

@@ -122,7 +122,7 @@
             ClipToBounds="True">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="215" />
+                <ColumnDefinition Width="226" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
@@ -195,6 +195,12 @@
 
                     <!-- Category List -->
                     <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="CORE"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FF6E7687"
+                                   Margin="10,2,0,4" />
+
                         <Button x:Name="NavGeneral" Tag="General" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Border Width="22" Height="22" CornerRadius="5" Background="{DynamicResource AccentBrush}" Margin="0,0,9,0">
@@ -204,23 +210,44 @@
                             </StackPanel>
                         </Button>
 
-                        <Button x:Name="NavAppearance" Tag="Appearance" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <Border Width="22" Height="22" CornerRadius="5" Background="#FF30B0C7" Margin="0,0,9,0">
-                                    <TextBlock Text="✦" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Text="Appearance" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
+                        <TextBlock Text="CUSTOMIZE"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FF6E7687"
+                                   Margin="10,12,0,4" />
 
-                        <Button x:Name="NavDockBehaviour" Tag="DockBehaviour" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                        <Button x:Name="NavDock" Tag="Dock" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Border Width="22" Height="22" CornerRadius="5" Background="#FF5E5CE6" Margin="0,0,9,0">
                                     <TextBlock Text="▬" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock Text="Look &amp; Behaviour" VerticalAlignment="Center" />
+                                <TextBlock Text="Dock Settings" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+
+                        <Button x:Name="NavTopBar" Tag="TopBar" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FF30B0C7" Margin="0,0,9,0">
+                                    <TextBlock Text="◷" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Top Bar Settings" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavTheme" Tag="Theme" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FFEC4899" Margin="0,0,9,0">
+                                    <TextBlock Text="✦" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Theme &amp; Style" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <TextBlock Text="MANAGE"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FF6E7687"
+                                   Margin="10,12,0,4" />
 
                         <Button x:Name="NavDisplays" Tag="Displays" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
                             <StackPanel Orientation="Horizontal">
@@ -237,6 +264,15 @@
                                     <TextBlock Text="★" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <TextBlock Text="Pinned Apps &amp; Logos" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavDiagnostics" Tag="Diagnostics" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FFEF4444" Margin="0,0,9,0">
+                                    <TextBlock Text="!" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Diagnostics &amp; Logs" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -289,29 +325,109 @@
                     <StackPanel x:Name="CardsHost">
 
                         <!-- GENERAL: Startup & System -->
-                        <Border x:Name="CardGeneralSystem" Tag="General|startup boot windows taskbar top menu bar clock media" Style="{StaticResource SettingCard}">
+                        <Border x:Name="CardGeneralSystem" Tag="General|startup boot windows taskbar system integration" Style="{StaticResource SettingCard}">
                             <StackPanel>
+                                <TextBlock Text="Startup &amp; System" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Control how OurDock integrates with Windows startup and the native taskbar." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
                                 <DockPanel Margin="0,0,0,12">
                                     <TextBlock Text="Run OurDock at Windows startup" FontSize="13" VerticalAlignment="Center" />
                                     <CheckBox x:Name="RunAtStartupCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
                                               Checked="RunAtStartupCheckBox_Changed" Unchecked="RunAtStartupCheckBox_Changed" />
                                 </DockPanel>
-                                <DockPanel Margin="0,0,0,12">
+                                <DockPanel>
                                     <TextBlock Text="Hide default Windows taskbar" FontSize="13" VerticalAlignment="Center" />
                                     <CheckBox x:Name="HideTaskbarCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
                                               Checked="HideTaskbarCheckBox_Changed" Unchecked="HideTaskbarCheckBox_Changed" />
                                 </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- GENERAL: Backup & Restore -->
+                        <Border x:Name="CardGeneralBackup" Tag="General|export import backup restore config json settings" Style="{StaticResource SettingCard}">
+                            <DockPanel>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Backup &amp; Restore Preferences" FontSize="13.5" FontWeight="SemiBold" />
+                                    <TextBlock Text="Export or import your OurDock configuration (.json)" FontSize="11.5" Foreground="#FF8C93A4" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button Content="Export..." Click="ExportConfig_Click" Margin="0,0,6,0" />
+                                    <Button Content="Import..." Click="ImportConfig_Click" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- DOCK SETTINGS: Layout & Sizing -->
+                        <Border x:Name="CardDockLayout" Tag="Dock|dock position bottom top left right icon size scale edge offset margin layout" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Layout &amp; Sizing" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Adjust where the Dock sits on screen and how large icons appear." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
+                                <TextBlock Text="Dock Position" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="PositionCombo" SelectionChanged="PositionCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Bottom" Tag="0" />
+                                    <ComboBoxItem Content="Top" Tag="1" />
+                                    <ComboBoxItem Content="Left" Tag="2" />
+                                    <ComboBoxItem Content="Right" Tag="3" />
+                                </ComboBox>
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="Icon Size" FontSize="13" />
+                                    <TextBlock x:Name="IconSizeValueText" DockPanel.Dock="Right" Text="46 px" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
+                                </DockPanel>
+                                <Slider x:Name="IconSizeSlider" Minimum="20" Maximum="64" TickFrequency="2" IsSnapToTickEnabled="True"
+                                        ValueChanged="Slider_ValueChanged" Margin="0,0,0,14" />
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="Edge Offset" FontSize="13" />
+                                    <TextBlock x:Name="BottomOffsetValueText" DockPanel.Dock="Right" Text="6 px" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
+                                </DockPanel>
+                                <Slider x:Name="BottomOffsetSlider" Minimum="0" Maximum="28" TickFrequency="2" IsSnapToTickEnabled="True"
+                                        ValueChanged="Slider_ValueChanged" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- DOCK SETTINGS: Behavior & Animations -->
+                        <Border x:Name="CardDockBehaviour" Tag="Dock|auto hide fullscreen maximized animation hover scale bounce glow neighbor wave lock dragging reorder attention" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Behavior &amp; Animations" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Configure auto-hide rules, hover magnification, and icon interaction." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
+                                <TextBlock Text="Auto-Hide Behavior" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="AutoHideCombo" SelectionChanged="AutoHideCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Never (Always Visible)" Tag="0" />
+                                    <ComboBoxItem Content="Hide on Fullscreen (Games / F11 Video)" Tag="1" />
+                                    <ComboBoxItem Content="Hide on Fullscreen or Maximized Window" Tag="2" />
+                                    <ComboBoxItem Content="Always Auto-Hide (Hover Edge to Show)" Tag="3" />
+                                </ComboBox>
+
+                                <TextBlock Text="Hover Animation Style" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="AnimationCombo" SelectionChanged="AnimationCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Scale Up (Smooth Zoom)" Tag="0" />
+                                    <ComboBoxItem Content="Bounce (Spring Jump)" Tag="1" />
+                                    <ComboBoxItem Content="Glow &amp; Lift" Tag="2" />
+                                    <ComboBoxItem Content="Neighbor Wave (macOS Style)" Tag="3" />
+                                </ComboBox>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <TextBlock Text="Lock icon dragging (prevent accidental reorder)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="LockDraggingCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                              Checked="LockDraggingCheckBox_Changed" Unchecked="LockDraggingCheckBox_Changed" />
+                                </DockPanel>
+
                                 <DockPanel>
-                                    <TextBlock Text="Show Top Menu Bar (Clock, Media &amp; Status)" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="ShowTopBarCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
-                                              Checked="ShowTopBarCheckBox_Changed" Unchecked="ShowTopBarCheckBox_Changed" />
+                                    <TextBlock Text="Bounce icon when app requests attention" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="BounceAttentionCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                              Checked="BounceAttentionCheckBox_Changed" Unchecked="BounceAttentionCheckBox_Changed" />
                                 </DockPanel>
                             </StackPanel>
                         </Border>
 
-                        <!-- GENERAL: Dock Features -->
-                        <Border x:Name="CardGeneralDock" Tag="General|start button windows menu recycle bin trash badges notification end task" Style="{StaticResource SettingCard}">
+                        <!-- DOCK SETTINGS: Elements & Context Menu -->
+                        <Border x:Name="CardDockElements" Tag="Dock|start button windows menu recycle bin trash badges notification end task elements" Style="{StaticResource SettingCard}">
                             <StackPanel>
+                                <TextBlock Text="Dock Elements &amp; Menus" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Choose built-in items and indicators shown on the Dock." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
                                 <DockPanel Margin="0,0,0,12">
                                     <TextBlock Text="Show Windows Start button on left side" FontSize="13" VerticalAlignment="Center" />
                                     <CheckBox x:Name="ShowStartButtonCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
@@ -335,49 +451,174 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- GENERAL: Backup & Restore -->
-                        <Border x:Name="CardGeneralBackup" Tag="General|export import backup restore config json settings" Style="{StaticResource SettingCard}">
-                            <DockPanel>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="Backup &amp; Restore Preferences" FontSize="13" FontWeight="SemiBold" />
-                                    <TextBlock Text="Export or import your OurDock configuration (.json)" FontSize="11" Foreground="#FF8C93A4" Margin="0,2,0,0" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <Button Content="Export..." Click="ExportConfig_Click" Margin="0,0,6,0" />
-                                    <Button Content="Import..." Click="ImportConfig_Click" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-
-                        <!-- APPEARANCE: Size & Opacity -->
-                        <Border x:Name="CardAppearanceSliders" Tag="Appearance|icon size scale opacity transparency edge offset margin" Style="{StaticResource SettingCard}">
+                        <!-- TOP BAR SETTINGS: General & Theme -->
+                        <Border x:Name="CardTopBarGeneral" Tag="TopBar|top menu bar show enable theme transparent light dark match dock skin system tray peek uia height size thickness" Style="{StaticResource SettingCard}">
                             <StackPanel>
-                                <DockPanel Margin="0,0,0,6">
-                                    <TextBlock Text="Icon Size" FontSize="13" />
-                                    <TextBlock x:Name="IconSizeValueText" DockPanel.Dock="Right" Text="46 px" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
-                                </DockPanel>
-                                <Slider x:Name="IconSizeSlider" Minimum="20" Maximum="64" TickFrequency="2" IsSnapToTickEnabled="True"
-                                        ValueChanged="Slider_ValueChanged" Margin="0,0,0,14" />
+                                <TextBlock Text="Top Bar Visibility &amp; Theme" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Enable the top menu bar and customize its color theme and tray behavior." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
 
-                                <DockPanel Margin="0,0,0,6">
-                                    <TextBlock Text="Background Opacity" FontSize="13" />
-                                    <TextBlock x:Name="OpacityValueText" DockPanel.Dock="Right" Text="85%" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
+                                <DockPanel Margin="0,0,0,14">
+                                    <TextBlock Text="Show Top Menu Bar (Clock, Media &amp; Status)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="ShowTopBarCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                              Checked="ShowTopBarCheckBox_Changed" Unchecked="ShowTopBarCheckBox_Changed" />
                                 </DockPanel>
-                                <Slider x:Name="OpacitySlider" Minimum="0.25" Maximum="1.0" TickFrequency="0.05" IsSnapToTickEnabled="True"
-                                        ValueChanged="Slider_ValueChanged" Margin="0,0,0,14" />
 
-                                <DockPanel Margin="0,0,0,6">
-                                    <TextBlock Text="Edge Offset" FontSize="13" />
-                                    <TextBlock x:Name="BottomOffsetValueText" DockPanel.Dock="Right" Text="6 px" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
+                                <TextBlock Text="Top Bar Style" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="TopBarStyleCombo" SelectionChanged="TopBarStyleCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Full-Width Bar (Classic)" Tag="0" />
+                                    <ComboBoxItem Content="Floating Islands (Split Pills)" Tag="1" />
+                                    <ComboBoxItem Content="Notch Bar (MacBook Style)" Tag="2" />
+                                    <ComboBoxItem Content="Corner Wings (Left &amp; Right)" Tag="3" />
+                                </ComboBox>
+
+                                <TextBlock Text="Top Menu Bar Theme" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="TopBarThemeCombo" SelectionChanged="TopBarThemeCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Transparent" Tag="0" />
+                                    <ComboBoxItem Content="Light Mode" Tag="1" />
+                                    <ComboBoxItem Content="Dark Mode" Tag="2" />
+                                    <ComboBoxItem Content="Match Dock Skin" Tag="3" />
+                                </ComboBox>
+
+                                <TextBlock Text="System Tray Button" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="SystemTrayCombo" SelectionChanged="SystemTrayCombo_SelectionChanged" Padding="8,6">
+                                    <ComboBoxItem Content="Quick Tray Peek (Show Windows Tray)" Tag="0" />
+                                    <ComboBoxItem Content="Native Tray Popup (UIA)" Tag="1" />
+                                    <ComboBoxItem Content="Disabled (Hide Button)" Tag="2" />
+                                </ComboBox>
+
+                                <DockPanel Margin="0,14,0,6">
+                                    <TextBlock Text="Top Bar Height" FontSize="13" />
+                                    <TextBlock x:Name="TopBarHeightValueText" DockPanel.Dock="Right" Text="33 px" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
                                 </DockPanel>
-                                <Slider x:Name="BottomOffsetSlider" Minimum="0" Maximum="28" TickFrequency="2" IsSnapToTickEnabled="True"
+                                <Slider x:Name="TopBarHeightSlider" Minimum="24" Maximum="48" TickFrequency="1" IsSnapToTickEnabled="True"
                                         ValueChanged="Slider_ValueChanged" />
                             </StackPanel>
                         </Border>
 
-                        <!-- APPEARANCE: Skin, Backdrop Blur & Top Bar Theme / Clock -->
-                        <Border x:Name="CardAppearanceBackdrop" Tag="Appearance|skin theme color accent purple emerald cyan rose amber dark light frosted oled ocean nord cyber backdrop blur acrylic mica solid glass top bar theme transparent clock position format time date seconds" Style="{StaticResource SettingCard}">
+                        <!-- TOP BAR SETTINGS: Clock & Date -->
+                        <Border x:Name="CardTopBarClock" Tag="TopBar|top bar clock format time date seconds custom" Style="{StaticResource SettingCard}">
                             <StackPanel>
+                                <TextBlock Text="Clock &amp; Date" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Choose how date and time are formatted on the Top Bar." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
+                                <TextBlock Text="Clock Format" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="ClockFormatCombo" SelectionChanged="ClockFormatCombo_SelectionChanged" Padding="8,6">
+                                    <ComboBoxItem Content="Date &amp; 24-Hour (Tue, Dec 8  04:30)" Tag="0" />
+                                    <ComboBoxItem Content="Date &amp; 24-Hour + Seconds (Tue, Dec 8  04:30:19)" Tag="1" />
+                                    <ComboBoxItem Content="Date &amp; 12-Hour AM/PM (Tue, Dec 8  4:30 AM)" Tag="2" />
+                                    <ComboBoxItem Content="Time Only 24-Hour (04:30)" Tag="3" />
+                                    <ComboBoxItem Content="Time Only + Seconds (04:30:19)" Tag="4" />
+                                    <ComboBoxItem Content="Full Date &amp; Time (Tuesday, 08 Dec 2026  04:30)" Tag="5" />
+                                    <ComboBoxItem Content="Custom Format..." Tag="6" />
+                                </ComboBox>
+
+                                <StackPanel x:Name="CustomClockPanel" Visibility="Collapsed" Margin="0,12,0,0">
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock Text="Custom Clock Format" FontSize="12" />
+                                        <TextBlock x:Name="CustomClockPreviewText" DockPanel.Dock="Right" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
+                                    </DockPanel>
+                                    <TextBox x:Name="CustomClockFormatBox"
+                                             Background="#FF161920"
+                                             BorderBrush="#FF3C4252"
+                                             Foreground="#FFF0F2F5"
+                                             CaretBrush="{DynamicResource AccentBrush}"
+                                             Padding="8,5"
+                                             FontSize="12"
+                                             TextChanged="CustomClockFormatBox_TextChanged" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- TOP BAR SETTINGS: Widgets Visibility & Position -->
+                        <Border x:Name="CardTopBarWidgets" Tag="TopBar|top bar widgets media player position left center right cpu ram battery wifi network spotlight tray control center clock profile hide show" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Widgets &amp; Position" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Show/hide any widget and move it to Left, Center, or Right on the Top Bar (drag widgets on the bar to reorder)."
+                                           FontSize="11.5" Foreground="#FF8C93A4" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <ComboBox x:Name="ZoneMediaCombo" Tag="Media" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
+                                            <ComboBoxItem Content="Right" Tag="0" />
+                                            <ComboBoxItem Content="Center" Tag="1" />
+                                            <ComboBoxItem Content="Left" Tag="2" />
+                                        </ComboBox>
+                                        <CheckBox x:Name="WidgetMediaCheckBox" Tag="Media" Content="Media Controls" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <ComboBox x:Name="ZoneStatsCombo" Tag="SystemStats" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
+                                            <ComboBoxItem Content="Right" Tag="0" />
+                                            <ComboBoxItem Content="Center" Tag="1" />
+                                            <ComboBoxItem Content="Left" Tag="2" />
+                                        </ComboBox>
+                                        <CheckBox x:Name="WidgetStatsCheckBox" Tag="SystemStats" Content="CPU &amp; RAM" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <ComboBox x:Name="ZoneBatteryCombo" Tag="Battery" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
+                                            <ComboBoxItem Content="Right" Tag="0" />
+                                            <ComboBoxItem Content="Center" Tag="1" />
+                                            <ComboBoxItem Content="Left" Tag="2" />
+                                        </ComboBox>
+                                        <CheckBox x:Name="WidgetBatteryCheckBox" Tag="Battery" Content="Battery" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <ComboBox x:Name="ZoneWifiCombo" Tag="Wifi" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
+                                            <ComboBoxItem Content="Right" Tag="0" />
+                                            <ComboBoxItem Content="Center" Tag="1" />
+                                            <ComboBoxItem Content="Left" Tag="2" />
+                                        </ComboBox>
+                                        <CheckBox x:Name="WidgetWifiCheckBox" Tag="Wifi" Content="Wi-Fi &amp; Network" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <ComboBox x:Name="ZoneSpotlightCombo" Tag="Spotlight" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
+                                            <ComboBoxItem Content="Right" Tag="0" />
+                                            <ComboBoxItem Content="Center" Tag="1" />
+                                            <ComboBoxItem Content="Left" Tag="2" />
+                                        </ComboBox>
+                                        <CheckBox x:Name="WidgetSpotlightCheckBox" Tag="Spotlight" Content="Spotlight Search" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <ComboBox x:Name="ZoneTrayCombo" Tag="SystemTray" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
+                                            <ComboBoxItem Content="Right" Tag="0" />
+                                            <ComboBoxItem Content="Center" Tag="1" />
+                                            <ComboBoxItem Content="Left" Tag="2" />
+                                        </ComboBox>
+                                        <CheckBox x:Name="WidgetTrayCheckBox" Tag="SystemTray" Content="System Tray" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <ComboBox x:Name="ZoneControlCenterCombo" Tag="ControlCenter" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
+                                            <ComboBoxItem Content="Right" Tag="0" />
+                                            <ComboBoxItem Content="Center" Tag="1" />
+                                            <ComboBoxItem Content="Left" Tag="2" />
+                                        </ComboBox>
+                                        <CheckBox x:Name="WidgetControlCenterCheckBox" Tag="ControlCenter" Content="Control Center" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <ComboBox x:Name="ZoneClockCombo" Tag="Clock" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
+                                            <ComboBoxItem Content="Right" Tag="0" />
+                                            <ComboBoxItem Content="Center" Tag="1" />
+                                            <ComboBoxItem Content="Left" Tag="2" />
+                                        </ComboBox>
+                                        <CheckBox x:Name="WidgetClockCheckBox" Tag="Clock" Content="Clock" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    </DockPanel>
+                                    <DockPanel>
+                                        <ComboBox x:Name="ZoneProfileCombo" Tag="Profile" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
+                                            <ComboBoxItem Content="Right" Tag="0" />
+                                            <ComboBoxItem Content="Center" Tag="1" />
+                                            <ComboBoxItem Content="Left" Tag="2" />
+                                        </ComboBox>
+                                        <CheckBox x:Name="WidgetProfileCheckBox" Tag="Profile" Content="User Profile" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- THEME & STYLE: Skin & Accent -->
+                        <Border x:Name="CardThemeSkin" Tag="Theme|skin color accent purple emerald cyan rose amber dark light frosted oled ocean nord cyber forest sunset sakura catppuccin mocha dracula solarized" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Colors &amp; Skin" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Pick a visual palette and accent color for OurDock." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
                                 <TextBlock Text="Dock Skin" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="DockSkinCombo" SelectionChanged="DockSkinCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Dark Glass (Default)" Tag="0" />
@@ -386,10 +627,16 @@
                                     <ComboBoxItem Content="Ocean Blue" Tag="3" />
                                     <ComboBoxItem Content="Nord Frost" Tag="4" />
                                     <ComboBoxItem Content="Cyber Neon" Tag="5" />
+                                    <ComboBoxItem Content="Emerald Forest" Tag="6" />
+                                    <ComboBoxItem Content="Sunset Amber" Tag="7" />
+                                    <ComboBoxItem Content="Sakura Rose (Light)" Tag="8" />
+                                    <ComboBoxItem Content="Catppuccin Mocha" Tag="9" />
+                                    <ComboBoxItem Content="Dracula" Tag="10" />
+                                    <ComboBoxItem Content="Solarized Dark" Tag="11" />
                                 </ComboBox>
 
                                 <TextBlock Text="Accent Color" FontSize="13" Margin="0,0,0,8" />
-                                <StackPanel x:Name="AccentSwatchPanel" Orientation="Horizontal" Margin="0,0,0,14">
+                                <StackPanel x:Name="AccentSwatchPanel" Orientation="Horizontal">
                                     <StackPanel.Resources>
                                         <Style x:Key="AccentSwatchStyle" TargetType="Button">
                                             <Setter Property="Width" Value="28" />
@@ -418,131 +665,37 @@
                                     <Button x:Name="AccentRoseBtn" Tag="4" Background="#FFF43F5E" ToolTip="Rose" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
                                     <Button x:Name="AccentAmberBtn" Tag="5" Background="#FFF59E0B" ToolTip="Amber" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
                                 </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- THEME & STYLE: Backdrop & Transparency -->
+                        <Border x:Name="CardThemeBackdrop" Tag="Theme|backdrop blur acrylic mica alt classic solid glass transparent none opacity transparency" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Backdrop &amp; Transparency" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Choose the glass/blur material and overall background opacity." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
 
                                 <TextBlock Text="Backdrop Style" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="BackdropCombo" SelectionChanged="BackdropCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Solid Glass (No Blur)" Tag="0" />
                                     <ComboBoxItem Content="Windows 11 Acrylic Blur" Tag="1" />
                                     <ComboBoxItem Content="Windows 11 Mica" Tag="2" />
+                                    <ComboBoxItem Content="Windows 11 Mica Alt" Tag="3" />
+                                    <ComboBoxItem Content="Classic Blur (Win 10/11)" Tag="4" />
+                                    <ComboBoxItem Content="Custom Acrylic (Win 10/11)" Tag="5" />
+                                    <ComboBoxItem Content="None (Transparent + Pill Border)" Tag="6" />
                                 </ComboBox>
 
-                                <TextBlock Text="Top Menu Bar Theme" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="TopBarThemeCombo" SelectionChanged="TopBarThemeCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
-                                    <ComboBoxItem Content="Transparent" Tag="0" />
-                                    <ComboBoxItem Content="Light Mode" Tag="1" />
-                                    <ComboBoxItem Content="Dark Mode" Tag="2" />
-                                    <ComboBoxItem Content="Match Dock Skin" Tag="3" />
-                                </ComboBox>
-
-                                <TextBlock Text="Top Bar Clock Position" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="ClockPositionCombo" SelectionChanged="ClockPositionCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
-                                    <ComboBoxItem Content="Right" Tag="0" />
-                                    <ComboBoxItem Content="Center (macOS Style)" Tag="1" />
-                                    <ComboBoxItem Content="Left (After Active App)" Tag="2" />
-                                </ComboBox>
-
-                                <TextBlock Text="Top Bar Clock Format" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="ClockFormatCombo" SelectionChanged="ClockFormatCombo_SelectionChanged" Padding="8,6">
-                                    <ComboBoxItem Content="Date &amp; 24-Hour (Tue, Dec 8  04:30)" Tag="0" />
-                                    <ComboBoxItem Content="Date &amp; 24-Hour + Seconds (Tue, Dec 8  04:30:19)" Tag="1" />
-                                    <ComboBoxItem Content="Date &amp; 12-Hour AM/PM (Tue, Dec 8  4:30 AM)" Tag="2" />
-                                    <ComboBoxItem Content="Time Only 24-Hour (04:30)" Tag="3" />
-                                    <ComboBoxItem Content="Time Only + Seconds (04:30:19)" Tag="4" />
-                                    <ComboBoxItem Content="Full Date &amp; Time (Tuesday, 08 Dec 2026  04:30)" Tag="5" />
-                                    <ComboBoxItem Content="Custom Format..." Tag="6" />
-                                </ComboBox>
-
-                                <StackPanel x:Name="CustomClockPanel" Visibility="Collapsed" Margin="0,12,0,0">
-                                    <DockPanel Margin="0,0,0,4">
-                                        <TextBlock Text="Custom Clock Format" FontSize="12" />
-                                        <TextBlock x:Name="CustomClockPreviewText" DockPanel.Dock="Right" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
-                                    </DockPanel>
-                                    <TextBox x:Name="CustomClockFormatBox"
-                                             Background="#FF161920"
-                                             BorderBrush="#FF3C4252"
-                                             Foreground="#FFF0F2F5"
-                                             CaretBrush="{DynamicResource AccentBrush}"
-                                             Padding="8,5"
-                                             FontSize="12"
-                                             TextChanged="CustomClockFormatBox_TextChanged" />
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- APPEARANCE: Top Bar Right Widgets Visibility -->
-                        <Border x:Name="CardAppearanceTopBarWidgets" Tag="Appearance|top bar widgets media cpu ram battery spotlight tray control center clock profile hide show" Style="{StaticResource SettingCard}">
-                            <StackPanel>
-                                <TextBlock Text="Top Bar Right Widgets" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
-                                <TextBlock Text="Choose which widgets appear on the right side of the Top Menu Bar (drag widgets on the bar to reorder)."
-                                           FontSize="11.5" Foreground="#FF8C93A4" TextWrapping="Wrap" Margin="0,0,0,10" />
-                                <UniformGrid Columns="2">
-                                    <CheckBox x:Name="WidgetMediaCheckBox" Tag="Media" Content="Media Controls" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    <CheckBox x:Name="WidgetStatsCheckBox" Tag="SystemStats" Content="CPU &amp; RAM" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    <CheckBox x:Name="WidgetBatteryCheckBox" Tag="Battery" Content="Battery" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    <CheckBox x:Name="WidgetSpotlightCheckBox" Tag="Spotlight" Content="Spotlight Search" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    <CheckBox x:Name="WidgetTrayCheckBox" Tag="SystemTray" Content="System Tray" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    <CheckBox x:Name="WidgetControlCenterCheckBox" Tag="ControlCenter" Content="Control Center" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    <CheckBox x:Name="WidgetClockCheckBox" Tag="Clock" Content="Clock (Right)" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    <CheckBox x:Name="WidgetProfileCheckBox" Tag="Profile" Content="User Profile" Foreground="#FFF0F2F5" FontSize="12.5" Margin="0,4" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                </UniformGrid>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- LOOK & BEHAVIOUR: Position & Auto-Hide -->
-                        <Border x:Name="CardBehaviourPosition" Tag="DockBehaviour|position bottom top left right auto hide fullscreen maximized system tray peek uia" Style="{StaticResource SettingCard}">
-                            <StackPanel>
-                                <TextBlock Text="Dock Position" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="PositionCombo" SelectionChanged="PositionCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
-                                    <ComboBoxItem Content="Bottom" Tag="0" />
-                                    <ComboBoxItem Content="Top" Tag="1" />
-                                    <ComboBoxItem Content="Left" Tag="2" />
-                                    <ComboBoxItem Content="Right" Tag="3" />
-                                </ComboBox>
-
-                                <TextBlock Text="Auto-Hide Behavior" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="AutoHideCombo" SelectionChanged="AutoHideCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
-                                    <ComboBoxItem Content="Never (Always Visible)" Tag="0" />
-                                    <ComboBoxItem Content="Hide on Fullscreen (Games / F11 Video)" Tag="1" />
-                                    <ComboBoxItem Content="Hide on Fullscreen or Maximized Window" Tag="2" />
-                                    <ComboBoxItem Content="Always Auto-Hide (Hover Edge to Show)" Tag="3" />
-                                </ComboBox>
-
-                                <TextBlock Text="System Tray Button (Top Bar)" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="SystemTrayCombo" SelectionChanged="SystemTrayCombo_SelectionChanged" Padding="8,6">
-                                    <ComboBoxItem Content="Quick Tray Peek (Show Windows Tray)" Tag="0" />
-                                    <ComboBoxItem Content="Native Tray Popup (UIA)" Tag="1" />
-                                    <ComboBoxItem Content="Disabled (Hide Button)" Tag="2" />
-                                </ComboBox>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- LOOK & BEHAVIOUR: Animations & Drag Lock -->
-                        <Border x:Name="CardBehaviourAnim" Tag="DockBehaviour|animation hover scale bounce glow neighbor wave lock dragging reorder" Style="{StaticResource SettingCard}">
-                            <StackPanel>
-                                <TextBlock Text="Hover Animation Style" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="AnimationCombo" SelectionChanged="AnimationCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
-                                    <ComboBoxItem Content="Scale Up (Smooth Zoom)" Tag="0" />
-                                    <ComboBoxItem Content="Bounce (Spring Jump)" Tag="1" />
-                                    <ComboBoxItem Content="Glow &amp; Lift" Tag="2" />
-                                    <ComboBoxItem Content="Neighbor Wave (macOS Style)" Tag="3" />
-                                </ComboBox>
-
-                                <DockPanel Margin="0,0,0,12">
-                                    <TextBlock Text="Lock icon dragging (prevent accidental reorder)" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="LockDraggingCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
-                                              Checked="LockDraggingCheckBox_Changed" Unchecked="LockDraggingCheckBox_Changed" />
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="Background Opacity" FontSize="13" />
+                                    <TextBlock x:Name="OpacityValueText" DockPanel.Dock="Right" Text="85%" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
                                 </DockPanel>
-
-                                <DockPanel>
-                                    <TextBlock Text="Bounce icon when app requests attention" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="BounceAttentionCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
-                                              Checked="BounceAttentionCheckBox_Changed" Unchecked="BounceAttentionCheckBox_Changed" />
-                                </DockPanel>
+                                <Slider x:Name="OpacitySlider" Minimum="0.25" Maximum="1.0" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                        ValueChanged="Slider_ValueChanged" />
                             </StackPanel>
                         </Border>
 
                         <!-- DISPLAYS: Multi-Monitor -->
-                        <Border x:Name="CardDisplays" Tag="Displays|multiple displays screen monitor primary active all" Style="{StaticResource SettingCard}">
+                        <Border x:Name="CardDisplays" Tag="Displays|multiple displays screen monitor primary active all taskbar apps window is open pinned apps" Style="{StaticResource SettingCard}">
                             <StackPanel>
                                 <TextBlock Text="Multiple Displays" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="MultiDisplayCombo" SelectionChanged="MultiDisplayCombo_SelectionChanged" Padding="8,6">
@@ -550,11 +703,24 @@
                                     <ComboBoxItem Content="Active Display Only (Follow Cursor)" Tag="1" />
                                     <ComboBoxItem Content="All Displays" Tag="2" />
                                 </ComboBox>
+                                <StackPanel x:Name="MultiDisplayAppsPanel" Margin="0,12,0,0">
+                                    <TextBlock Text="When using multiple displays, show my taskbar apps on" FontSize="13" Margin="0,0,0,8" />
+                                    <ComboBox x:Name="MultiDisplayAppsCombo" SelectionChanged="MultiDisplayAppsCombo_SelectionChanged" Padding="8,6">
+                                        <ComboBoxItem Content="All taskbars" Tag="0" />
+                                        <ComboBoxItem Content="Main taskbar and taskbar where window is open" Tag="1" />
+                                        <ComboBoxItem Content="Taskbar where window is open" Tag="2" />
+                                    </ComboBox>
+                                    <TextBlock Text="Show pinned apps on" FontSize="13" Margin="0,12,0,8" />
+                                    <ComboBox x:Name="MultiDisplayPinnedAppsCombo" SelectionChanged="MultiDisplayPinnedAppsCombo_SelectionChanged" Padding="8,6">
+                                        <ComboBoxItem Content="All displays" Tag="0" />
+                                        <ComboBoxItem Content="Primary display only" Tag="1" />
+                                    </ComboBox>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
                         <!-- PINNED APPS & LOGOS -->
-                        <Border x:Name="CardPinnedApps" Tag="PinnedApps|pinned apps reorder add remove change icon" Style="{StaticResource SettingCard}">
+                        <Border x:Name="CardPinnedApps" Tag="PinnedApps|pinned apps reorder add remove change icon import taskbar" Style="{StaticResource SettingCard}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,10">
                                     <TextBlock Text="Pinned Apps" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -572,12 +738,15 @@
                                          Foreground="#FFF0F2F5"
                                          DisplayMemberPath="Name" />
 
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-                                    <Button Content="Change Icon..." Click="ChangeAppIcon_Click" Margin="0,0,6,0" />
-                                    <Button Content="Up" Click="MoveUp_Click" Margin="0,0,6,0" />
-                                    <Button Content="Down" Click="MoveDown_Click" Margin="0,0,6,0" />
-                                    <Button Content="Remove" Click="RemoveApp_Click" Background="#FF4A2328" BorderBrush="#FF6E333A" />
-                                </StackPanel>
+                                <DockPanel Margin="0,10,0,0">
+                                    <Button DockPanel.Dock="Left" Content="Import from Taskbar" Click="ImportFromTaskbar_Click" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Content="Change Icon..." Click="ChangeAppIcon_Click" Margin="0,0,6,0" />
+                                        <Button Content="Up" Click="MoveUp_Click" Margin="0,0,6,0" />
+                                        <Button Content="Down" Click="MoveDown_Click" Margin="0,0,6,0" />
+                                        <Button Content="Remove" Click="RemoveApp_Click" Background="#FF4A2328" BorderBrush="#FF6E333A" />
+                                    </StackPanel>
+                                </DockPanel>
                             </StackPanel>
                         </Border>
 
@@ -602,6 +771,82 @@
                                     </StackPanel>
                                 </DockPanel>
                                 <TextBlock x:Name="StartLogoPathText" Text="Default (Windows)" FontSize="11" Foreground="#FF8C93A4" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="CardDiagnostics" Tag="Diagnostics|log error warning debug crash diagnostics" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock x:Name="LogSummaryText"
+                                               DockPanel.Dock="Right"
+                                               Text="Errors: 0 • Warnings: 0"
+                                               FontSize="11.5"
+                                               Foreground="#FF9AA2B2"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="Diagnostics &amp; Error Logs" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <TextBlock x:Name="LogPathText"
+                                           Text="Log file: ..."
+                                           FontSize="10.5"
+                                           Foreground="#FF8C93A4"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="0,0,0,10" />
+
+                                <CheckBox x:Name="DebugLogCheck"
+                                          Content="Enable Verbose / Debug Logging"
+                                          Margin="0,0,0,10"
+                                          Checked="DebugLogCheck_Changed"
+                                          Unchecked="DebugLogCheck_Changed" />
+
+                                <DockPanel Margin="0,0,0,8">
+                                    <ComboBox x:Name="LogLevelFilterCombo"
+                                              DockPanel.Dock="Left"
+                                              Width="105"
+                                              Margin="0,0,8,0"
+                                              SelectedIndex="0"
+                                              SelectionChanged="LogFilter_Changed">
+                                        <ComboBoxItem Content="All Levels" Tag="ALL" />
+                                        <ComboBoxItem Content="Errors Only" Tag="ERROR" />
+                                        <ComboBoxItem Content="Warnings" Tag="WARN" />
+                                        <ComboBoxItem Content="Info" Tag="INFO" />
+                                        <ComboBoxItem Content="Debug" Tag="DEBUG" />
+                                    </ComboBox>
+                                    <TextBox x:Name="LogSearchBox"
+                                             Padding="8,5"
+                                             VerticalContentAlignment="Center"
+                                             ToolTip="Filter log lines..."
+                                             TextChanged="LogSearchBox_TextChanged" />
+                                </DockPanel>
+
+                                <TextBox x:Name="LogViewerBox"
+                                         Height="240"
+                                         FontFamily="Consolas"
+                                         FontSize="11"
+                                         IsReadOnly="True"
+                                         TextWrapping="NoWrap"
+                                         AcceptsReturn="True"
+                                         VerticalScrollBarVisibility="Auto"
+                                         HorizontalScrollBarVisibility="Auto"
+                                         Background="#FF12151C"
+                                         Foreground="#FFDCE2EE"
+                                         BorderBrush="#FF2E3442"
+                                         Padding="8,6"
+                                         Margin="0,0,0,10" />
+
+                                <DockPanel>
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                        <Button Content="Refresh" Click="RefreshLogs_Click" Margin="0,0,6,0" />
+                                        <Button Content="Copy All" Click="CopyLogs_Click" Margin="0,0,6,0" />
+                                        <Button Content="Open Folder" Click="OpenLogFolder_Click" />
+                                    </StackPanel>
+                                    <Button DockPanel.Dock="Right"
+                                            HorizontalAlignment="Right"
+                                            Content="Clear Logs"
+                                            Click="ClearLogs_Click"
+                                            Background="#FF4A2328"
+                                            BorderBrush="#FF6E333A" />
+                                </DockPanel>
                             </StackPanel>
                         </Border>
 

@@ -50,6 +50,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private DockItem? _hoveredPreviewItem;
     private FrameworkElement? _hoveredPreviewAnchor;
     private bool _isSyncing;
+    private bool _suppressLayoutSync;
+    private bool _showingPinnedApps = true;
     private bool _isWaveRendering;
     private bool _isWaveHovering;
     private System.Windows.Point _waveCursorPos;
@@ -72,6 +74,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private CornerRadius _pillOuterCornerRadius = new(23);
     private Thickness _pillPadding = new(12, 8, 12, 6);
     private Thickness _itemMargin = new(5, 3, 5, 1);
+    private double _separatorWidth = 1;
+    private double _separatorHeight = 28;
+    private Thickness _separatorMargin = new(6, 0, 6, 2);
     private Orientation _dockOrientation = Orientation.Horizontal;
     private System.Windows.Media.Brush _tileBackgroundBrush = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
     private System.Windows.Media.Brush _separatorBrush = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
@@ -120,6 +125,24 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         get => _itemMargin;
         set { if (_itemMargin != value) { _itemMargin = value; OnPropertyChanged(); } }
+    }
+
+    public double SeparatorWidth
+    {
+        get => _separatorWidth;
+        set { if (Math.Abs(_separatorWidth - value) > 0.1) { _separatorWidth = value; OnPropertyChanged(); } }
+    }
+
+    public double SeparatorHeight
+    {
+        get => _separatorHeight;
+        set { if (Math.Abs(_separatorHeight - value) > 0.1) { _separatorHeight = value; OnPropertyChanged(); } }
+    }
+
+    public Thickness SeparatorMargin
+    {
+        get => _separatorMargin;
+        set { if (_separatorMargin != value) { _separatorMargin = value; OnPropertyChanged(); } }
     }
 
     public Orientation DockOrientation
@@ -243,7 +266,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _syncTimer.Start();
         _edgeRevealTimer.Start();
 
-        SizeChanged += (_, _) => { PositionDock(); SyncBackdrop(); };
+        SizeChanged += (_, _) =>
+        {
+            if (!_suppressLayoutSync)
+            {
+                PositionDock();
+                SyncBackdrop();
+            }
+        };
         LocationChanged += (_, _) => SyncBackdrop();
     }
 
@@ -270,7 +300,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         double tileRadius = Math.Clamp(TileSize * 0.25, 6, 16);
         TileCornerRadius = new CornerRadius(tileRadius);
 
-        double pillRadius = Math.Clamp(TileSize * 0.44, 12, 24);
+        double pillRadius = BlurBackdropWindow.UsesBlurWindow(_config.BackdropStyle)
+            ? 8
+            : Math.Clamp(TileSize * 0.44, 12, 24);
         PillCornerRadius = new CornerRadius(pillRadius);
         PillOuterCornerRadius = new CornerRadius(pillRadius + 1);
 
@@ -290,32 +322,28 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (isVertical)
         {
-            StartSeparator.Width = Math.Max(16, TileSize * 0.65);
-            StartSeparator.Height = 1;
-            StartSeparator.Margin = new Thickness(0, 6, 0, 6);
-
-            DockSeparator.Width = StartSeparator.Width;
-            DockSeparator.Height = 1;
-            DockSeparator.Margin = new Thickness(0, 6, 0, 6);
-
-            RecycleBinSeparator.Width = DockSeparator.Width;
-            RecycleBinSeparator.Height = 1;
-            RecycleBinSeparator.Margin = new Thickness(0, 6, 0, 6);
+            SeparatorWidth = Math.Max(16, TileSize * 0.65);
+            SeparatorHeight = 1;
+            SeparatorMargin = new Thickness(0, 6, 0, 6);
         }
         else
         {
-            StartSeparator.Width = 1;
-            StartSeparator.Height = Math.Max(18, TileSize * 0.65);
-            StartSeparator.Margin = new Thickness(6, 0, 6, 2);
-
-            DockSeparator.Width = 1;
-            DockSeparator.Height = StartSeparator.Height;
-            DockSeparator.Margin = new Thickness(6, 0, 6, 2);
-
-            RecycleBinSeparator.Width = 1;
-            RecycleBinSeparator.Height = DockSeparator.Height;
-            RecycleBinSeparator.Margin = new Thickness(6, 0, 6, 2);
+            SeparatorWidth = 1;
+            SeparatorHeight = Math.Max(18, TileSize * 0.65);
+            SeparatorMargin = new Thickness(6, 0, 6, 2);
         }
+
+        StartSeparator.Width = SeparatorWidth;
+        StartSeparator.Height = SeparatorHeight;
+        StartSeparator.Margin = SeparatorMargin;
+
+        DockSeparator.Width = SeparatorWidth;
+        DockSeparator.Height = SeparatorHeight;
+        DockSeparator.Margin = SeparatorMargin;
+
+        RecycleBinSeparator.Width = SeparatorWidth;
+        RecycleBinSeparator.Height = SeparatorHeight;
+        RecycleBinSeparator.Margin = SeparatorMargin;
 
         OuterRoot.Margin = _config.Position switch
         {
@@ -329,11 +357,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         AccentService.Apply(_config.AccentColor);
 
         double rawAlpha = Math.Clamp(_config.DockOpacity, 0.25, 1.0);
-        double effectiveAlpha = _config.BackdropStyle == BackdropStyle.SolidGlass
-            ? rawAlpha
-            : rawAlpha * 0.45;
-        byte alpha = (byte)(effectiveAlpha * 255);
-        var pillColor = Color.FromArgb(alpha, palette.PillBaseColor.R, palette.PillBaseColor.G, palette.PillBaseColor.B);
+        Color pillColor;
+        if (_config.BackdropStyle == BackdropStyle.None)
+        {
+            // Keep alpha=1 so the pill remains hit-testable for right-click while visually transparent.
+            pillColor = Color.FromArgb(1, 0, 0, 0);
+        }
+        else
+        {
+            double effectiveAlpha = _config.BackdropStyle == BackdropStyle.SolidGlass
+                ? rawAlpha
+                : rawAlpha * 0.45;
+            byte alpha = (byte)(effectiveAlpha * 255);
+            pillColor = Color.FromArgb(alpha, palette.PillBaseColor.R, palette.PillBaseColor.G, palette.PillBaseColor.B);
+        }
         if (DockPill.Background is SolidColorBrush existingBrush && !existingBrush.IsFrozen)
             existingBrush.Color = pillColor;
         else
@@ -369,7 +406,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             RecycleBinImage.Source = RecycleBinService.GetIcon(empty);
         }
 
-        if (_config.BackdropStyle != BackdropStyle.SolidGlass)
+        if (BlurBackdropWindow.UsesBlurWindow(_config.BackdropStyle))
         {
             bool created = _backdropWindow is null;
             _backdropWindow ??= new BlurBackdropWindow();
@@ -382,7 +419,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         else
         {
             _backdropWindow?.Hide();
-            _appliedBackdropStyle = BackdropStyle.SolidGlass;
+            _appliedBackdropStyle = _config.BackdropStyle;
         }
 
         if (_isPrimaryInstance)
@@ -468,7 +505,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (_backdropWindow is null || _hwnd == IntPtr.Zero) return;
         if (_isDockAnimating)
             return;
-        if (Visibility != Visibility.Visible || _config.BackdropStyle == BackdropStyle.SolidGlass)
+        if (Visibility != Visibility.Visible || !BlurBackdropWindow.UsesBlurWindow(_config.BackdropStyle))
         {
             if (_backdropWindow.IsVisible)
                 _backdropWindow.Hide();
@@ -517,12 +554,33 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return Screen.PrimaryScreen ?? Screen.AllScreens[0];
     }
 
-    private void LoadPinnedApps()
+    private bool ShouldShowPinnedAppsOnScreen(Screen targetScreen)
+    {
+        if (_config.MultiDisplayMode == MultiDisplayMode.PrimaryOnly ||
+            _config.MultiDisplayPinnedAppsMode == MultiDisplayPinnedAppsMode.AllDisplays)
+        {
+            return true;
+        }
+
+        if (_config.MultiDisplayMode == MultiDisplayMode.ActiveDisplayOnly)
+        {
+            return Screen.PrimaryScreen is null ||
+                   string.Equals(targetScreen.DeviceName, Screen.PrimaryScreen.DeviceName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return _isPrimaryInstance;
+    }
+
+    private void LoadPinnedApps(Screen? screen = null)
     {
         _pinnedItems.Clear();
 
+        var targetScreen = screen ?? ResolveTargetScreen();
+        bool showPinned = ShouldShowPinnedAppsOnScreen(targetScreen);
+        _showingPinnedApps = showPinned;
+
         StartButtonContainer.Visibility = _config.ShowStartButton ? Visibility.Visible : Visibility.Collapsed;
-        StartSeparator.Visibility = (_config.ShowStartButton && _config.PinnedApps.Count > 0)
+        StartSeparator.Visibility = (_config.ShowStartButton && ((showPinned && _config.PinnedApps.Count > 0) || _runningItems.Count > 0))
             ? Visibility.Visible
             : Visibility.Collapsed;
         if (_config.ShowStartButton)
@@ -530,6 +588,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             StartButtonImage.Source = IconHelper.LoadCustomImage(_config.CustomStartLogoPath)
                                       ?? IconHelper.CreateDefaultWindowsStartIcon();
         }
+
+        if (!showPinned)
+            return;
 
         foreach (var app in _config.PinnedApps)
         {
@@ -668,16 +729,26 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 TaskbarService.EnsureTaskbarsHidden();
 
             var targetScreen = ResolveTargetScreen();
-            if (!string.Equals(_lastScreenDevice, targetScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
-            {
-                _lastScreenDevice = targetScreen.DeviceName;
-                PositionDock(targetScreen);
-            }
+            bool screenChanged = !string.Equals(_lastScreenDevice, targetScreen.DeviceName, StringComparison.OrdinalIgnoreCase);
+
+            var displayMode = _config.MultiDisplayMode;
+            var appsMode = _config.MultiDisplayAppsMode;
+            var targetDevice = targetScreen.DeviceName;
+            bool isPrimary = displayMode == MultiDisplayMode.ActiveDisplayOnly
+                ? (Screen.PrimaryScreen is null || string.Equals(targetDevice, Screen.PrimaryScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
+                : _isPrimaryInstance;
 
             var (shouldHide, windows, rbEmpty) = await Task.Run(() =>
             {
                 bool hide = WindowTracker.ShouldAutoHide(_hwnd, _config.AutoHideMode, _config.Position, targetScreen);
-                var list = hide ? [] : WindowTracker.GetRunningWindows();
+                var list = hide
+                    ? []
+                    : WindowTracker.FilterWindowsForScreen(
+                        WindowTracker.GetRunningWindows(),
+                        displayMode,
+                        appsMode,
+                        targetDevice,
+                        isPrimary);
                 bool? empty = (!hide && _config.ShowRecycleBin) ? RecycleBinService.IsEmpty() : null;
                 return (hide, list, empty);
             });
@@ -698,13 +769,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 return;
             }
 
-            if (Visibility != Visibility.Visible || _isDockSlidingOut)
-            {
-                _hideGraceUntil = DateTime.UtcNow.AddSeconds(1.5);
-                ShowDockAnimated(targetScreen);
-            }
+            bool needsShow = Visibility != Visibility.Visible || _isDockSlidingOut;
 
-            var matchedHandles = new HashSet<IntPtr>();
+            bool runningChanged = false;
+            _suppressLayoutSync = true;
+            try
+            {
+                bool showPinned = ShouldShowPinnedAppsOnScreen(targetScreen);
+                if (showPinned != _showingPinnedApps)
+                {
+                    LoadPinnedApps(targetScreen);
+                    runningChanged = true;
+                }
+
+                var matchedHandles = new HashSet<IntPtr>();
             foreach (var pinned in _pinnedItems)
             {
                 if (pinned.IsStartButton || pinned.IsSeparator) continue;
@@ -765,7 +843,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 });
 
                 if (!stillExists)
+                {
                     _runningItems.RemoveAt(i);
+                    runningChanged = true;
+                }
             }
 
             foreach (var group in unpinnedGroups)
@@ -795,6 +876,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 }
                 else
                 {
+                    runningChanged = true;
                     _runningItems.Add(new DockItem
                     {
                         Name = rep.ProcessName,
@@ -811,7 +893,42 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 }
             }
 
-            DockSeparator.Visibility = _runningItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var sepVis = (_pinnedItems.Count > 0 && _runningItems.Count > 0)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            if (DockSeparator.Visibility != sepVis)
+            {
+                DockSeparator.Visibility = sepVis;
+                runningChanged = true;
+            }
+
+            var startSepVis = (_config.ShowStartButton && (_pinnedItems.Count > 0 || _runningItems.Count > 0))
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            if (StartSeparator.Visibility != startSepVis)
+            {
+                StartSeparator.Visibility = startSepVis;
+                runningChanged = true;
+            }
+            }
+            finally
+            {
+                _suppressLayoutSync = false;
+            }
+
+            if (screenChanged || runningChanged)
+            {
+                _lastScreenDevice = targetScreen.DeviceName;
+                UpdateLayout();
+                PositionDock(targetScreen);
+                SyncBackdrop();
+            }
+
+            if (needsShow)
+            {
+                _hideGraceUntil = DateTime.UtcNow.AddSeconds(1.5);
+                ShowDockAnimated(targetScreen);
+            }
         }
         finally
         {
@@ -839,7 +956,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             case DockPosition.Top:
                 Left = left + (width - ActualWidth) / 2.0;
-                Top = top - 8 + offset + (_config.ShowTopBar ? 28 : 0);
+                Top = top - 8 + offset + (_config.ShowTopBar ? Math.Clamp(_config.TopBarHeight, 24, 48) : 0);
                 break;
 
             case DockPosition.Left:
@@ -986,7 +1103,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (item.IsStartButton)
         {
-            OpenWindowsStartMenu();
+            OpenWindowsStartMenu(ResolveTargetScreen());
             return;
         }
 
@@ -1314,13 +1431,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         _hideGraceUntil = DateTime.UtcNow.AddSeconds(2.0);
         PlayClickPulse(IconHost);
-        RecycleBinService.Open();
+        RecycleBinService.Open(ResolveTargetScreen());
     }
 
     private void RecycleBin_RightClick(object sender, MouseButtonEventArgs e)
     {
         var menu = new DockMenuWindow();
-        menu.AddItem("Open Recycle Bin", RecycleBinService.Open);
+        menu.AddItem("Open Recycle Bin", () => RecycleBinService.Open(ResolveTargetScreen()));
         menu.AddItem("Empty Recycle Bin", () =>
         {
             RecycleBinService.Empty(_hwnd);
@@ -1343,10 +1460,93 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         e.Handled = true;
     }
 
-    private static void OpenWindowsStartMenu()
+    private void OpenWindowsStartMenu(Screen? targetScreen = null)
     {
+        if (targetScreen is not null && TryInvokeTaskbarStartButton(targetScreen))
+            return;
+
+        if (targetScreen is not null &&
+            Screen.PrimaryScreen is not null &&
+            !string.Equals(targetScreen.DeviceName, Screen.PrimaryScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
+        {
+            OpenSpotlight();
+            return;
+        }
+
         Win32.keybd_event(Win32.VK_LWIN, 0, 0, UIntPtr.Zero);
         Win32.keybd_event(Win32.VK_LWIN, 0, Win32.KEYEVENTF_KEYUP, UIntPtr.Zero);
+    }
+
+    private static bool TryInvokeTaskbarStartButton(Screen targetScreen)
+    {
+        try
+        {
+            IntPtr taskbarHwnd = FindVisibleTaskbarForScreen(targetScreen);
+            if (taskbarHwnd == IntPtr.Zero)
+                return false;
+
+            var root = System.Windows.Automation.AutomationElement.FromHandle(taskbarHwnd);
+            if (root is null)
+                return false;
+
+            var startBtn = root.FindFirst(
+                System.Windows.Automation.TreeScope.Descendants,
+                new System.Windows.Automation.OrCondition(
+                    new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.AutomationIdProperty, "StartButton"),
+                    new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.NameProperty, "Start")));
+
+            if (startBtn is null)
+                return false;
+
+            if (startBtn.TryGetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern, out var patternObj) &&
+                patternObj is System.Windows.Automation.InvokePattern invoke)
+            {
+                invoke.Invoke();
+                return true;
+            }
+
+            var rect = startBtn.Current.BoundingRectangle;
+            if (!rect.IsEmpty && rect.Width > 0 && rect.Height > 0)
+            {
+                bool hasOldPos = Win32.GetCursorPos(out var oldPos);
+                int clickX = (int)Math.Round(rect.Left + rect.Width / 2.0);
+                int clickY = (int)Math.Round(rect.Top + rect.Height / 2.0);
+                Win32.SetCursorPos(clickX, clickY);
+                Win32.mouse_event(Win32.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+                Win32.mouse_event(Win32.MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+                if (hasOldPos)
+                    Win32.SetCursorPos(oldPos.X, oldPos.Y);
+                return true;
+            }
+        }
+        catch
+        {
+            // Fallback to Win key
+        }
+        return false;
+    }
+
+    private static IntPtr FindVisibleTaskbarForScreen(Screen targetScreen)
+    {
+        var primary = Win32.FindWindow("Shell_TrayWnd", null);
+        if (primary != IntPtr.Zero &&
+            Win32.IsWindowVisible(primary) &&
+            string.Equals(Screen.FromHandle(primary).DeviceName, targetScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
+        {
+            return primary;
+        }
+
+        IntPtr secondary = IntPtr.Zero;
+        while ((secondary = Win32.FindWindowEx(IntPtr.Zero, secondary, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
+        {
+            if (Win32.IsWindowVisible(secondary) &&
+                string.Equals(Screen.FromHandle(secondary).DeviceName, targetScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
+            {
+                return secondary;
+            }
+        }
+
+        return IntPtr.Zero;
     }
 
     private void DockItem_RightClick(object sender, MouseButtonEventArgs e)
@@ -1385,7 +1585,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (item.IsStartButton)
         {
-            menu.AddItem("Open Start Menu", OpenWindowsStartMenu);
+            menu.AddItem("Open Start Menu", () => OpenWindowsStartMenu(ResolveTargetScreen()));
             menu.AddItem("Hide Start Button", () =>
             {
                 _config.ShowStartButton = false;
@@ -1429,11 +1629,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
         }
 
-        menu.AddSeparator();
-        menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
-        menu.AddItem("Preferences", OpenSettings);
-        menu.AddItem("Quit", ExitApp, isDestructive: true);
-
         ShowDockMenuWindow(menu);
         e.Handled = true;
     }
@@ -1461,7 +1656,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         var source = PresentationSource.FromVisual(this);
         double scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
-        return (int)Math.Round(28 * scaleY);
+        double baseHeight = Math.Clamp(_config.TopBarHeight, 24, 48);
+        if (_config.TopBarStyle == TopBarStyle.FloatingIslands)
+            baseHeight = Math.Max(baseHeight + 6, 34);
+        return (int)Math.Round(baseHeight * scaleY);
     }
 
     private void ToggleWindowsTaskbar()
@@ -1509,14 +1707,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _previewShowTimer.Stop();
         _previewPopup?.HidePreview();
         PlayClickPulse(StartButtonIconHost);
-        OpenWindowsStartMenu();
+        OpenWindowsStartMenu(ResolveTargetScreen());
         e.Handled = true;
     }
 
     private void StartButton_RightClick(object sender, MouseButtonEventArgs e)
     {
         var menu = new DockMenuWindow();
-        menu.AddItem("Open Start Menu", OpenWindowsStartMenu);
+        menu.AddItem("Open Start Menu", () => OpenWindowsStartMenu(ResolveTargetScreen()));
         menu.AddItem("Hide Start Button", () =>
         {
             _config.ShowStartButton = false;
@@ -1647,8 +1845,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             onAppearanceChanged: () =>
             {
                 ApplyDockDimensionsAndOpacity();
-                if (_config.TopBarTheme == TopBarTheme.MatchDockSkin)
-                    SyncTopBar();
+                SyncTopBar();
                 foreach (var sec in _secondaryDocks)
                     sec.ApplyLiveAppearanceConfig(_config);
             });

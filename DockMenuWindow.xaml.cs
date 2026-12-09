@@ -150,10 +150,16 @@ public partial class DockMenuWindow : Window
             CloseSafely();
     }
 
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        _isClosing = true;
+        base.OnClosing(e);
+    }
+
     private void CloseSafely()
     {
         if (_isClosing) return;
         _isClosing = true;
-        Close();
+        try { Close(); } catch (InvalidOperationException) { }
     }
 }

@@ -16,29 +16,153 @@ public static class IconHelper
 
     public static ImageSource? GetIconForExecutable(string? exePath, IntPtr hWnd = default)
     {
-        if (!string.IsNullOrWhiteSpace(exePath) && Cache.TryGetValue(exePath, out var cached) && cached is not null)
+        bool isGenericHost = !string.IsNullOrWhiteSpace(exePath) &&
+            exePath.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
+
+        if (!isGenericHost && !string.IsNullOrWhiteSpace(exePath) &&
+            Cache.TryGetValue(exePath, out var cached) && cached is not null)
         {
             return cached;
         }
 
+        string? hwndCacheKey = hWnd != IntPtr.Zero ? $"hwnd:{hWnd}" : null;
+        if (hwndCacheKey is not null && Cache.TryGetValue(hwndCacheKey, out var cachedHwnd) && cachedHwnd is not null)
+        {
+            return cachedHwnd;
+        }
+
         ImageSource? icon = null;
 
-        if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
+        // 1. If we have a live window handle, prefer AUMID (shell:AppsFolder) for UWP/Store/PWA apps
+        if (hWnd != IntPtr.Zero)
+        {
+            icon = GetIconFromAppUserModelId(hWnd);
+            if (icon is not null)
+            {
+                Cache[hwndCacheKey!] = icon;
+                if (!isGenericHost && !string.IsNullOrWhiteSpace(exePath))
+                    Cache[exePath] = icon;
+                return icon;
+            }
+        }
+
+        // 2. For normal Win32 executables that actually contain an embedded icon resource, extract from file
+        if (!isGenericHost && !string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath) && HasEmbeddedIcon(exePath))
         {
             icon = ExtractFromFile(exePath);
         }
 
+        // 3. Fallback to window HICON (WM_GETICON / GCLP_HICON / child CoreWindow)
         if (icon is null && hWnd != IntPtr.Zero)
         {
             icon = ExtractFromWindow(hWnd);
         }
 
-        if (icon is not null && !string.IsNullOrWhiteSpace(exePath))
+        // 4. Last-resort shell/associated icon for non-host executables without embedded resources
+        if (icon is null && !isGenericHost && !string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
         {
-            Cache[exePath] = icon;
+            icon = ExtractFromFile(exePath);
+        }
+
+        if (icon is not null)
+        {
+            if (hwndCacheKey is not null)
+                Cache[hwndCacheKey] = icon;
+            if (!isGenericHost && !string.IsNullOrWhiteSpace(exePath))
+                Cache[exePath] = icon;
         }
 
         return icon;
+    }
+
+    private static bool HasEmbeddedIcon(string exePath)
+    {
+        try
+        {
+            return Win32.ExtractIconEx(exePath, -1, null, null, 0) > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static ImageSource? GetIconFromAppUserModelId(IntPtr hWnd)
+    {
+        try
+        {
+            var propStoreGuid = typeof(Win32.IPropertyStore).GUID;
+            if (Win32.SHGetPropertyStoreForWindow(hWnd, ref propStoreGuid, out var store) != 0 || store is null)
+                return null;
+
+            string? aumid = null;
+            var key = Win32.PKEY_AppUserModel_ID;
+            if (store.GetValue(ref key, out var pv) == 0)
+            {
+                try
+                {
+                    if (pv.vt == 31 && pv.ptr1 != IntPtr.Zero) // VT_LPWSTR
+                        aumid = System.Runtime.InteropServices.Marshal.PtrToStringUni(pv.ptr1);
+                }
+                finally
+                {
+                    Win32.PropVariantClear(ref pv);
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(aumid))
+                return null;
+
+            string aumidCacheKey = $"aumid:{aumid}";
+            if (Cache.TryGetValue(aumidCacheKey, out var cached) && cached is not null)
+                return cached;
+
+            var source = GetShellItemImage($"shell:AppsFolder\\{aumid}", 128);
+            if (source is not null)
+                Cache[aumidCacheKey] = source;
+            return source;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static ImageSource? GetShellItemImage(string parsingName, int size = 128)
+    {
+        try
+        {
+            var factoryGuid = typeof(Win32.IShellItemImageFactory).GUID;
+            if (Win32.SHCreateItemFromParsingName(parsingName, IntPtr.Zero, ref factoryGuid, out var factory) != 0 || factory is null)
+                return null;
+
+            int hr = factory.GetImage(
+                new Win32.SIZE { cx = size, cy = size },
+                Win32.SIIGBF.SIIGBF_ICONONLY | Win32.SIIGBF.SIIGBF_BIGGERSIZEOK,
+                out IntPtr hBitmap);
+
+            if (hr != 0 || hBitmap == IntPtr.Zero)
+                return null;
+
+            try
+            {
+                var source = Imaging.CreateBitmapSourceFromHBitmap(
+                    hBitmap,
+                    IntPtr.Zero,
+                    Int32Rect.Empty,
+                    BitmapSizeOptions.FromEmptyOptions());
+                source.Freeze();
+                return source;
+            }
+            finally
+            {
+                Win32.DeleteObject(hBitmap);
+            }
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public static ImageSource? GetIconForPath(string? path)
@@ -53,6 +177,13 @@ public static class IconHelper
 
         if (!isDir && !File.Exists(path))
             return null;
+
+        var hdIcon = GetShellItemImage(path, 128);
+        if (hdIcon is not null)
+        {
+            Cache[cacheKey] = hdIcon;
+            return hdIcon;
+        }
 
         try
         {
@@ -188,6 +319,10 @@ public static class IconHelper
 
     private static ImageSource? ExtractFromFile(string path)
     {
+        var hdIcon = GetShellItemImage(path, 128);
+        if (hdIcon is not null)
+            return hdIcon;
+
         try
         {
             using var sysIcon = Icon.ExtractAssociatedIcon(path);
@@ -210,14 +345,19 @@ public static class IconHelper
     {
         try
         {
-            Win32.SendMessageTimeout(hWnd, Win32.WM_GETICON, (IntPtr)Win32.ICON_BIG, IntPtr.Zero, 0x0002, 100, out var hIcon);
+            IntPtr hIcon = QueryWindowHIcon(hWnd);
             if (hIcon == IntPtr.Zero)
             {
-                hIcon = Win32.GetClassLongPtr(hWnd, Win32.GCLP_HICON);
-            }
-            if (hIcon == IntPtr.Zero)
-            {
-                Win32.SendMessageTimeout(hWnd, Win32.WM_GETICON, (IntPtr)Win32.ICON_SMALL2, IntPtr.Zero, 0x0002, 100, out hIcon);
+                Win32.EnumChildWindows(hWnd, (child, _) =>
+                {
+                    IntPtr childIcon = QueryWindowHIcon(child);
+                    if (childIcon != IntPtr.Zero)
+                    {
+                        hIcon = childIcon;
+                        return false;
+                    }
+                    return true;
+                }, IntPtr.Zero);
             }
             if (hIcon == IntPtr.Zero) return null;
 
@@ -232,5 +372,19 @@ public static class IconHelper
         {
             return null;
         }
+    }
+
+    private static IntPtr QueryWindowHIcon(IntPtr hWnd)
+    {
+        Win32.SendMessageTimeout(hWnd, Win32.WM_GETICON, (IntPtr)Win32.ICON_BIG, IntPtr.Zero, 0x0002, 100, out var hIcon);
+        if (hIcon == IntPtr.Zero)
+            hIcon = Win32.GetClassLongPtr(hWnd, Win32.GCLP_HICON);
+        if (hIcon == IntPtr.Zero)
+            Win32.SendMessageTimeout(hWnd, Win32.WM_GETICON, (IntPtr)Win32.ICON_SMALL2, IntPtr.Zero, 0x0002, 100, out hIcon);
+        if (hIcon == IntPtr.Zero)
+            Win32.SendMessageTimeout(hWnd, Win32.WM_GETICON, (IntPtr)Win32.ICON_SMALL, IntPtr.Zero, 0x0002, 100, out hIcon);
+        if (hIcon == IntPtr.Zero)
+            hIcon = Win32.GetClassLongPtr(hWnd, Win32.GCLP_HICONSM);
+        return hIcon;
     }
 }

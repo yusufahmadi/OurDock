@@ -35,11 +35,28 @@ public enum MultiDisplayMode
     AllDisplays = 2
 }
 
+public enum MultiDisplayAppsMode
+{
+    AllTaskbars = 0,
+    MainAndWhereWindowIsOpen = 1,
+    TaskbarWhereWindowIsOpen = 2
+}
+
+public enum MultiDisplayPinnedAppsMode
+{
+    AllDisplays = 0,
+    PrimaryOnly = 1
+}
+
 public enum BackdropStyle
 {
     SolidGlass = 0,
     Acrylic = 1,
-    Mica = 2
+    Mica = 2,
+    MicaAlt = 3,
+    ClassicBlur = 4,
+    CustomAcrylic = 5,
+    None = 6
 }
 
 public enum TopBarTheme
@@ -48,6 +65,28 @@ public enum TopBarTheme
     Light = 1,
     Dark = 2,
     MatchDockSkin = 3
+}
+
+public enum TopBarStyle
+{
+    FullWidth = 0,
+    FloatingIslands = 1,
+    Notch = 2,
+    CornerWings = 3
+}
+
+public enum TopBarMediaPosition
+{
+    Right = 0,
+    Center = 1,
+    Left = 2
+}
+
+public enum TopBarWidgetZone
+{
+    Right = 0,
+    Center = 1,
+    Left = 2
 }
 
 public enum TopBarClockPosition
@@ -92,7 +131,13 @@ public enum DockSkin
     MidnightOLED = 2,
     OceanBlue = 3,
     NordFrost = 4,
-    CyberNeon = 5
+    CyberNeon = 5,
+    EmeraldForest = 6,
+    SunsetAmber = 7,
+    SakuraRose = 8,
+    CatppuccinMocha = 9,
+    Dracula = 10,
+    SolarizedDark = 11
 }
 
 public sealed class PinnedAppConfig
@@ -114,6 +159,8 @@ public sealed class DockConfig
     public bool ShowEndTaskInMenu { get; set; } = false;
     public bool ShowStartButton { get; set; } = true;
     public bool ShowTopBar { get; set; } = true;
+    public TopBarStyle TopBarStyle { get; set; } = TopBarStyle.FullWidth;
+    public double TopBarHeight { get; set; } = 33;
     public bool LockIconDragging { get; set; } = false;
     public bool RunAtStartup { get; set; } = false;
     public bool HideWindowsTaskbar { get; set; } = false;
@@ -125,19 +172,24 @@ public sealed class DockConfig
     public DockAnimationStyle AnimationStyle { get; set; } = DockAnimationStyle.ScaleUp;
     public DockPosition Position { get; set; } = DockPosition.Bottom;
     public MultiDisplayMode MultiDisplayMode { get; set; } = MultiDisplayMode.PrimaryOnly;
+    public MultiDisplayAppsMode MultiDisplayAppsMode { get; set; } = MultiDisplayAppsMode.AllTaskbars;
+    public MultiDisplayPinnedAppsMode MultiDisplayPinnedAppsMode { get; set; } = MultiDisplayPinnedAppsMode.AllDisplays;
     public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.Acrylic;
     public DockSkin DockSkin { get; set; } = DockSkin.DarkGlass;
     public AccentColor AccentColor { get; set; } = AccentColor.Blue;
     public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Transparent;
     public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Right;
+    public TopBarMediaPosition TopBarMediaPosition { get; set; } = TopBarMediaPosition.Right;
     public TopBarClockFormat TopBarClockFormat { get; set; } = TopBarClockFormat.DateAnd24H;
     public string CustomClockFormat { get; set; } = "ddd, MMM d  HH:mm";
-    public SystemTrayMode SystemTrayMode { get; set; } = SystemTrayMode.QuickPeek;
+    public SystemTrayMode SystemTrayMode { get; set; } = SystemTrayMode.NativePopup;
+    public bool EnableDebugLogging { get; set; } = false;
     public List<string> TopBarRightOrder { get; set; } =
     [
         "Media",
         "SystemStats",
         "Battery",
+        "Wifi",
         "Spotlight",
         "SystemTray",
         "ControlCenter",
@@ -145,6 +197,7 @@ public sealed class DockConfig
         "Profile"
     ];
     public List<string> TopBarHiddenWidgets { get; set; } = [];
+    public Dictionary<string, TopBarWidgetZone> TopBarWidgetZones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<PinnedAppConfig> PinnedApps { get; set; } = [];
 }
 

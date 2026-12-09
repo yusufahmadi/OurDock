@@ -49,23 +49,79 @@ public partial class BlurBackdropWindow : Window
         ApplyBackdrop(_currentStyle);
     }
 
+    public static bool UsesBlurWindow(BackdropStyle style) =>
+        style is not BackdropStyle.SolidGlass and not BackdropStyle.None;
+
     public void ApplyBackdrop(BackdropStyle style)
     {
         _currentStyle = style;
         if (_hwnd == IntPtr.Zero) return;
 
-        int backdrop = style switch
+        switch (style)
         {
-            BackdropStyle.Acrylic => Win32.DWMSBT_TRANSIENTWINDOW,
-            BackdropStyle.Mica => Win32.DWMSBT_MAINWINDOW,
-            _ => Win32.DWMSBT_NONE
-        };
+            case BackdropStyle.ClassicBlur:
+                SetDwmBackdrop(Win32.DWMSBT_NONE);
+                SetCompositionAccent(Win32.ACCENT_ENABLE_BLURBEHIND, 0);
+                break;
+            case BackdropStyle.CustomAcrylic:
+                SetDwmBackdrop(Win32.DWMSBT_NONE);
+                SetCompositionAccent(Win32.ACCENT_ENABLE_ACRYLICBLURBEHIND, 0x01000000);
+                break;
+            case BackdropStyle.Acrylic:
+                SetCompositionAccent(Win32.ACCENT_DISABLED, 0);
+                SetDwmBackdrop(Win32.DWMSBT_TRANSIENTWINDOW);
+                break;
+            case BackdropStyle.Mica:
+                SetCompositionAccent(Win32.ACCENT_DISABLED, 0);
+                SetDwmBackdrop(Win32.DWMSBT_MAINWINDOW);
+                break;
+            case BackdropStyle.MicaAlt:
+                SetCompositionAccent(Win32.ACCENT_DISABLED, 0);
+                SetDwmBackdrop(Win32.DWMSBT_TABBEDWINDOW);
+                break;
+            default:
+                SetCompositionAccent(Win32.ACCENT_DISABLED, 0);
+                SetDwmBackdrop(Win32.DWMSBT_NONE);
+                break;
+        }
+    }
+
+    private void SetDwmBackdrop(int backdrop)
+    {
         Win32.DwmSetWindowAttribute(_hwnd, Win32.DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
+    }
+
+    private void SetCompositionAccent(int accentState, uint gradientColor)
+    {
+        var accent = new Win32.ACCENT_POLICY
+        {
+            AccentState = accentState,
+            AccentFlags = accentState == Win32.ACCENT_DISABLED ? 0 : 2,
+            GradientColor = gradientColor,
+            AnimationId = 0
+        };
+        int size = System.Runtime.InteropServices.Marshal.SizeOf(accent);
+        IntPtr ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal(size);
+        try
+        {
+            System.Runtime.InteropServices.Marshal.StructureToPtr(accent, ptr, false);
+            var data = new Win32.WINDOWCOMPOSITIONATTRIBDATA
+            {
+                Attribute = Win32.WCA_ACCENT_POLICY,
+                Data = ptr,
+                SizeOfData = size
+            };
+            Win32.SetWindowCompositionAttribute(_hwnd, ref data);
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(ptr);
+        }
     }
 
     public void SyncToPill(FrameworkElement pill, IntPtr mainDockHwnd, double cornerRadiusDip)
     {
-        if (_currentStyle == BackdropStyle.SolidGlass ||
+        if (!UsesBlurWindow(_currentStyle) ||
             !pill.IsVisible ||
             pill.ActualWidth <= 0 ||
             pill.ActualHeight <= 0)

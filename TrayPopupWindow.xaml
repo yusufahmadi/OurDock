@@ -12,39 +12,100 @@
         KeyDown="Window_KeyDown">
 
     <Border x:Name="PopupRoot"
-            CornerRadius="12"
+            CornerRadius="14"
             Background="#F2191C24"
             BorderBrush="#38FFFFFF"
             BorderThickness="1"
-            Padding="12"
-            Width="265">
+            Padding="15,13"
+            Width="288">
         <StackPanel>
+            <!-- Header -->
             <DockPanel Margin="0,0,0,10">
-                <TextBlock x:Name="HeaderText"
-                           Text="System Tray"
-                           FontSize="13"
-                           FontWeight="SemiBold"
-                           VerticalAlignment="Center" />
                 <Button x:Name="PeekTrayBtn"
                         DockPanel.Dock="Right"
-                        Content="Peek Real Tray"
-                        Padding="8,3"
+                        Content="Peek"
+                        Padding="9,3"
                         FontSize="11"
+                        FontWeight="Medium"
                         Cursor="Hand"
-                        HorizontalAlignment="Right"
-                        Click="PeekTray_Click" />
+                        VerticalAlignment="Center"
+                        Margin="6,0,0,0"
+                        Click="PeekTray_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bg" CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bg" Property="Opacity" Value="0.85" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+
+                <Button x:Name="RefreshBtn"
+                        DockPanel.Dock="Right"
+                        Width="26" Height="24"
+                        Cursor="Hand"
+                        VerticalAlignment="Center"
+                        Click="Refresh_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bg" CornerRadius="7" Background="Transparent">
+                                <Path Data="M 11,4.5 A 4.8,4.8 0 1 0 11.5,8.8 M 11,1.8 L 11,4.8 L 8,4.8"
+                                      Width="14" Height="14"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bg" Property="Background" Value="#20FFFFFF" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="HeaderText"
+                               Text="System Tray"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
+                               Foreground="#FFF4F6FA" />
+                    <TextBlock x:Name="SubCountText"
+                               Text="Loading..."
+                               FontSize="10.5"
+                               Foreground="#FF9AA2B2"
+                               Margin="0,1,0,0" />
+                </StackPanel>
             </DockPanel>
 
+            <!-- Scrollable Tray App Grid (4 columns) -->
             <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="ItemsStack" />
+                <UniformGrid x:Name="ItemsGrid" Columns="4" VerticalAlignment="Top" />
             </ScrollViewer>
 
             <TextBlock x:Name="EmptyText"
-                       Text="No hidden tray items detected via UIA. Use 'Peek Real Tray' to open the Windows tray directly."
+                       Text="No tray apps detected via UIA. Use 'Peek' to open the Windows overflow tray."
                        FontSize="11.5"
                        TextWrapping="Wrap"
                        Margin="2,4,2,6"
                        Visibility="Collapsed" />
+
+            <Border Height="1" Background="#20FFFFFF" Margin="0,10,0,8" />
+
+            <!-- Footer Link -->
+            <TextBlock x:Name="TraySettingsText"
+                       Text="Taskbar tray settings"
+                       FontSize="11.5"
+                       FontWeight="Medium"
+                       Foreground="#FF9AA2B2"
+                       Cursor="Hand"
+                       MouseLeftButtonUp="TraySettings_Click"
+                       Margin="2,0,0,0" />
         </StackPanel>
     </Border>
 </Window>

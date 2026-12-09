@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows.Forms;
 using OurDock.Native;
 
@@ -167,5 +168,87 @@ public static class TaskbarService
 
         if (fg != IntPtr.Zero)
             Win32.SetForegroundWindow(fg);
+    }
+
+    public static List<Models.PinnedAppConfig> GetTaskbarPinnedApps()
+    {
+        var result = new List<Models.PinnedAppConfig>();
+        try
+        {
+            string taskBarDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar");
+
+            if (!Directory.Exists(taskBarDir))
+                return result;
+
+            var files = Directory.EnumerateFiles(taskBarDir, "*.lnk", SearchOption.TopDirectoryOnly).ToList();
+            var orderMap = GetTaskbarOrderOffsets(files);
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var lnk in files
+                         .OrderBy(f => orderMap.TryGetValue(f, out int pos) ? pos : int.MaxValue)
+                         .ThenBy(f => f, StringComparer.OrdinalIgnoreCase))
+            {
+                var (targetPath, args, name) = ShortcutResolver.Resolve(lnk);
+                if (string.IsNullOrWhiteSpace(targetPath))
+                    continue;
+
+                if (targetPath.EndsWith("OurDock.exe", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                string dedupKey = $"{targetPath}|{args}";
+                if (!seen.Add(dedupKey))
+                    continue;
+
+                result.Add(new Models.PinnedAppConfig
+                {
+                    Name = string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(lnk) : name,
+                    ExecutablePath = targetPath,
+                    Arguments = args
+                });
+            }
+        }
+        catch
+        {
+            // Ignore restricted folder access errors
+        }
+        return result;
+    }
+
+    private static Dictionary<string, int> GetTaskbarOrderOffsets(List<string> files)
+    {
+        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband");
+            if (key?.GetValue("Favorites") is not byte[] bytes || bytes.Length < 4)
+                return map;
+
+            string evenText = System.Text.Encoding.Unicode.GetString(bytes, 0, bytes.Length & ~1);
+            string oddText = bytes.Length > 2
+                ? System.Text.Encoding.Unicode.GetString(bytes, 1, (bytes.Length - 1) & ~1)
+                : string.Empty;
+
+            foreach (var file in files)
+            {
+                string fileName = Path.GetFileName(file);
+                int idxEven = evenText.IndexOf(fileName, StringComparison.OrdinalIgnoreCase);
+                int idxOdd = oddText.IndexOf(fileName, StringComparison.OrdinalIgnoreCase);
+
+                int byteOffset = int.MaxValue;
+                if (idxEven >= 0) byteOffset = Math.Min(byteOffset, idxEven * 2);
+                if (idxOdd >= 0) byteOffset = Math.Min(byteOffset, idxOdd * 2 + 1);
+
+                if (byteOffset < int.MaxValue)
+                    map[file] = byteOffset;
+            }
+        }
+        catch
+        {
+            // Fallback to alphabetical order if registry read fails
+        }
+        return map;
     }
 }

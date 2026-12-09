@@ -54,6 +54,12 @@ public static class ConfigManager
 
     private static DockConfig CreateDefaultConfig()
     {
+        var taskbarPinned = TaskbarService.GetTaskbarPinnedApps();
+        if (taskbarPinned.Count > 0)
+        {
+            return new DockConfig { PinnedApps = taskbarPinned };
+        }
+
         var windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         var system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
 

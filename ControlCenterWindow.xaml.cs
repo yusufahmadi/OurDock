@@ -45,30 +45,21 @@ public partial class ControlCenterWindow : Window
             : new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
 
         var cardBg = new SolidColorBrush(isLight ? Color.FromRgb(0xE8, 0xEC, 0xF4) : Color.FromRgb(0x23, 0x27, 0x33));
-        var tileHoverBg = new SolidColorBrush(isLight ? Color.FromRgb(0xDC, 0xE2, 0xEE) : Color.FromRgb(0x2D, 0x32, 0x42));
         Brush primary = new SolidColorBrush(isLight ? Color.FromRgb(0x18, 0x1A, 0x20) : Color.FromRgb(0xF4, 0xF6, 0xFA));
         Brush secondary = new SolidColorBrush(isLight ? Color.FromRgb(0x4A, 0x51, 0x62) : Color.FromRgb(0x9A, 0xA2, 0xB2));
 
-        foreach (Border tile in new[] { WifiTile, BluetoothTile, QuickSettingsTile, SoundTile })
-        {
-            tile.Background = cardBg;
-            tile.MouseEnter += (_, _) => tile.Background = tileHoverBg;
-            tile.MouseLeave += (_, _) => tile.Background = cardBg;
-        }
-
-        BrightnessCard.Background = cardBg;
         VolumeCard.Background = cardBg;
+        DevicesCard.Background = cardBg;
         MixerCard.Background = cardBg;
 
         _primaryBrush = primary;
         _secondaryBrush = secondary;
         _btnBgBrush = new SolidColorBrush(isLight ? Color.FromRgb(0xD5, 0xDC, 0xE8) : Color.FromRgb(0x30, 0x35, 0x45));
 
-        foreach (TextBlock t in new[] { WifiTitle, BtTitle, QsTitle, SoundTitle, BrightnessLabel, VolumeLabel, MixerHeaderLabel })
+        foreach (TextBlock t in new[] { TitleText, VolumeLabel, OutputDeviceLabel, InputDeviceLabel, MixerHeaderLabel })
             t.Foreground = primary;
-        foreach (TextBlock s in new[] { WifiSubtitle, BtSubtitle, QsSubtitle, SoundSubtitle })
-            s.Foreground = secondary;
 
+        SoundSettingsBtn.Foreground = primary;
         MuteBtn.Background = _btnBgBrush;
         MuteBtn.BorderBrush = System.Windows.Media.Brushes.Transparent;
         MuteBtn.Foreground = primary;
@@ -76,32 +67,29 @@ public partial class ControlCenterWindow : Window
 
     private void LoadState()
     {
-        var net = NetworkStatusService.GetStatus();
-        WifiTitle.Text = net.IsWifi ? "Wi-Fi" : "Network";
-        WifiSubtitle.Text = net.Label;
-        WifiBadge.Background = net.IsConnected
-            ? OurDock.Services.AccentService.PrimaryBrush
-            : new SolidColorBrush(Color.FromRgb(0x55, 0x5B, 0x6B));
-
         int vol = AudioService.GetVolumePercent();
         _isMuted = AudioService.IsMuted();
         VolumeSlider.Value = vol;
         VolumeValueText.Text = _isMuted ? "Muted" : $"{vol}%";
         MuteBtn.Content = (_isMuted || vol == 0) ? "🔇" : "🔊";
 
-        var brightness = BrightnessService.GetBrightnessPercent();
-        if (brightness.HasValue)
-        {
-            BrightnessCard.Visibility = Visibility.Visible;
-            BrightnessSlider.Value = brightness.Value;
-            BrightnessValueText.Text = $"{brightness.Value}%";
-        }
-        else
-        {
-            BrightnessCard.Visibility = Visibility.Collapsed;
-        }
-
+        LoadAudioDevices();
         LoadAppMixer();
+    }
+
+    private void LoadAudioDevices()
+    {
+        var outputs = AudioService.GetAudioEndpoints(isInput: false);
+        OutputDeviceCombo.ItemsSource = outputs;
+        int outIdx = outputs.FindIndex(d => d.IsDefault);
+        if (outIdx >= 0) OutputDeviceCombo.SelectedIndex = outIdx;
+        else if (outputs.Count > 0) OutputDeviceCombo.SelectedIndex = 0;
+
+        var inputs = AudioService.GetAudioEndpoints(isInput: true);
+        InputDeviceCombo.ItemsSource = inputs;
+        int inIdx = inputs.FindIndex(d => d.IsDefault);
+        if (inIdx >= 0) InputDeviceCombo.SelectedIndex = inIdx;
+        else if (inputs.Count > 0) InputDeviceCombo.SelectedIndex = 0;
     }
 
     private void LoadAppMixer()
@@ -267,33 +255,33 @@ public partial class ControlCenterWindow : Window
         AudioStateChanged?.Invoke();
     }
 
-    private void BrightnessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void OutputDeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_isInitializing) return;
-        int val = (int)Math.Round(BrightnessSlider.Value);
-        BrightnessValueText.Text = $"{val}%";
-        BrightnessService.SetBrightnessPercent(val);
+        if (OutputDeviceCombo.SelectedItem is AudioEndpointInfo ep &&
+            AudioService.SetDefaultAudioEndpoint(ep.Id))
+        {
+            _isInitializing = true;
+            int vol = AudioService.GetVolumePercent();
+            _isMuted = AudioService.IsMuted();
+            VolumeSlider.Value = vol;
+            VolumeValueText.Text = _isMuted ? "Muted" : $"{vol}%";
+            MuteBtn.Content = (_isMuted || vol == 0) ? "🔇" : "🔊";
+            _isInitializing = false;
+            AudioStateChanged?.Invoke();
+        }
     }
 
-    private void Wifi_Click(object sender, MouseButtonEventArgs e)
+    private void InputDeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        CloseSafely();
-        NetworkStatusService.OpenSettingsUri("ms-settings:network-wifi");
+        if (_isInitializing) return;
+        if (InputDeviceCombo.SelectedItem is AudioEndpointInfo ep)
+        {
+            AudioService.SetDefaultAudioEndpoint(ep.Id);
+        }
     }
 
-    private void Bluetooth_Click(object sender, MouseButtonEventArgs e)
-    {
-        CloseSafely();
-        NetworkStatusService.OpenSettingsUri("ms-settings:bluetooth");
-    }
-
-    private void QuickSettings_Click(object sender, MouseButtonEventArgs e)
-    {
-        CloseSafely();
-        NetworkStatusService.OpenQuickSettings();
-    }
-
-    private void SoundSettings_Click(object sender, MouseButtonEventArgs e)
+    private void SoundSettingsBtn_Click(object sender, RoutedEventArgs e)
     {
         CloseSafely();
         NetworkStatusService.OpenSettingsUri("ms-settings:sound");
@@ -307,10 +295,16 @@ public partial class ControlCenterWindow : Window
             CloseSafely();
     }
 
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        _isClosing = true;
+        base.OnClosing(e);
+    }
+
     private void CloseSafely()
     {
         if (_isClosing) return;
         _isClosing = true;
-        Close();
+        try { Close(); } catch (InvalidOperationException) { }
     }
 }

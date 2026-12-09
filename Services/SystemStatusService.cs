@@ -1,6 +1,11 @@
+using System.IO;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows;
 using System.Windows.Forms;
+using System.Windows.Media;
+using Microsoft.Win32;
 using OurDock.Native;
 
 namespace OurDock.Services;
@@ -11,8 +16,31 @@ public sealed record SystemStatusSnapshot(
     int? BatteryPercent,
     bool IsCharging);
 
+public sealed record DiskDriveInfo(
+    string Name,
+    double UsedGb,
+    double TotalGb,
+    int UsedPercent);
+
+public sealed record DetailedSystemSnapshot(
+    int CpuPercent,
+    string CpuName,
+    int RamPercent,
+    double RamUsedGb,
+    double RamTotalGb,
+    int? GpuPercent,
+    string GpuName,
+    List<DiskDriveInfo> Drives,
+    int? DiskActivePercent,
+    string NetworkLabel,
+    string NetworkDownSpeed,
+    string NetworkUpSpeed,
+    bool NetworkConnected);
+
 public sealed class SystemStatusService
 {
+    private static string? _cachedCpuName;
+    private static string? _cachedGpuName;
     private ulong _prevIdle;
     private ulong _prevKernel;
     private ulong _prevUser;
@@ -24,6 +52,195 @@ public sealed class SystemStatusService
         int ram = SampleRamPercent();
         var (battery, charging) = SampleBattery();
         return new SystemStatusSnapshot(cpu, ram, battery, charging);
+    }
+
+    public DetailedSystemSnapshot SampleDetailed()
+    {
+        int cpu = SampleCpuPercent();
+        var (ramPct, ramUsedGb, ramTotalGb) = SampleRamDetailed();
+        int? gpuPct = SampleGpuPercent();
+        int? diskActive = SampleDiskActivePercent();
+        var drives = SampleDrives();
+        var (netLabel, netDown, netUp, netConn) = NetworkStatusService.GetLatestSpeeds();
+
+        return new DetailedSystemSnapshot(
+            CpuPercent: cpu,
+            CpuName: GetCpuName(),
+            RamPercent: ramPct,
+            RamUsedGb: ramUsedGb,
+            RamTotalGb: ramTotalGb,
+            GpuPercent: gpuPct,
+            GpuName: GetGpuName(),
+            Drives: drives,
+            DiskActivePercent: diskActive,
+            NetworkLabel: netLabel,
+            NetworkDownSpeed: netDown,
+            NetworkUpSpeed: netUp,
+            NetworkConnected: netConn);
+    }
+
+    public static System.Windows.Media.Color GetUsageColor(int percent) => percent switch
+    {
+        >= 80 => System.Windows.Media.Color.FromRgb(0xF8, 0x71, 0x71), // Red
+        >= 50 => System.Windows.Media.Color.FromRgb(0xFA, 0xCC, 0x15), // Yellow
+        _ => System.Windows.Media.Color.FromRgb(0x34, 0xD3, 0x99)      // Green
+    };
+
+    public static Geometry BuildDonutArcGeometry(double size, double strokeThickness, int percent)
+    {
+        double clamped = Math.Clamp(percent, 0, 100);
+        if (clamped <= 0)
+            return Geometry.Empty;
+
+        double cx = size / 2.0;
+        double cy = size / 2.0;
+        double r = Math.Max(1.0, (size - strokeThickness) / 2.0);
+
+        if (clamped >= 99.5)
+        {
+            var full = new EllipseGeometry(new System.Windows.Point(cx, cy), r, r);
+            full.Freeze();
+            return full;
+        }
+
+        double angleRad = (clamped / 100.0) * 2.0 * Math.PI;
+        double startX = cx;
+        double startY = cy - r;
+        double endX = cx + r * Math.Sin(angleRad);
+        double endY = cy - r * Math.Cos(angleRad);
+        bool isLargeArc = clamped > 50.0;
+
+        var fig = new PathFigure { StartPoint = new System.Windows.Point(startX, startY), IsClosed = false };
+        fig.Segments.Add(new ArcSegment(
+            new System.Windows.Point(endX, endY),
+            new System.Windows.Size(r, r),
+            0,
+            isLargeArc,
+            SweepDirection.Clockwise,
+            true));
+
+        var geom = new PathGeometry();
+        geom.Figures.Add(fig);
+        geom.Freeze();
+        return geom;
+    }
+
+    private static (int Percent, double UsedGb, double TotalGb) SampleRamDetailed()
+    {
+        var mem = new Win32.MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<Win32.MEMORYSTATUSEX>() };
+        if (Win32.GlobalMemoryStatusEx(ref mem))
+        {
+            const double gb = 1024.0 * 1024.0 * 1024.0;
+            double total = mem.ullTotalPhys / gb;
+            double avail = mem.ullAvailPhys / gb;
+            return (Math.Clamp((int)mem.dwMemoryLoad, 0, 100), Math.Max(0, total - avail), total);
+        }
+        return (0, 0, 0);
+    }
+
+    private static List<DiskDriveInfo> SampleDrives()
+    {
+        var list = new List<DiskDriveInfo>();
+        try
+        {
+            const double gb = 1024.0 * 1024.0 * 1024.0;
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                if (!d.IsReady || d.DriveType != DriveType.Fixed || d.TotalSize <= 0)
+                    continue;
+                double total = d.TotalSize / gb;
+                double used = (d.TotalSize - d.TotalFreeSpace) / gb;
+                int pct = Math.Clamp((int)Math.Round(used / total * 100.0), 0, 100);
+                list.Add(new DiskDriveInfo(d.Name.TrimEnd('\\'), used, total, pct));
+                if (list.Count >= 3) break;
+            }
+        }
+        catch
+        {
+            // Ignore drive enumeration failures
+        }
+        return list;
+    }
+
+    private static string GetCpuName()
+    {
+        if (_cachedCpuName is not null) return _cachedCpuName;
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
+            var name = key?.GetValue("ProcessorNameString")?.ToString()?.Trim();
+            _cachedCpuName = string.IsNullOrWhiteSpace(name) ? $"{Environment.ProcessorCount} Cores" : name;
+        }
+        catch
+        {
+            _cachedCpuName = $"{Environment.ProcessorCount} Cores";
+        }
+        return _cachedCpuName;
+    }
+
+    private static string GetGpuName()
+    {
+        if (_cachedGpuName is not null) return _cachedGpuName;
+        try
+        {
+            using var searcher = new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController");
+            foreach (var obj in searcher.Get())
+            {
+                var name = obj["Name"]?.ToString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    _cachedGpuName = name;
+                    return _cachedGpuName;
+                }
+            }
+        }
+        catch
+        {
+            // Fallback below
+        }
+        _cachedGpuName = "GPU";
+        return _cachedGpuName;
+    }
+
+    private static int? SampleGpuPercent()
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(
+                "SELECT UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine");
+            double maxUtil = 0;
+            bool any = false;
+            foreach (var obj in searcher.Get())
+            {
+                any = true;
+                if (double.TryParse(obj["UtilizationPercentage"]?.ToString(), out double val))
+                    maxUtil = Math.Max(maxUtil, val);
+            }
+            return any ? Math.Clamp((int)Math.Round(maxUtil), 0, 100) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static int? SampleDiskActivePercent()
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(
+                "SELECT PercentDiskTime FROM Win32_PerfFormattedData_PerfDisk_LogicalDisk WHERE Name='_Total'");
+            foreach (var obj in searcher.Get())
+            {
+                if (double.TryParse(obj["PercentDiskTime"]?.ToString(), out double val))
+                    return Math.Clamp((int)Math.Round(val), 0, 100);
+            }
+        }
+        catch
+        {
+            // Ignore
+        }
+        return null;
     }
 
     private int SampleCpuPercent()
@@ -76,7 +293,7 @@ public sealed class SystemStatusService
                 return (null, false);
 
             int pct = Math.Clamp((int)Math.Round(status.BatteryLifePercent * 100f), 0, 100);
-            bool charging = status.PowerLineStatus == PowerLineStatus.Online;
+            bool charging = status.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
             return (pct, charging);
         }
         catch
@@ -86,10 +303,13 @@ public sealed class SystemStatusService
     }
 
     public static string GetForegroundAppName(IntPtr ourDockHwnd, IntPtr topBarHwnd)
+        => GetForegroundAppInfo(ourDockHwnd, topBarHwnd).AppName;
+
+    public static (string AppName, string ExePath, IntPtr Hwnd) GetForegroundAppInfo(IntPtr ourDockHwnd, IntPtr topBarHwnd)
     {
         var fg = Win32.GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == ourDockHwnd || fg == topBarHwnd)
-            return "Desktop";
+            return ("Desktop", string.Empty, IntPtr.Zero);
 
         var root = Win32.GetAncestor(fg, Win32.GA_ROOT);
         if (root != IntPtr.Zero)
@@ -97,7 +317,7 @@ public sealed class SystemStatusService
 
         Win32.GetWindowThreadProcessId(fg, out uint pid);
         if (pid == 0 || pid == (uint)Environment.ProcessId)
-            return "Desktop";
+            return ("Desktop", string.Empty, IntPtr.Zero);
 
         IntPtr hProc = Win32.OpenProcess(Win32.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         if (hProc != IntPtr.Zero)
@@ -111,8 +331,8 @@ public sealed class SystemStatusService
                     var exePath = sb.ToString();
                     var name = AppNameHelper.GetFriendlyName(exePath);
                     if (string.Equals(name, "Windows Explorer", StringComparison.OrdinalIgnoreCase))
-                        return "Finder";
-                    return name;
+                        return ("Finder", exePath, fg);
+                    return (name, exePath, fg);
                 }
             }
             finally
@@ -121,7 +341,7 @@ public sealed class SystemStatusService
             }
         }
 
-        return "Desktop";
+        return ("Desktop", string.Empty, fg);
     }
 
     public static void SendMediaKey(byte vk)

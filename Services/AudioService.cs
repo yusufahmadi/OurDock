@@ -6,6 +6,12 @@ using OurDock.Native;
 
 namespace OurDock.Services;
 
+public sealed record AudioEndpointInfo(
+    string Id,
+    string Name,
+    bool IsDefault,
+    bool IsInput);
+
 public sealed record AppAudioSession(
     string Key,
     string AppName,
@@ -18,21 +24,68 @@ public sealed record AppAudioSession(
 public static class AudioService
 {
     private const int eRender = 0;
+    private const int eCapture = 1;
+    private const int eConsole = 0;
     private const int eMultimedia = 1;
+    private const int eCommunications = 2;
+    private const uint DEVICE_STATE_ACTIVE = 0x00000001;
+    private const int STGM_READ = 0;
     private const int AudioSessionStateExpired = 2;
+
+    private static readonly Win32.PROPERTYKEY PKEY_Device_FriendlyName = new()
+    {
+        fmtid = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"),
+        pid = 14
+    };
 
     [ComImport]
     [Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
     private class MMDeviceEnumeratorComObject { }
 
     [ComImport]
+    [Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")]
+    private class PolicyConfigClientComObject { }
+
+    [ComImport]
+    [Guid("F8679F50-850A-41CF-9C72-430F290290C8")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPolicyConfig
+    {
+        int GetMixFormat(string pszDeviceName, IntPtr ppFormat);
+        int GetDeviceFormat(string pszDeviceName, int bDefault, IntPtr ppFormat);
+        int ResetDeviceFormat(string pszDeviceName);
+        int SetDeviceFormat(string pszDeviceName, IntPtr pEndpointFormat, IntPtr mixFormat);
+        int GetProcessingPeriod(string pszDeviceName, int bDefault, IntPtr pmftDefaultPeriod, IntPtr pmftMinimumPeriod);
+        int SetProcessingPeriod(string pszDeviceName, IntPtr pmftPeriod);
+        int GetShareMode(string pszDeviceName, IntPtr pMode);
+        int SetShareMode(string pszDeviceName, IntPtr mode);
+        int GetPropertyValue(string pszDeviceName, int bFxStore, IntPtr key, IntPtr pv);
+        int SetPropertyValue(string pszDeviceName, int bFxStore, IntPtr key, IntPtr pv);
+        [PreserveSig]
+        int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, int role);
+        int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, [MarshalAs(UnmanagedType.Bool)] bool bVisible);
+    }
+
+    [ComImport]
     [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator
     {
-        int NotImpl1();
+        [PreserveSig]
+        int EnumAudioEndpoints(int dataFlow, uint dwStateMask, out IMMDeviceCollection ppDevices);
         [PreserveSig]
         int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice ppDevice);
+    }
+
+    [ComImport]
+    [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceCollection
+    {
+        [PreserveSig]
+        int GetCount(out uint pcDevices);
+        [PreserveSig]
+        int Item(uint nDevice, out IMMDevice ppDevice);
     }
 
     [ComImport]
@@ -42,6 +95,10 @@ public static class AudioService
     {
         [PreserveSig]
         int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+        [PreserveSig]
+        int OpenPropertyStore(int stgmAccess, out Win32.IPropertyStore ppProperties);
+        [PreserveSig]
+        int GetId([MarshalAs(UnmanagedType.LPWStr)] out string ppstrId);
     }
 
     [ComImport]
@@ -355,6 +412,82 @@ public static class AudioService
             .Select(kv => new AppAudioSession(kv.Key, kv.Value.Name, kv.Value.ExePath, kv.Value.Icon, kv.Value.Vol, kv.Value.Muted, kv.Value.Pids))
             .OrderBy(s => s.AppName)
             .ToList();
+    }
+
+    public static List<AudioEndpointInfo> GetAudioEndpoints(bool isInput)
+    {
+        var list = new List<AudioEndpointInfo>();
+        try
+        {
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            int dataFlow = isInput ? eCapture : eRender;
+
+            string defaultId = string.Empty;
+            if (enumerator.GetDefaultAudioEndpoint(dataFlow, eMultimedia, out var defDevice) == 0 && defDevice is not null)
+            {
+                if (defDevice.GetId(out var id) == 0 && !string.IsNullOrEmpty(id))
+                    defaultId = id;
+            }
+
+            if (enumerator.EnumAudioEndpoints(dataFlow, DEVICE_STATE_ACTIVE, out var collection) != 0 || collection is null)
+                return list;
+
+            if (collection.GetCount(out uint count) != 0)
+                return list;
+
+            for (uint i = 0; i < count; i++)
+            {
+                if (collection.Item(i, out var dev) != 0 || dev is null)
+                    continue;
+
+                if (dev.GetId(out var devId) != 0 || string.IsNullOrWhiteSpace(devId))
+                    continue;
+
+                string friendly = devId;
+                if (dev.OpenPropertyStore(STGM_READ, out var store) == 0 && store is not null)
+                {
+                    var key = PKEY_Device_FriendlyName;
+                    if (store.GetValue(ref key, out var pv) == 0)
+                    {
+                        try
+                        {
+                            if (pv.vt == 31 && pv.ptr1 != IntPtr.Zero)
+                                friendly = Marshal.PtrToStringUni(pv.ptr1) ?? friendly;
+                        }
+                        finally
+                        {
+                            Win32.PropVariantClear(ref pv);
+                        }
+                    }
+                }
+
+                bool isDef = string.Equals(devId, defaultId, StringComparison.OrdinalIgnoreCase);
+                list.Add(new AudioEndpointInfo(devId, friendly, isDef, isInput));
+            }
+        }
+        catch
+        {
+            // Ignore COM enumeration errors
+        }
+        return list;
+    }
+
+    public static bool SetDefaultAudioEndpoint(string deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+            return false;
+        try
+        {
+            var policy = (IPolicyConfig)new PolicyConfigClientComObject();
+            int hr1 = policy.SetDefaultEndpoint(deviceId, eConsole);
+            int hr2 = policy.SetDefaultEndpoint(deviceId, eMultimedia);
+            int hr3 = policy.SetDefaultEndpoint(deviceId, eCommunications);
+            return hr1 == 0 || hr2 == 0 || hr3 == 0;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static void SetAppSessionVolume(IReadOnlyCollection<uint> processIds, int percent)

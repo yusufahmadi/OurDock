@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Forms;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -12,6 +13,7 @@ public static class RecycleBinService
 {
     private static ImageSource? _emptyIcon;
     private static ImageSource? _fullIcon;
+    private static DateTime _lastLaunchUtc = DateTime.MinValue;
 
     public static bool IsEmpty()
     {
@@ -71,21 +73,133 @@ public static class RecycleBinService
         }
     }
 
-    public static void Open()
+    public static void Open() => Open(null);
+
+    public static void Open(Screen? targetScreen)
     {
         try
         {
+            IntPtr existing = FindExistingRecycleBinWindow();
+            if (existing != IntPtr.Zero)
+            {
+                if (targetScreen is not null)
+                    WindowTracker.MoveWindowToScreen(existing, targetScreen);
+
+                if (Win32.IsIconic(existing))
+                    Win32.ShowWindow(existing, Win32.SW_RESTORE);
+                else
+                    Win32.ShowWindow(existing, Win32.SW_SHOW);
+
+                Win32.SetForegroundWindow(existing);
+                return;
+            }
+
+            if ((DateTime.UtcNow - _lastLaunchUtc).TotalMilliseconds < 900)
+                return;
+            _lastLaunchUtc = DateTime.UtcNow;
+
+            HashSet<IntPtr>? existingExplorers = targetScreen is not null
+                ? GetExplorerWindowHandles()
+                : null;
+
             Process.Start(new ProcessStartInfo
             {
                 FileName = "explorer.exe",
                 Arguments = "shell:RecycleBinFolder",
                 UseShellExecute = true
             });
+
+            if (targetScreen is not null && existingExplorers is not null)
+            {
+                _ = Task.Run(async () =>
+                {
+                    for (int i = 0; i < 35; i++)
+                    {
+                        await Task.Delay(40);
+                        IntPtr target = FindNewOrForegroundExplorer(existingExplorers);
+                        if (target != IntPtr.Zero)
+                        {
+                            WindowTracker.MoveWindowToScreen(target, targetScreen);
+                            return;
+                        }
+                    }
+                });
+            }
         }
         catch
         {
             // Ignore launch failures
         }
+    }
+
+    private static IntPtr FindExistingRecycleBinWindow()
+    {
+        IntPtr found = IntPtr.Zero;
+        Win32.EnumWindows((hWnd, _) =>
+        {
+            if (!Win32.IsWindowVisible(hWnd))
+                return true;
+
+            if (!string.Equals(WindowTracker.GetWindowClass(hWnd), "CabinetWClass", StringComparison.Ordinal))
+                return true;
+
+            string title = WindowTracker.GetWindowTitle(hWnd);
+            bool isRecycleBin = title.Contains("Recycle Bin", StringComparison.OrdinalIgnoreCase) ||
+                                title.Contains("Tempat Sampah", StringComparison.OrdinalIgnoreCase);
+            if (!isRecycleBin)
+                return true;
+
+            found = hWnd;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    private static HashSet<IntPtr> GetExplorerWindowHandles()
+    {
+        var handles = new HashSet<IntPtr>();
+        Win32.EnumWindows((hWnd, _) =>
+        {
+            if (Win32.IsWindowVisible(hWnd) &&
+                string.Equals(WindowTracker.GetWindowClass(hWnd), "CabinetWClass", StringComparison.Ordinal))
+            {
+                handles.Add(hWnd);
+            }
+            return true;
+        }, IntPtr.Zero);
+        return handles;
+    }
+
+    private static IntPtr FindNewOrForegroundExplorer(HashSet<IntPtr> existing)
+    {
+        IntPtr found = IntPtr.Zero;
+        Win32.EnumWindows((hWnd, _) =>
+        {
+            if (!Win32.IsWindowVisible(hWnd))
+                return true;
+
+            if (!string.Equals(WindowTracker.GetWindowClass(hWnd), "CabinetWClass", StringComparison.Ordinal))
+                return true;
+
+            if (!existing.Contains(hWnd))
+            {
+                found = hWnd;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+
+        if (found != IntPtr.Zero)
+            return found;
+
+        var fg = Win32.GetForegroundWindow();
+        if (fg != IntPtr.Zero &&
+            string.Equals(WindowTracker.GetWindowClass(fg), "CabinetWClass", StringComparison.Ordinal))
+        {
+            return fg;
+        }
+
+        return IntPtr.Zero;
     }
 
     public static void Empty(IntPtr ownerHwnd)

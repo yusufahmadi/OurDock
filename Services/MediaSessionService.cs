@@ -1,4 +1,6 @@
 using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Windows.Media.Control;
 
 namespace OurDock.Services;
@@ -7,10 +9,19 @@ public sealed record MediaNowPlaying(
     bool HasSession,
     bool IsPlaying,
     string DisplayText,
-    string SourceAppId = "");
+    string SourceAppId = "",
+    string Title = "",
+    string Artist = "",
+    string Album = "",
+    TimeSpan Position = default,
+    TimeSpan Duration = default,
+    ImageSource? Thumbnail = null);
 
 public static class MediaSessionService
 {
+    private static string _lastThumbKey = string.Empty;
+    private static ImageSource? _lastThumbImage;
+
     public static async Task<MediaNowPlaying> GetNowPlayingAsync()
     {
         try
@@ -26,16 +37,80 @@ public static class MediaSessionService
             var props = await session.TryGetMediaPropertiesAsync();
             string title = props?.Title?.Trim() ?? string.Empty;
             string artist = props?.Artist?.Trim() ?? string.Empty;
+            string album = props?.AlbumTitle?.Trim() ?? string.Empty;
+            string sourceAppId = session.SourceAppUserModelId ?? string.Empty;
+
+            var timeline = session.GetTimelineProperties();
+            TimeSpan start = timeline?.StartTime ?? TimeSpan.Zero;
+            TimeSpan end = timeline?.EndTime ?? TimeSpan.Zero;
+            TimeSpan pos = timeline?.Position ?? TimeSpan.Zero;
+            TimeSpan duration = end > start ? end - start : TimeSpan.Zero;
+            TimeSpan elapsed = pos > start ? pos - start : TimeSpan.Zero;
+            if (duration > TimeSpan.Zero && elapsed > duration)
+                elapsed = duration;
 
             string display = (!string.IsNullOrWhiteSpace(artist) && !string.IsNullOrWhiteSpace(title))
                 ? $"{artist} — {title}"
                 : title;
 
-            return new MediaNowPlaying(true, isPlaying, display, session.SourceAppUserModelId ?? string.Empty);
+            ImageSource? thumb = null;
+            string thumbKey = $"{sourceAppId}|{title}|{artist}";
+            if (string.Equals(thumbKey, _lastThumbKey, StringComparison.Ordinal) && _lastThumbImage is not null)
+            {
+                thumb = _lastThumbImage;
+            }
+            else if (props?.Thumbnail is not null)
+            {
+                thumb = await LoadThumbnailAsync(props.Thumbnail);
+                _lastThumbKey = thumbKey;
+                _lastThumbImage = thumb;
+            }
+            else
+            {
+                _lastThumbKey = string.Empty;
+                _lastThumbImage = null;
+            }
+
+            return new MediaNowPlaying(
+                HasSession: true,
+                IsPlaying: isPlaying,
+                DisplayText: display,
+                SourceAppId: sourceAppId,
+                Title: title,
+                Artist: artist,
+                Album: album,
+                Position: elapsed,
+                Duration: duration,
+                Thumbnail: thumb);
         }
         catch
         {
             return new MediaNowPlaying(false, false, string.Empty, string.Empty);
+        }
+    }
+
+    private static async Task<ImageSource?> LoadThumbnailAsync(Windows.Storage.Streams.IRandomAccessStreamReference thumbRef)
+    {
+        try
+        {
+            using var winStream = await thumbRef.OpenReadAsync();
+            using var netStream = winStream.AsStreamForRead();
+            using var ms = new MemoryStream();
+            await netStream.CopyToAsync(ms);
+            ms.Position = 0;
+
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.DecodePixelWidth = 128;
+            bmp.StreamSource = ms;
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;
         }
     }
 

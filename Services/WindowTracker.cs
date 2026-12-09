@@ -11,7 +11,8 @@ public sealed record RunningWindowInfo(
     string ExecutablePath,
     string ProcessName,
     bool IsForeground,
-    bool IsMinimized = false);
+    bool IsMinimized = false,
+    string ScreenDeviceName = "");
 
 public static class WindowTracker
 {
@@ -51,6 +52,16 @@ public static class WindowTracker
                 ? title
                 : Path.GetFileNameWithoutExtension(exePath);
 
+            if (string.Equals(procName, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
+            {
+                string? uwpExe = ResolveApplicationFrameChildExe(hWnd, pid);
+                if (!string.IsNullOrWhiteSpace(uwpExe))
+                {
+                    exePath = uwpExe;
+                    procName = Path.GetFileNameWithoutExtension(exePath);
+                }
+            }
+
             if (string.Equals(procName, "TextInputHost", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(procName, "SearchHost", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(procName, "StartMenuExperienceHost", StringComparison.OrdinalIgnoreCase))
@@ -62,18 +73,65 @@ public static class WindowTracker
                 ? title
                 : AppNameHelper.GetFriendlyName(exePath, procName);
 
+            string screenDevice = Screen.FromHandle(hWnd).DeviceName;
+
             results.Add(new RunningWindowInfo(
                 Handle: hWnd,
                 Title: title,
                 ExecutablePath: exePath,
                 ProcessName: friendlyName,
                 IsForeground: hWnd == foreground,
-                IsMinimized: Win32.IsIconic(hWnd)));
+                IsMinimized: Win32.IsIconic(hWnd),
+                ScreenDeviceName: screenDevice));
 
             return true;
         }, IntPtr.Zero);
 
         return results;
+    }
+
+    public static List<RunningWindowInfo> FilterWindowsForScreen(
+        IReadOnlyList<RunningWindowInfo> windows,
+        Models.MultiDisplayMode displayMode,
+        Models.MultiDisplayAppsMode appsMode,
+        string targetScreenDeviceName,
+        bool isPrimaryDock)
+    {
+        if (displayMode == Models.MultiDisplayMode.PrimaryOnly ||
+            appsMode == Models.MultiDisplayAppsMode.AllTaskbars)
+        {
+            return windows as List<RunningWindowInfo> ?? [.. windows];
+        }
+
+        if (appsMode == Models.MultiDisplayAppsMode.MainAndWhereWindowIsOpen && isPrimaryDock)
+        {
+            return windows as List<RunningWindowInfo> ?? [.. windows];
+        }
+
+        return windows
+            .Where(w => string.IsNullOrEmpty(w.ScreenDeviceName) ||
+                        string.Equals(w.ScreenDeviceName, targetScreenDeviceName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    private static string? ResolveApplicationFrameChildExe(IntPtr frameHwnd, uint hostPid)
+    {
+        string? resolved = null;
+        Win32.EnumChildWindows(frameHwnd, (child, _) =>
+        {
+            Win32.GetWindowThreadProcessId(child, out uint childPid);
+            if (childPid != 0 && childPid != hostPid)
+            {
+                string path = GetProcessImagePath(childPid);
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    resolved = path;
+                    return false;
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return resolved;
     }
 
     public static Screen GetActiveScreen()
@@ -184,6 +242,35 @@ public static class WindowTracker
         }
     }
 
+    public static void MoveWindowToScreen(IntPtr hWnd, Screen targetScreen, bool alignBottom = false)
+    {
+        if (hWnd == IntPtr.Zero) return;
+
+        var currentScreen = Screen.FromHandle(hWnd);
+        if (string.Equals(currentScreen.DeviceName, targetScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        bool wasMaximized = Win32.IsZoomed(hWnd);
+        if (wasMaximized || Win32.IsIconic(hWnd))
+            Win32.ShowWindow(hWnd, Win32.SW_RESTORE);
+
+        if (!Win32.GetWindowRect(hWnd, out var rect))
+            return;
+
+        var wa = targetScreen.WorkingArea;
+        int w = Math.Min(Math.Max(200, rect.Right - rect.Left), wa.Width);
+        int h = Math.Min(Math.Max(200, rect.Bottom - rect.Top), wa.Height);
+        int x = wa.Left + (wa.Width - w) / 2;
+        int y = alignBottom
+            ? Math.Max(wa.Top, wa.Bottom - h - 12)
+            : wa.Top + (wa.Height - h) / 2;
+
+        Win32.SetWindowPos(hWnd, IntPtr.Zero, x, y, w, h, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+
+        if (wasMaximized)
+            Win32.ShowWindow(hWnd, Win32.SW_MAXIMIZE);
+    }
+
     private static string GetProcessImagePath(uint pid)
     {
         IntPtr hProcess = Win32.OpenProcess(Win32.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
@@ -226,14 +313,14 @@ public static class WindowTracker
         return true;
     }
 
-    private static string GetWindowTitle(IntPtr hWnd)
+    public static string GetWindowTitle(IntPtr hWnd)
     {
         var sb = new StringBuilder(256);
         _ = Win32.GetWindowText(hWnd, sb, sb.Capacity);
         return sb.ToString().Trim();
     }
 
-    private static string GetWindowClass(IntPtr hWnd)
+    public static string GetWindowClass(IntPtr hWnd)
     {
         var sb = new StringBuilder(128);
         _ = Win32.GetClassName(hWnd, sb, sb.Capacity);
