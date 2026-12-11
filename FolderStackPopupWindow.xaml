@@ -49,7 +49,7 @@
             <DockPanel Margin="4,2,4,8">
                 <Button x:Name="OpenExplorerBtn"
                         DockPanel.Dock="Right"
-                        Content="Open Folder"
+                        Content="Open in Explorer"
                         FontSize="11"
                         Padding="8,3"
                         Cursor="Hand"
@@ -61,6 +61,31 @@
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" />
             </DockPanel>
+
+            <Border x:Name="SearchBorder"
+                    CornerRadius="8"
+                    Background="#18FFFFFF"
+                    BorderBrush="#24FFFFFF"
+                    BorderThickness="1"
+                    Padding="8,4"
+                    Margin="2,0,2,8">
+                <Grid>
+                    <TextBlock x:Name="SearchPlaceholder"
+                               Text="Search files or folders..."
+                               FontSize="11.5"
+                               Foreground="#FF8C93A4"
+                               VerticalAlignment="Center"
+                               IsHitTestVisible="False" />
+                    <TextBox x:Name="SearchBox"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             FontSize="11.5"
+                             Foreground="#FFF4F6FA"
+                             CaretBrush="#FFF4F6FA"
+                             VerticalAlignment="Center"
+                             TextChanged="SearchBox_TextChanged" />
+                </Grid>
+            </Border>
 
             <Border x:Name="HeaderDivider" Height="1" Background="#20FFFFFF" Margin="2,0,2,6" />
 

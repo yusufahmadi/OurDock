@@ -62,13 +62,12 @@
                                 HorizontalAlignment="Center"
                                 Cursor="Hand"
                                 MouseLeftButtonUp="BluetoothExpand_Click">
-                            <TextBlock x:Name="BtTileIcon"
-                                       Text="ᛒ"
-                                       FontSize="15"
-                                       FontWeight="Bold"
-                                       Foreground="White"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" />
+                            <Path x:Name="BtTileIcon"
+                                  Data="M 6,1 L 6,13 M 6,1 L 10.5,4.2 L 2.2,9.8 M 6,13 L 10.5,9.8 L 2.2,4.2"
+                                  Width="13" Height="14"
+                                  Stroke="White" StrokeThickness="1.45"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <TextBlock x:Name="BtLabelText"
                                    Text="Bluetooth"

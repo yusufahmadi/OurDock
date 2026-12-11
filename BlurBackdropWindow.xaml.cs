@@ -168,4 +168,90 @@ public partial class BlurBackdropWindow : Window
         IntPtr rgn = Win32.CreateRoundRectRgn(0, 0, w + 1, h + 1, ellipse, ellipse);
         Win32.SetWindowRgn(_hwnd, rgn, true);
     }
+
+    public void SyncToElements(
+        Window ownerWindow,
+        IntPtr ownerHwnd,
+        IReadOnlyList<(FrameworkElement Element, double CornerRadiusDip)> elements)
+    {
+        if (!UsesBlurWindow(_currentStyle) ||
+            !ownerWindow.IsVisible ||
+            ownerHwnd == IntPtr.Zero)
+        {
+            if (IsVisible) Hide();
+            return;
+        }
+
+        var source = PresentationSource.FromVisual(ownerWindow);
+        if (source?.CompositionTarget is null)
+        {
+            if (IsVisible) Hide();
+            return;
+        }
+
+        var toDevice = source.CompositionTarget.TransformToDevice;
+        var rects = new List<(int X, int Y, int W, int H, int Ellipse)>();
+
+        foreach (var (el, radiusDip) in elements)
+        {
+            if (!el.IsVisible || el.ActualWidth <= 0 || el.ActualHeight <= 0)
+                continue;
+
+            var tl = el.PointToScreen(new System.Windows.Point(0, 0));
+            var devSize = toDevice.Transform(new System.Windows.Point(el.ActualWidth, el.ActualHeight));
+            var devRadius = toDevice.Transform(new System.Windows.Point(radiusDip, radiusDip));
+
+            int ex = (int)Math.Round(tl.X);
+            int ey = (int)Math.Round(tl.Y);
+            int ew = Math.Max(1, (int)Math.Round(devSize.X));
+            int eh = Math.Max(1, (int)Math.Round(devSize.Y));
+            int ell = radiusDip <= 0 ? 0 : Math.Max(4, (int)Math.Round(devRadius.X * 2));
+            rects.Add((ex, ey, ew, eh, ell));
+        }
+
+        if (rects.Count == 0)
+        {
+            if (IsVisible) Hide();
+            return;
+        }
+
+        if (!IsVisible)
+        {
+            Left = -10000;
+            Top = -10000;
+            Show();
+        }
+
+        if (_hwnd == IntPtr.Zero)
+            _hwnd = new WindowInteropHelper(this).Handle;
+
+        int minX = rects.Min(r => r.X);
+        int minY = rects.Min(r => r.Y);
+        int maxX = rects.Max(r => r.X + r.W);
+        int maxY = rects.Max(r => r.Y + r.H);
+        int totalW = Math.Max(1, maxX - minX);
+        int totalH = Math.Max(1, maxY - minY);
+
+        Win32.SetWindowPos(
+            _hwnd,
+            ownerHwnd,
+            minX,
+            minY,
+            totalW,
+            totalH,
+            Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
+
+        IntPtr combined = Win32.CreateRectRgn(0, 0, 0, 0);
+        foreach (var r in rects)
+        {
+            int rx = r.X - minX;
+            int ry = r.Y - minY;
+            IntPtr part = r.Ellipse <= 0
+                ? Win32.CreateRectRgn(rx, ry, rx + r.W, ry + r.H)
+                : Win32.CreateRoundRectRgn(rx, ry, rx + r.W + 1, ry + r.H + 1, r.Ellipse, r.Ellipse);
+            Win32.CombineRgn(combined, combined, part, Win32.RGN_OR);
+            Win32.DeleteObject(part);
+        }
+        Win32.SetWindowRgn(_hwnd, combined, true);
+    }
 }

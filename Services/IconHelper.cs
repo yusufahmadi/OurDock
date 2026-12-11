@@ -64,6 +64,19 @@ public static class IconHelper
             icon = ExtractFromFile(exePath);
         }
 
+        if (Cache.Count > 256)
+        {
+            foreach (var key in Cache.Keys)
+            {
+                if (key.StartsWith("hwnd:", StringComparison.Ordinal) &&
+                    long.TryParse(key.AsSpan(5), out long rawHwnd) &&
+                    !Win32.IsWindow((IntPtr)rawHwnd))
+                {
+                    Cache.TryRemove(key, out _);
+                }
+            }
+        }
+
         if (icon is not null)
         {
             if (hwndCacheKey is not null)
@@ -96,18 +109,25 @@ public static class IconHelper
                 return null;
 
             string? aumid = null;
-            var key = Win32.PKEY_AppUserModel_ID;
-            if (store.GetValue(ref key, out var pv) == 0)
+            try
             {
-                try
+                var key = Win32.PKEY_AppUserModel_ID;
+                if (store.GetValue(ref key, out var pv) == 0)
                 {
-                    if (pv.vt == 31 && pv.ptr1 != IntPtr.Zero) // VT_LPWSTR
-                        aumid = System.Runtime.InteropServices.Marshal.PtrToStringUni(pv.ptr1);
+                    try
+                    {
+                        if (pv.vt == 31 && pv.ptr1 != IntPtr.Zero) // VT_LPWSTR
+                            aumid = System.Runtime.InteropServices.Marshal.PtrToStringUni(pv.ptr1);
+                    }
+                    finally
+                    {
+                        Win32.PropVariantClear(ref pv);
+                    }
                 }
-                finally
-                {
-                    Win32.PropVariantClear(ref pv);
-                }
+            }
+            finally
+            {
+                System.Runtime.InteropServices.Marshal.ReleaseComObject(store);
             }
 
             if (string.IsNullOrWhiteSpace(aumid))
@@ -136,27 +156,34 @@ public static class IconHelper
             if (Win32.SHCreateItemFromParsingName(parsingName, IntPtr.Zero, ref factoryGuid, out var factory) != 0 || factory is null)
                 return null;
 
-            int hr = factory.GetImage(
-                new Win32.SIZE { cx = size, cy = size },
-                Win32.SIIGBF.SIIGBF_ICONONLY | Win32.SIIGBF.SIIGBF_BIGGERSIZEOK,
-                out IntPtr hBitmap);
-
-            if (hr != 0 || hBitmap == IntPtr.Zero)
-                return null;
-
             try
             {
-                var source = Imaging.CreateBitmapSourceFromHBitmap(
-                    hBitmap,
-                    IntPtr.Zero,
-                    Int32Rect.Empty,
-                    BitmapSizeOptions.FromEmptyOptions());
-                source.Freeze();
-                return source;
+                int hr = factory.GetImage(
+                    new Win32.SIZE { cx = size, cy = size },
+                    Win32.SIIGBF.SIIGBF_ICONONLY | Win32.SIIGBF.SIIGBF_BIGGERSIZEOK,
+                    out IntPtr hBitmap);
+
+                if (hr != 0 || hBitmap == IntPtr.Zero)
+                    return null;
+
+                try
+                {
+                    var source = Imaging.CreateBitmapSourceFromHBitmap(
+                        hBitmap,
+                        IntPtr.Zero,
+                        Int32Rect.Empty,
+                        BitmapSizeOptions.FromEmptyOptions());
+                    source.Freeze();
+                    return source;
+                }
+                finally
+                {
+                    Win32.DeleteObject(hBitmap);
+                }
             }
             finally
             {
-                Win32.DeleteObject(hBitmap);
+                System.Runtime.InteropServices.Marshal.ReleaseComObject(factory);
             }
         }
         catch

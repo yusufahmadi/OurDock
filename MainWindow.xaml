@@ -16,6 +16,7 @@
         AllowDrop="True"
         Drop="Dock_Drop"
         DragOver="Dock_DragOver"
+        PreviewMouseWheel="Dock_PreviewMouseWheel"
         MouseRightButtonUp="Dock_RightClick"
         Loaded="Window_Loaded"
         Closing="Window_Closing">
@@ -98,7 +99,7 @@
                         CornerRadius="{Binding DataContext.TileCornerRadius, RelativeSource={RelativeSource AncestorType=Window}}"
                         Background="{Binding DataContext.TileBackgroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                         BorderBrush="Transparent"
-                        BorderThickness="1.5"
+                        BorderThickness="1"
                         RenderTransformOrigin="0.5,0.5">
                     <Border.Style>
                         <Style TargetType="Border">
@@ -153,24 +154,32 @@
                     </Grid>
                 </Border>
 
-                <!-- Running / Active dot indicator -->
-                <Ellipse Grid.Row="1"
-                         HorizontalAlignment="Center"
-                         VerticalAlignment="Bottom"
-                         Width="4"
-                         Height="4"
-                         Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
-                    <Ellipse.Style>
-                        <Style TargetType="Ellipse">
-                            <Setter Property="Fill" Value="{Binding DataContext.RunningDotBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                    <Setter Property="Fill" Value="{Binding DataContext.ActiveDotBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Ellipse.Style>
-                </Ellipse>
+                <!-- Running / Active / Multi-Window Indicator -->
+                <StackPanel Grid.Row="1"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Bottom"
+                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
+                    <Border Height="3.5" CornerRadius="1.75">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Width" Value="4" />
+                                <Setter Property="Background" Value="{Binding DataContext.RunningDotBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                        <Setter Property="Width" Value="12" />
+                                        <Setter Property="Background" Value="{Binding DataContext.ActiveDotBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                    </Border>
+                    <Ellipse Width="3.5"
+                             Height="3.5"
+                             Margin="2.5,0,0,0"
+                             Fill="{Binding DataContext.RunningDotBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                             Visibility="{Binding HasMultipleWindows, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
             </Grid>
         </DataTemplate>
     </Window.Resources>
@@ -211,7 +220,7 @@
                                 CornerRadius="{Binding TileCornerRadius}"
                                 Background="{Binding TileBackgroundBrush}"
                                 BorderBrush="Transparent"
-                                BorderThickness="1.5"
+                                BorderThickness="1"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <TransformGroup>
@@ -277,7 +286,7 @@
                                 CornerRadius="{Binding TileCornerRadius}"
                                 Background="{Binding TileBackgroundBrush}"
                                 BorderBrush="Transparent"
-                                BorderThickness="1.5"
+                                BorderThickness="1"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <TransformGroup>
@@ -344,7 +353,7 @@
                                 CornerRadius="{Binding TileCornerRadius}"
                                 Background="{Binding TileBackgroundBrush}"
                                 BorderBrush="Transparent"
-                                BorderThickness="1.5"
+                                BorderThickness="1"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <TransformGroup>
@@ -411,7 +420,7 @@
                                 CornerRadius="{Binding TileCornerRadius}"
                                 Background="{Binding TileBackgroundBrush}"
                                 BorderBrush="Transparent"
-                                BorderThickness="1.5"
+                                BorderThickness="1"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <TransformGroup>

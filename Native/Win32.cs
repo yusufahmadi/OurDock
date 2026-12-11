@@ -286,6 +286,14 @@ internal static class Win32
     [DllImport("gdi32.dll")]
     public static extern IntPtr CreateRoundRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect, int nWidthEllipse, int nHeightEllipse);
 
+    public const int RGN_OR = 2;
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr CreateRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect);
+
+    [DllImport("gdi32.dll")]
+    public static extern int CombineRgn(IntPtr hrgnDest, IntPtr hrgnSrc1, IntPtr hrgnSrc2, int fnCombineMode);
+
     public const byte VK_MEDIA_NEXT_TRACK = 0xB0;
     public const byte VK_MEDIA_PREV_TRACK = 0xB1;
     public const byte VK_MEDIA_PLAY_PAUSE = 0xB3;

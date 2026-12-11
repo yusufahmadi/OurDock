@@ -60,6 +60,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _isWaveRendering;
     private bool _isWaveHovering;
     private System.Windows.Point _waveCursorPos;
+    private DateTime _lastWaveFrameUtc = DateTime.MinValue;
     private DateTime _hideGraceUntil = DateTime.MinValue;
     private string _lastScreenDevice = string.Empty;
     private System.Windows.Point _dragStartPoint;
@@ -300,27 +301,29 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void ApplyDockDimensionsAndOpacity()
     {
         TileSize = Math.Clamp(_config.IconSize, 20, 64);
-        ImageSize = Math.Max(14, Math.Round(TileSize * 0.78));
+        ImageSize = _config.CleanIconStyle
+            ? Math.Max(14, Math.Floor(TileSize - Math.Max(4, TileSize * 0.12)))
+            : Math.Max(14, Math.Round(TileSize * 0.78));
 
         double tileRadius = Math.Clamp(TileSize * 0.25, 6, 16);
         TileCornerRadius = new CornerRadius(tileRadius);
 
         double pillRadius = BlurBackdropWindow.UsesBlurWindow(_config.BackdropStyle)
-            ? 8
+            ? (_config.CleanIconStyle ? Math.Clamp(TileSize * 0.36, 10, 20) : 8)
             : Math.Clamp(TileSize * 0.44, 12, 24);
         PillCornerRadius = new CornerRadius(pillRadius);
         PillOuterCornerRadius = new CornerRadius(pillRadius + 1);
 
-        double padH = TileSize < 30 ? 8 : 12;
-        double padV = TileSize < 30 ? 5 : 7;
+        double padH = _config.CleanIconStyle ? (TileSize < 30 ? 7 : 10) : (TileSize < 30 ? 8 : 12);
+        double padV = _config.CleanIconStyle ? (TileSize < 30 ? 4 : 5) : (TileSize < 30 ? 5 : 7);
         bool isVertical = _config.Position is DockPosition.Left or DockPosition.Right;
 
         DockOrientation = isVertical ? Orientation.Vertical : Orientation.Horizontal;
         PillPadding = isVertical
             ? new Thickness(padV, padH, padV, padH)
-            : new Thickness(padH, padV, padH, Math.Max(3, padV - 2));
+            : new Thickness(padH, padV, padH, Math.Max(2, padV - 2));
 
-        double itemGap = TileSize < 30 ? 3 : 5;
+        double itemGap = _config.CleanIconStyle ? (TileSize < 30 ? 2.5 : 3.5) : (TileSize < 30 ? 3 : 5);
         ItemMargin = isVertical
             ? new Thickness(2, itemGap, 2, itemGap)
             : new Thickness(itemGap, 3, itemGap, 1);
@@ -359,7 +362,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         };
 
         var palette = DockSkinService.GetPalette(_config.DockSkin);
-        AccentService.Apply(_config.AccentColor);
+        AccentService.ApplyFromConfig(_config);
+        if (!string.IsNullOrWhiteSpace(_config.UiFontFamily))
+            FontFamily = new System.Windows.Media.FontFamily(_config.UiFontFamily);
 
         double rawAlpha = Math.Clamp(_config.DockOpacity, 0.25, 1.0);
         Color pillColor;
@@ -381,7 +386,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         else
             DockPill.Background = new SolidColorBrush(pillColor);
 
-        TileBackgroundBrush = CreateFrozenBrush(palette.TileBackgroundColor);
+        TileBackgroundBrush = _config.CleanIconStyle
+            ? System.Windows.Media.Brushes.Transparent
+            : CreateFrozenBrush(palette.TileBackgroundColor);
         SeparatorBrush = CreateFrozenBrush(palette.SeparatorColor);
         DockOuterBorderBrush = CreateFrozenBrush(palette.OuterRimColor);
         DockBorderBrush = CreateFrozenBrush(palette.PillBorderColor);
@@ -1055,9 +1062,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void OverflowButton_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
+        CycleOverflowPage(1);
+    }
+
+    private void Dock_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_overflowTotalPages <= 1) return;
+        int step = e.Delta < 0 ? 1 : -1;
+        CycleOverflowPage(step);
+        e.Handled = true;
+    }
+
+    private void CycleOverflowPage(int step)
+    {
         if (_overflowTotalPages <= 1) return;
 
-        _overflowPage = (_overflowPage + 1) % _overflowTotalPages;
+        _overflowPage = (_overflowPage + step + _overflowTotalPages) % _overflowTotalPages;
         bool changed = false;
         var screen = ResolveTargetScreen();
         ApplyOverflowSplit(screen, ref changed);
@@ -1295,7 +1315,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 if (FindIconHost(container) is { } scaleHost)
                 {
                     var (lx, ly) = GetLiftVector(6);
-                    AnimateHost(scaleHost, 1.32, lx, ly, 160, new CubicEase { EasingMode = EasingMode.EaseOut });
+                    AnimateHost(scaleHost, 1.28, lx, ly, 190, new QuinticEase { EasingMode = EasingMode.EaseOut });
                 }
                 break;
 
@@ -1333,7 +1353,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (FindIconHost(container) is { } host)
         {
-            AnimateHost(host, 1.0, 0, 0, 150, new CubicEase { EasingMode = EasingMode.EaseOut });
+            AnimateHost(host, 1.0, 0, 0, 210, new QuinticEase { EasingMode = EasingMode.EaseOut });
             if (_config.AnimationStyle == DockAnimationStyle.GlowLift)
                 SetGlowState(host, false);
         }
@@ -1350,6 +1370,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (!_isWaveRendering)
         {
             _isWaveRendering = true;
+            _lastWaveFrameUtc = DateTime.UtcNow;
             CompositionTarget.Rendering += OnWaveRendering;
         }
     }
@@ -1378,9 +1399,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         bool isVertical = _config.Position is DockPosition.Left or DockPosition.Right;
-        double radius = Math.Max(38, TileSize * 1.65);
+        double radius = Math.Max(40, TileSize * 1.75);
         double twoSigmaSq = 2.0 * radius * radius;
-        const double lerp = 0.28;
+        var now = DateTime.UtcNow;
+        double dt = _lastWaveFrameUtc == DateTime.MinValue
+            ? 0.016
+            : Math.Clamp((now - _lastWaveFrameUtc).TotalSeconds, 0.001, 0.05);
+        _lastWaveFrameUtc = now;
+        double lerp = 1.0 - Math.Exp(-14.0 * dt);
         bool anyMoving = false;
 
         foreach (var host in hosts)
@@ -1401,7 +1427,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 var center = host.TransformToAncestor(DockPill).Transform(
                     new System.Windows.Point(host.ActualWidth / 2.0, host.ActualHeight / 2.0));
-                double dist = isVertical ? (_waveCursorPos.Y - center.Y) : (_waveCursorPos.X - center.X);
+                double restX = center.X - translate.X;
+                double restY = center.Y - translate.Y;
+                double dist = isVertical ? (_waveCursorPos.Y - restY) : (_waveCursorPos.X - restX);
                 double factor = Math.Exp(-(dist * dist) / twoSigmaSq);
                 if (factor < 0.01) factor = 0;
 
@@ -1740,7 +1768,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (!item.IsFolder && !string.IsNullOrWhiteSpace(item.ExecutablePath))
         {
-            menu.AddItem("Run as administrator", () => LaunchItem(item, asAdmin: true));
+            menu.AddItem("Run as admin", () => LaunchItem(item, asAdmin: true));
         }
 
         if (item.IsPinned)
@@ -1754,12 +1782,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (item.IsRunning && item.WindowHandle != IntPtr.Zero)
         {
-            menu.AddItem($"Quit {item.Name}", () => Win32.PostMessage(item.WindowHandle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero));
-
+            menu.AddSeparator();
             if (_config.ShowEndTaskInMenu)
             {
-                menu.AddItem("End task", () => EndTask(item.WindowHandle), isDestructive: true);
+                menu.AddItem("Kill Task", () => EndTask(item.WindowHandle), isDestructive: true);
             }
+            menu.AddItem("Exit", () => Win32.PostMessage(item.WindowHandle, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero));
         }
 
         ShowDockMenuWindow(menu);

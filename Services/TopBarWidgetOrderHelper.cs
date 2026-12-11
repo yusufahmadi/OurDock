@@ -11,6 +11,7 @@ public static class TopBarWidgetOrderHelper
         "Profile",
         "SystemStats",
         "Spotlight",
+        "Timer",
         "Media",
         "Clock"
     ];

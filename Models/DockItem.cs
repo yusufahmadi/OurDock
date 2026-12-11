@@ -121,7 +121,13 @@ public enum AccentColor
     Emerald = 2,
     Cyan = 3,
     Rose = 4,
-    Amber = 5
+    Amber = 5,
+    Indigo = 6,
+    Coral = 7,
+    Teal = 8,
+    Yellow = 9,
+    Magenta = 10,
+    Custom = 99
 }
 
 public enum DockSkin
@@ -137,7 +143,11 @@ public enum DockSkin
     SakuraRose = 8,
     CatppuccinMocha = 9,
     Dracula = 10,
-    SolarizedDark = 11
+    SolarizedDark = 11,
+    Transparent = 12,
+    DarkMode = 13,
+    LightMode = 14,
+    Cyberpunk = 15
 }
 
 public sealed class PinnedAppConfig
@@ -148,6 +158,30 @@ public sealed class PinnedAppConfig
     public string CustomIconPath { get; set; } = string.Empty;
     public bool IsSeparator { get; set; } = false;
     public bool IsFolder { get; set; } = false;
+}
+
+public sealed class LayoutPreset
+{
+    public string Name { get; set; } = string.Empty;
+    public bool ShowTopBar { get; set; } = true;
+    public TopBarStyle TopBarStyle { get; set; } = TopBarStyle.FloatingIslands;
+    public double TopBarHeight { get; set; } = 33;
+    public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Transparent;
+    public AutoHideMode AutoHideMode { get; set; } = AutoHideMode.Never;
+    public DockPosition Position { get; set; } = DockPosition.Bottom;
+    public DockSkin DockSkin { get; set; } = DockSkin.DarkGlass;
+    public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.Acrylic;
+    public AccentColor AccentColor { get; set; } = AccentColor.Blue;
+    public string CustomAccentHex { get; set; } = "#0A84FF";
+    public bool TintFromWallpaper { get; set; } = false;
+    public string UiFontFamily { get; set; } = "Segoe UI";
+    public double UiFontSize { get; set; } = 12.0;
+    public double IconSize { get; set; } = 40;
+    public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Center;
+    public TopBarMediaPosition TopBarMediaPosition { get; set; } = TopBarMediaPosition.Center;
+    public List<string> TopBarRightOrder { get; set; } = [];
+    public List<string> TopBarHiddenWidgets { get; set; } = [];
+    public Dictionary<string, TopBarWidgetZone> TopBarWidgetZones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class DockConfig
@@ -167,6 +201,7 @@ public sealed class DockConfig
     public bool ShowNotificationBadges { get; set; } = true;
     public bool BounceIconOnAttention { get; set; } = true;
     public bool ShowRecycleBin { get; set; } = true;
+    public bool CleanIconStyle { get; set; } = true;
     public string CustomAppLogoPath { get; set; } = string.Empty;
     public string CustomStartLogoPath { get; set; } = string.Empty;
     public DockAnimationStyle AnimationStyle { get; set; } = DockAnimationStyle.ScaleUp;
@@ -177,6 +212,10 @@ public sealed class DockConfig
     public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.Acrylic;
     public DockSkin DockSkin { get; set; } = DockSkin.DarkGlass;
     public AccentColor AccentColor { get; set; } = AccentColor.Blue;
+    public string CustomAccentHex { get; set; } = "#0A84FF";
+    public bool TintFromWallpaper { get; set; } = false;
+    public string UiFontFamily { get; set; } = "Segoe UI";
+    public double UiFontSize { get; set; } = 12.0;
     public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Transparent;
     public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Center;
     public TopBarMediaPosition TopBarMediaPosition { get; set; } = TopBarMediaPosition.Center;
@@ -193,10 +232,13 @@ public sealed class DockConfig
         "Profile",
         "SystemStats",
         "Spotlight",
+        "Timer",
         "Media",
         "Clock"
     ];
     public List<string> TopBarHiddenWidgets { get; set; } = [];
+    public List<string> RecentWallpapers { get; set; } = [];
+    public List<LayoutPreset> LayoutPresets { get; set; } = [];
     public Dictionary<string, TopBarWidgetZone> TopBarWidgetZones { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Clock"] = TopBarWidgetZone.Center,
@@ -315,8 +357,15 @@ public sealed class DockItem : INotifyPropertyChanged
     public List<OurDock.Services.RunningWindowInfo> RunningWindows
     {
         get => _runningWindows;
-        set { _runningWindows = value; OnPropertyChanged(); }
+        set
+        {
+            _runningWindows = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasMultipleWindows));
+        }
     }
+
+    public bool HasMultipleWindows => _runningWindows.Count > 1;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

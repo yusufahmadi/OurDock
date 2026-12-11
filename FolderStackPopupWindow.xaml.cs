@@ -20,6 +20,7 @@ namespace OurDock;
 public partial class FolderStackPopupWindow : Window
 {
     private readonly string _folderPath;
+    private readonly List<FileSystemInfo> _allEntries = [];
     private bool _isClosing;
 
     public FolderStackPopupWindow(string folderPath, string title, DockSkin skin)
@@ -53,15 +54,23 @@ public partial class FolderStackPopupWindow : Window
         OpenExplorerBtn.Background = new SolidColorBrush(isLight ? Color.FromRgb(0xE3, 0xE7, 0xEF) : Color.FromRgb(0x26, 0x2A, 0x36));
         OpenExplorerBtn.BorderBrush = new SolidColorBrush(isLight ? Color.FromRgb(0xCC, 0xD2, 0xDF) : Color.FromRgb(0x3A, 0x40, 0x50));
         OpenExplorerBtn.Foreground = primary;
+
+        SearchBorder.Background = new SolidColorBrush(isLight ? Color.FromArgb(0x14, 0x00, 0x00, 0x00) : Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
+        SearchBorder.BorderBrush = new SolidColorBrush(isLight ? Color.FromArgb(0x20, 0x00, 0x00, 0x00) : Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF));
+        SearchBox.Foreground = primary;
+        SearchBox.CaretBrush = primary;
+        SearchPlaceholder.Foreground = secondary;
     }
 
     private void PopulateEntries()
     {
+        _allEntries.Clear();
         ItemsListPanel.Children.Clear();
         if (!Directory.Exists(_folderPath))
         {
             EmptyStateText.Text = "Folder not found.";
             EmptyStateText.Visibility = Visibility.Visible;
+            SearchBorder.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -72,18 +81,54 @@ public partial class FolderStackPopupWindow : Window
                 .Where(e => (e.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0)
                 .OrderByDescending(e => e is DirectoryInfo)
                 .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
-                .Take(150)
+                .Take(200)
                 .ToList();
 
-            if (entries.Count == 0)
-            {
-                EmptyStateText.Visibility = Visibility.Visible;
-                return;
-            }
+            _allEntries.AddRange(entries);
+            SearchBorder.Visibility = _allEntries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            RenderEntries(string.Empty);
+        }
+        catch
+        {
+            EmptyStateText.Text = "Unable to read folder.";
+            EmptyStateText.Visibility = Visibility.Visible;
+            SearchBorder.Visibility = Visibility.Collapsed;
+        }
+    }
 
-            foreach (var entry in entries)
-            {
-                var row = new DockPanel();
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        string q = SearchBox.Text;
+        SearchPlaceholder.Visibility = string.IsNullOrEmpty(q) ? Visibility.Visible : Visibility.Collapsed;
+        RenderEntries(q.Trim());
+    }
+
+    private void RenderEntries(string filter)
+    {
+        ItemsListPanel.Children.Clear();
+
+        if (_allEntries.Count == 0)
+        {
+            EmptyStateText.Text = "This folder is empty.";
+            EmptyStateText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var filtered = string.IsNullOrEmpty(filter)
+            ? _allEntries
+            : _allEntries.Where(e => e.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        if (filtered.Count == 0)
+        {
+            EmptyStateText.Text = "No matching items.";
+            EmptyStateText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        EmptyStateText.Visibility = Visibility.Collapsed;
+        foreach (var entry in filtered)
+        {
+            var row = new DockPanel();
                 var iconSource = IconHelper.GetIconForPath(entry.FullName);
                 var img = new Image
                 {
@@ -134,12 +179,6 @@ public partial class FolderStackPopupWindow : Window
                 };
                 ItemsListPanel.Children.Add(btn);
             }
-        }
-        catch
-        {
-            EmptyStateText.Text = "Unable to read folder contents.";
-            EmptyStateText.Visibility = Visibility.Visible;
-        }
     }
 
     public void ShowNearAnchor(FrameworkElement anchor, Screen screen, DockPosition position)

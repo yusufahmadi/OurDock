@@ -15,7 +15,7 @@ public sealed record DockSkinPalette(
 public static class DockSkinService
 {
     public static bool IsLightSkin(DockSkin skin) =>
-        skin is DockSkin.LightFrosted or DockSkin.SakuraRose;
+        skin is DockSkin.LightFrosted or DockSkin.SakuraRose or DockSkin.LightMode;
 
     public static DockSkinPalette GetPalette(DockSkin skin) => skin switch
     {
@@ -117,6 +117,42 @@ public static class DockSkinService
             SeparatorColor: Color.FromArgb(0x42, 0x26, 0x8B, 0xD2),
             RunningDotColor: Color.FromArgb(0xB8, 0x93, 0xA1, 0xA1),
             ActiveDotColor: Color.FromRgb(0x2A, 0xA1, 0x98)),
+
+        DockSkin.Transparent => new DockSkinPalette(
+            PillBaseColor: Color.FromRgb(0x15, 0x18, 0x20),
+            PillBorderColor: Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF),
+            OuterRimColor: Color.FromArgb(0x18, 0x00, 0x00, 0x00),
+            TileBackgroundColor: Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF),
+            SeparatorColor: Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF),
+            RunningDotColor: Color.FromArgb(0xB8, 0xC0, 0xCE, 0xE0),
+            ActiveDotColor: Color.FromRgb(0x66, 0xD9, 0xFF)),
+
+        DockSkin.DarkMode => new DockSkinPalette(
+            PillBaseColor: Color.FromRgb(0x11, 0x13, 0x18),
+            PillBorderColor: Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF),
+            OuterRimColor: Color.FromArgb(0x38, 0x00, 0x00, 0x00),
+            TileBackgroundColor: Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF),
+            SeparatorColor: Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF),
+            RunningDotColor: Color.FromArgb(0xC0, 0xF4, 0xF6, 0xFA),
+            ActiveDotColor: Color.FromRgb(0x0A, 0x84, 0xFF)),
+
+        DockSkin.LightMode => new DockSkinPalette(
+            PillBaseColor: Color.FromRgb(0xF2, 0xF4, 0xF8),
+            PillBorderColor: Color.FromArgb(0x30, 0x00, 0x00, 0x00),
+            OuterRimColor: Color.FromArgb(0x22, 0x00, 0x00, 0x00),
+            TileBackgroundColor: Color.FromArgb(0x14, 0x00, 0x00, 0x00),
+            SeparatorColor: Color.FromArgb(0x28, 0x00, 0x00, 0x00),
+            RunningDotColor: Color.FromArgb(0x90, 0x18, 0x1A, 0x20),
+            ActiveDotColor: Color.FromRgb(0x0A, 0x84, 0xFF)),
+
+        DockSkin.Cyberpunk => new DockSkinPalette(
+            PillBaseColor: Color.FromRgb(0x0E, 0x0B, 0x1A),
+            PillBorderColor: Color.FromArgb(0x88, 0xFC, 0xEE, 0x0A),
+            OuterRimColor: Color.FromArgb(0x40, 0xFF, 0x2A, 0x85),
+            TileBackgroundColor: Color.FromArgb(0x26, 0xFF, 0x2A, 0x85),
+            SeparatorColor: Color.FromArgb(0x58, 0x00, 0xF0, 0xFF),
+            RunningDotColor: Color.FromArgb(0xCC, 0x00, 0xF0, 0xFF),
+            ActiveDotColor: Color.FromRgb(0xFC, 0xEE, 0x0A)),
 
         DockSkin.DarkGlass or _ => new DockSkinPalette(
             PillBaseColor: Color.FromRgb(0x1A, 0x1C, 0x23),

@@ -19,6 +19,7 @@ public sealed record MediaNowPlaying(
 
 public static class MediaSessionService
 {
+    private static GlobalSystemMediaTransportControlsSessionManager? _sessionManager;
     private static string _lastThumbKey = string.Empty;
     private static ImageSource? _lastThumbImage;
 
@@ -26,8 +27,8 @@ public static class MediaSessionService
     {
         try
         {
-            var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-            var session = manager?.GetCurrentSession();
+            _sessionManager ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            var session = _sessionManager?.GetCurrentSession();
             if (session is null)
                 return new MediaNowPlaying(false, false, string.Empty, string.Empty);
 
@@ -85,6 +86,7 @@ public static class MediaSessionService
         }
         catch
         {
+            _sessionManager = null;
             return new MediaNowPlaying(false, false, string.Empty, string.Empty);
         }
     }

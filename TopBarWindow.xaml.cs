@@ -41,6 +41,39 @@ public partial class TopBarWindow : Window
     private IntPtr _mouseHookHandle = IntPtr.Zero;
     private Win32.LowLevelMouseProc? _mouseHookProc;
     private Win32.RECT _activeAnchorScreenRect;
+    private BlurBackdropWindow? _backdropWindow;
+    private int _lastCpuPct = -1;
+    private int _lastRamPct = -1;
+    private IntPtr _lastFgHwnd = new(-1);
+    private bool? _lastMediaPlaying;
+
+    private static readonly SolidColorBrush BrushGreen = CreateFrozenBrush(Color.FromRgb(0x34, 0xD3, 0x99));
+    private static readonly SolidColorBrush BrushYellow = CreateFrozenBrush(Color.FromRgb(0xFA, 0xCC, 0x15));
+    private static readonly SolidColorBrush BrushRed = CreateFrozenBrush(Color.FromRgb(0xF8, 0x71, 0x71));
+    private static readonly SolidColorBrush BrushWifiDim = CreateFrozenBrush(Color.FromRgb(0x9A, 0xA2, 0xB2));
+    private static readonly System.Windows.Media.Geometry PlayGeo = CreateFrozenGeometry("M 2,1.5 L 8.5,5 L 2,8.5 Z");
+    private static readonly System.Windows.Media.Geometry PauseGeo = CreateFrozenGeometry("M 2,1.5 L 4,1.5 L 4,8.5 L 2,8.5 Z M 6,1.5 L 8,1.5 L 8,8.5 L 6,8.5 Z");
+
+    private static SolidColorBrush CreateFrozenBrush(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+
+    private static System.Windows.Media.Geometry CreateFrozenGeometry(string pathData)
+    {
+        var g = System.Windows.Media.Geometry.Parse(pathData);
+        g.Freeze();
+        return g;
+    }
+
+    private static SolidColorBrush GetUsageBrush(int pct) => pct switch
+    {
+        < 55 => BrushGreen,
+        < 80 => BrushYellow,
+        _ => BrushRed
+    };
 
     public event Action? PreferencesRequested;
     public event Action? RestartRequested;
@@ -52,11 +85,21 @@ public partial class TopBarWindow : Window
     public TopBarWindow()
     {
         InitializeComponent();
-        Closed += (_, _) => UninstallOutsideClickHook();
+        SizeChanged += (_, _) => SyncBackdrop();
+        LocationChanged += (_, _) => SyncBackdrop();
+        IsVisibleChanged += (_, _) => SyncBackdrop();
+        Closed += (_, _) =>
+        {
+            UninstallOutsideClickHook();
+            FocusTimerService.StateChanged -= OnFocusTimerStateChanged;
+            _backdropWindow?.Close();
+            _backdropWindow = null;
+        };
 
         _rightWidgetsByKey = new Dictionary<string, FrameworkElement>(StringComparer.OrdinalIgnoreCase)
         {
             ["Media"] = MediaPill,
+            ["Timer"] = TimerPill,
             ["SystemStats"] = StatsPill,
             ["Battery"] = BatteryPill,
             ["Wifi"] = WifiPill,
@@ -106,7 +149,7 @@ public partial class TopBarWindow : Window
 
         FrameworkElement[] hoverPopupPills =
         [
-            MediaPill, StatsPill, BatteryPill, WifiPill,
+            MediaPill, TimerPill, StatsPill, BatteryPill, WifiPill,
             TrayBtn, ControlCenterBtn, ClockPill, ProfileBtn
         ];
         foreach (var pill in hoverPopupPills)
@@ -114,6 +157,9 @@ public partial class TopBarWindow : Window
             pill.MouseEnter += PopupPill_MouseEnter;
             pill.MouseLeave += PopupPill_MouseLeave;
         }
+
+        FocusTimerService.StateChanged += OnFocusTimerStateChanged;
+        UpdateTimerPillText();
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -131,6 +177,19 @@ public partial class TopBarWindow : Window
     {
         bool styleChanged = _lastAppliedStyle.HasValue && _lastAppliedStyle.Value != config.TopBarStyle;
         _config = config;
+        if (!string.IsNullOrWhiteSpace(config.UiFontFamily))
+            FontFamily = new System.Windows.Media.FontFamily(config.UiFontFamily);
+        double fs = Math.Clamp(config.UiFontSize, 10, 16);
+        FontSize = fs;
+        ActiveAppText.FontSize = fs;
+        RightClockText.FontSize = fs;
+        MediaTrackText.FontSize = Math.Max(10, fs - 0.5);
+        CpuStatsText.FontSize = Math.Max(10, fs - 0.5);
+        RamStatsText.FontSize = Math.Max(10, fs - 0.5);
+        WifiText.FontSize = Math.Max(10, fs - 0.5);
+        BatteryText.FontSize = Math.Max(10, fs - 0.5);
+        TimerPillText.FontSize = Math.Max(10, fs - 0.5);
+        NetSpeedStatsText.FontSize = Math.Max(9, fs - 2.0);
         _mainDockHwnd = mainDockHwnd;
         _targetScreen = targetScreen;
 
@@ -145,6 +204,7 @@ public partial class TopBarWindow : Window
         PositionOnScreen(animateHeight: styleChanged);
         UpdateClockText();
         _lastAppliedStyle = config.TopBarStyle;
+        Dispatcher.BeginInvoke(SyncBackdrop, DispatcherPriority.Loaded);
     }
 
     public static TopBarWidgetZone GetWidgetZone(DockConfig config, string key)
@@ -185,10 +245,11 @@ public partial class TopBarWindow : Window
     {
         if (IsWidgetHidden("Media"))
             MediaPill.Visibility = Visibility.Collapsed;
+        TimerPill.Visibility = IsWidgetHidden("Timer") ? Visibility.Collapsed : Visibility.Visible;
         StatsPill.Visibility = IsWidgetHidden("SystemStats") ? Visibility.Collapsed : Visibility.Visible;
         WifiPill.Visibility = IsWidgetHidden("Wifi") ? Visibility.Collapsed : Visibility.Visible;
         SpotlightBtn.Visibility = IsWidgetHidden("Spotlight") ? Visibility.Collapsed : Visibility.Visible;
-        TrayBtn.Visibility = (config.SystemTrayMode == SystemTrayMode.Disabled || IsWidgetHidden("SystemTray"))
+        TrayBtn.Visibility = IsWidgetHidden("SystemTray")
             ? Visibility.Collapsed
             : Visibility.Visible;
         ControlCenterBtn.Visibility = IsWidgetHidden("ControlCenter") ? Visibility.Collapsed : Visibility.Visible;
@@ -199,14 +260,9 @@ public partial class TopBarWindow : Window
     }
 
     private TopBarTheme GetEffectivePopupTheme()
-    {
-        if (_config.TopBarTheme != TopBarTheme.MatchDockSkin)
-            return _config.TopBarTheme;
-
-        return DockSkinService.IsLightSkin(_config.DockSkin)
+        => DockSkinService.IsLightSkin(_config.DockSkin)
             ? TopBarTheme.Light
             : TopBarTheme.Dark;
-    }
 
     private void UpdateClockText()
     {
@@ -222,54 +278,31 @@ public partial class TopBarWindow : Window
         SolidColorBrush primary;
         SolidColorBrush secondary;
 
-        switch (config.TopBarTheme)
+        var palette = DockSkinService.GetPalette(config.DockSkin);
+        bool isLightSkin = DockSkinService.IsLightSkin(config.DockSkin);
+        bool usesBlur = BlurBackdropWindow.UsesBlurWindow(config.BackdropStyle) && config.TopBarStyle != TopBarStyle.CornerWings;
+        if (config.BackdropStyle == BackdropStyle.None)
         {
-            case TopBarTheme.Light:
-                barBg = new SolidColorBrush(Color.FromArgb(0xF0, 0xF2, 0xF4, 0xF8));
-                barBorder = new SolidColorBrush(Color.FromArgb(0x22, 0x00, 0x00, 0x00));
-                pillBg = new SolidColorBrush(Color.FromArgb(0x14, 0x00, 0x00, 0x00));
-                dividerBg = new SolidColorBrush(Color.FromArgb(0x28, 0x00, 0x00, 0x00));
-                primary = new SolidColorBrush(Color.FromRgb(0x18, 0x1A, 0x20));
-                secondary = new SolidColorBrush(Color.FromRgb(0x4A, 0x51, 0x62));
-                break;
-
-            case TopBarTheme.Dark:
-                barBg = new SolidColorBrush(Color.FromArgb(0xFA, 0x11, 0x13, 0x18));
-                barBorder = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
-                pillBg = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
-                dividerBg = new SolidColorBrush(Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
-                primary = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
-                secondary = new SolidColorBrush(Color.FromRgb(0xB8, 0xC0, 0xCE));
-                break;
-
-            case TopBarTheme.MatchDockSkin:
-                var palette = DockSkinService.GetPalette(config.DockSkin);
-                bool isLightSkin = DockSkinService.IsLightSkin(config.DockSkin);
-                byte skinAlpha = (byte)(Math.Clamp(config.DockOpacity, 0.25, 1.0) * (isLightSkin ? 240 : 215));
-                barBg = new SolidColorBrush(Color.FromArgb(
-                    skinAlpha, palette.PillBaseColor.R, palette.PillBaseColor.G, palette.PillBaseColor.B));
-                barBorder = new SolidColorBrush(palette.PillBorderColor);
-                pillBg = new SolidColorBrush(palette.TileBackgroundColor);
-                dividerBg = new SolidColorBrush(palette.SeparatorColor);
-                primary = isLightSkin
-                    ? new SolidColorBrush(Color.FromRgb(0x18, 0x1A, 0x20))
-                    : new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
-                secondary = isLightSkin
-                    ? new SolidColorBrush(Color.FromRgb(0x4A, 0x51, 0x62))
-                    : new SolidColorBrush(palette.RunningDotColor);
-                break;
-
-            case TopBarTheme.Transparent:
-            default:
-                byte alpha = (byte)(Math.Clamp(config.DockOpacity, 0.25, 1.0) * 190);
-                barBg = new SolidColorBrush(Color.FromArgb(alpha, 0x15, 0x18, 0x20));
-                barBorder = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
-                pillBg = new SolidColorBrush(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF));
-                dividerBg = new SolidColorBrush(Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
-                primary = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
-                secondary = new SolidColorBrush(Color.FromRgb(0xB8, 0xC0, 0xCE));
-                break;
+            barBg = new SolidColorBrush(Colors.Transparent);
         }
+        else
+        {
+            double maxAlpha = usesBlur
+                ? (isLightSkin ? 175 : 155)
+                : (config.DockSkin == DockSkin.Transparent ? 145 : (isLightSkin ? 240 : 215));
+            byte skinAlpha = (byte)(Math.Clamp(config.DockOpacity, 0.25, 1.0) * maxAlpha);
+            barBg = new SolidColorBrush(Color.FromArgb(
+                skinAlpha, palette.PillBaseColor.R, palette.PillBaseColor.G, palette.PillBaseColor.B));
+        }
+        barBorder = new SolidColorBrush(palette.PillBorderColor);
+        pillBg = new SolidColorBrush(palette.TileBackgroundColor);
+        dividerBg = new SolidColorBrush(palette.SeparatorColor);
+        primary = isLightSkin
+            ? new SolidColorBrush(Color.FromRgb(0x18, 0x1A, 0x20))
+            : new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
+        secondary = isLightSkin
+            ? new SolidColorBrush(Color.FromRgb(0x4A, 0x51, 0x62))
+            : new SolidColorBrush(palette.RunningDotColor);
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         var dur = TimeSpan.FromMilliseconds(200);
@@ -303,7 +336,7 @@ public partial class TopBarWindow : Window
                 BarContainer.BorderThickness = new Thickness(0);
                 ApplyPadding(BarContainer, new Thickness(10, 0, 10, 2), animateTransition, dur, ease);
 
-                var notchBg = config.TopBarTheme == TopBarTheme.Light
+                var notchBg = isLightSkin
                     ? barBg
                     : new SolidColorBrush(Color.FromArgb(0xF2, 0x0A, 0x0C, 0x10));
                 ApplyCustomIsland(LeftIsland, LeftIslandTransform, barBg, barBorder,
@@ -362,6 +395,11 @@ public partial class TopBarWindow : Window
         }
 
         MediaPill.Background = pillBg;
+        TimerPill.Background = pillBg;
+        TimerIconPath.Stroke = primary;
+        TimerPillText.Foreground = FocusTimerService.IsRunning
+            ? new SolidColorBrush(Color.FromRgb(0x34, 0xD3, 0x99))
+            : primary;
         StatsPill.Background = pillBg;
         BatteryPill.Background = pillBg;
         WifiPill.Background = pillBg;
@@ -382,6 +420,40 @@ public partial class TopBarWindow : Window
         SpotlightBtn.Foreground = primary;
         TrayBtn.Foreground = primary;
         ControlCenterBtn.Foreground = primary;
+        SyncBackdrop();
+    }
+
+    private void SyncBackdrop()
+    {
+        if (_hwnd == IntPtr.Zero ||
+            !IsVisible ||
+            _config.TopBarStyle == TopBarStyle.CornerWings ||
+            !BlurBackdropWindow.UsesBlurWindow(_config.BackdropStyle))
+        {
+            if (_backdropWindow is { IsVisible: true })
+                _backdropWindow.Hide();
+            return;
+        }
+
+        _backdropWindow ??= new BlurBackdropWindow();
+        _backdropWindow.ApplyBackdrop(_config.BackdropStyle);
+
+        var targets = new List<(FrameworkElement Element, double CornerRadiusDip)>();
+        if (_config.TopBarStyle == TopBarStyle.FullWidth)
+        {
+            targets.Add((BarContainer, 0));
+        }
+        else
+        {
+            if (LeftIsland.Visibility == Visibility.Visible)
+                targets.Add((LeftIsland, LeftIsland.CornerRadius.TopLeft));
+            if (CenterIsland.Visibility == Visibility.Visible)
+                targets.Add((CenterIsland, CenterIsland.CornerRadius.TopLeft));
+            if (RightIsland.Visibility == Visibility.Visible)
+                targets.Add((RightIsland, RightIsland.CornerRadius.TopLeft));
+        }
+
+        _backdropWindow.SyncToElements(this, _hwnd, targets);
     }
 
     private void UpdateCornerWingsGeometry()
@@ -629,27 +701,39 @@ public partial class TopBarWindow : Window
         }
 
         ActiveAppText.Text = appInfo.AppName;
-        var appIcon = (!string.Equals(appInfo.AppName, "Desktop", StringComparison.OrdinalIgnoreCase) &&
-                       (appInfo.Hwnd != IntPtr.Zero || !string.IsNullOrWhiteSpace(appInfo.ExePath)))
-            ? IconHelper.GetIconForExecutable(appInfo.ExePath, appInfo.Hwnd)
-            : null;
-        if (appIcon is not null)
+        if (appInfo.Hwnd != _lastFgHwnd)
         {
-            ActiveAppIcon.Source = appIcon;
-            ActiveAppIcon.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            ActiveAppIcon.Visibility = Visibility.Collapsed;
+            _lastFgHwnd = appInfo.Hwnd;
+            var appIcon = (!string.Equals(appInfo.AppName, "Desktop", StringComparison.OrdinalIgnoreCase) &&
+                           (appInfo.Hwnd != IntPtr.Zero || !string.IsNullOrWhiteSpace(appInfo.ExePath)))
+                ? IconHelper.GetIconForExecutable(appInfo.ExePath, appInfo.Hwnd)
+                : null;
+            if (appIcon is not null)
+            {
+                ActiveAppIcon.Source = appIcon;
+                ActiveAppIcon.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                ActiveAppIcon.Visibility = Visibility.Collapsed;
+            }
         }
 
-        CpuDonutArc.Stroke = new SolidColorBrush(SystemStatusService.GetUsageColor(stats.CpuPercent));
-        CpuDonutArc.Data = SystemStatusService.BuildDonutArcGeometry(12, 2.0, stats.CpuPercent);
-        CpuStatsText.Text = $"CPU {stats.CpuPercent}%";
+        if (stats.CpuPercent != _lastCpuPct)
+        {
+            _lastCpuPct = stats.CpuPercent;
+            CpuDonutArc.Stroke = GetUsageBrush(stats.CpuPercent);
+            CpuDonutArc.Data = SystemStatusService.BuildDonutArcGeometry(12, 2.0, stats.CpuPercent);
+            CpuStatsText.Text = $"CPU {stats.CpuPercent}%";
+        }
 
-        RamDonutArc.Stroke = new SolidColorBrush(SystemStatusService.GetUsageColor(stats.RamPercent));
-        RamDonutArc.Data = SystemStatusService.BuildDonutArcGeometry(12, 2.0, stats.RamPercent);
-        RamStatsText.Text = $"RAM {stats.RamPercent}%";
+        if (stats.RamPercent != _lastRamPct)
+        {
+            _lastRamPct = stats.RamPercent;
+            RamDonutArc.Stroke = GetUsageBrush(stats.RamPercent);
+            RamDonutArc.Data = SystemStatusService.BuildDonutArcGeometry(12, 2.0, stats.RamPercent);
+            RamStatsText.Text = $"RAM {stats.RamPercent}%";
+        }
 
         _lastMediaAppId = media.SourceAppId;
         bool showMedia = media.HasSession && !IsWidgetHidden("Media");
@@ -660,10 +744,12 @@ public partial class TopBarWindow : Window
             UpdateRightWidgetMargins();
         }
 
-        MediaPlayPath.Data = System.Windows.Media.Geometry.Parse(
-            media.HasSession && media.IsPlaying
-                ? "M 2,1.5 L 4,1.5 L 4,8.5 L 2,8.5 Z M 6,1.5 L 8,1.5 L 8,8.5 L 6,8.5 Z"
-                : "M 2,1.5 L 8.5,5 L 2,8.5 Z");
+        bool isPlayingNow = media.HasSession && media.IsPlaying;
+        if (_lastMediaPlaying != isPlayingNow)
+        {
+            _lastMediaPlaying = isPlayingNow;
+            MediaPlayPath.Data = isPlayingNow ? PauseGeo : PlayGeo;
+        }
 
         if (showMedia && !string.IsNullOrWhiteSpace(media.DisplayText))
         {
@@ -729,11 +815,10 @@ public partial class TopBarWindow : Window
 
         if (!net.IsConnected)
         {
-            var dim = new SolidColorBrush(Color.FromRgb(0x9A, 0xA2, 0xB2));
-            WifiArc1.Stroke = dim;
-            WifiArc2.Stroke = dim;
-            WifiArc3.Stroke = dim;
-            WifiDot.Fill = dim;
+            WifiArc1.Stroke = BrushWifiDim;
+            WifiArc2.Stroke = BrushWifiDim;
+            WifiArc3.Stroke = BrushWifiDim;
+            WifiDot.Fill = BrushWifiDim;
             WifiArc1.Opacity = 0.35;
             WifiArc2.Opacity = 0.35;
             WifiArc3.Opacity = 0.35;
@@ -1039,8 +1124,8 @@ public partial class TopBarWindow : Window
     private void PopupPill_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
         if (sender is not FrameworkElement anchor || _isDraggingWidget) return;
-        if (anchor == TrayBtn && _config.SystemTrayMode != SystemTrayMode.NativePopup) return;
         if (_suppressedHoverAnchor == anchor) return;
+        if (_activePopup is SystemStatsPopupWindow { IsPinned: true }) return;
         if (_activePopup is not null && _activePopupAnchor == anchor) return;
 
         _pendingHoverAnchor = anchor;
@@ -1118,7 +1203,6 @@ public partial class TopBarWindow : Window
         }
         else if (anchor == TrayBtn)
         {
-            if (_config.SystemTrayMode != SystemTrayMode.NativePopup) return;
             var tp = new TrayPopupWindow(theme);
             tp.ShowBelowAnchor(TrayBtn, _targetScreen, Height);
             popup = tp;
@@ -1161,6 +1245,12 @@ public partial class TopBarWindow : Window
             mp.AudioStateChanged += UpdateVolumeBadge;
             mp.ShowBelowAnchor(MediaPill, _targetScreen, Height);
             popup = mp;
+        }
+        else if (anchor == TimerPill)
+        {
+            var tmr = new TimerPopupWindow(theme);
+            tmr.ShowBelowAnchor(TimerPill, _targetScreen, Height);
+            popup = tmr;
         }
 
         if (popup is null) return;
@@ -1247,7 +1337,7 @@ public partial class TopBarWindow : Window
                             inPopup = true;
                     }
 
-                    if (!inPopup)
+                    if (!inPopup && _activePopup is not SystemStatsPopupWindow { IsPinned: true })
                         Dispatcher.BeginInvoke(CloseActivePopup);
                 }
             }
@@ -1271,14 +1361,7 @@ public partial class TopBarWindow : Window
     private void TrayBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_suppressClickAfterDrag) return;
-        if (_config.SystemTrayMode == SystemTrayMode.NativePopup)
-        {
-            ToggleOrOpenPopup(TrayBtn);
-        }
-        else if (_config.SystemTrayMode == SystemTrayMode.QuickPeek)
-        {
-            TaskbarService.ToggleTrayPeek();
-        }
+        ToggleOrOpenPopup(TrayBtn);
     }
 
     private void ControlCenter_Click(object sender, RoutedEventArgs e)
@@ -1331,6 +1414,25 @@ public partial class TopBarWindow : Window
         if (_suppressClickAfterDrag) return;
         ToggleOrOpenPopup(MediaPill);
         e.Handled = true;
+    }
+
+    private void TimerPill_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_suppressClickAfterDrag) return;
+        ToggleOrOpenPopup(TimerPill);
+    }
+
+    private void OnFocusTimerStateChanged()
+    {
+        Dispatcher.BeginInvoke(UpdateTimerPillText);
+    }
+
+    private void UpdateTimerPillText()
+    {
+        TimerPillText.Text = FocusTimerService.FormattedRemaining;
+        TimerPillText.Foreground = FocusTimerService.IsRunning
+            ? BrushGreen
+            : ActiveAppText.Foreground;
     }
 
     private void ControlCenter_MouseWheel(object sender, MouseWheelEventArgs e)

@@ -94,7 +94,7 @@ public partial class NetworkPopupWindow : Window
             : (connectedBt > 0 ? $"Connected ({connectedBt})" : "Bluetooth");
         BtPill.Background = _btRadioOn ? AccentService.PrimaryBrush : _inactiveTileBrush;
         var btFg = _btRadioOn ? System.Windows.Media.Brushes.White : _primaryBrush;
-        BtTileIcon.Foreground = btFg;
+        BtTileIcon.Stroke = btFg;
     }
 
     private void UpdateRadioSwitchVisual(bool isOn)

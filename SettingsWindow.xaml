@@ -3,13 +3,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="OurDock Preferences"
         Icon="pack://application:,,,/Assets/app.ico"
-        Width="720"
-        Height="560"
+        Width="860"
+        Height="640"
+        MinWidth="760"
+        MinHeight="560"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
-        ResizeMode="CanMinimize">
+        ResizeMode="CanResizeWithGrip">
 
     <Window.Resources>
         <Style TargetType="TextBlock">
@@ -39,6 +41,53 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="BtnBg" Property="Background" Value="#FF363D4C" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Modern Rounded CheckBox -->
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#FFF0F2F5" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent">
+                            <Border x:Name="Box"
+                                    Width="18"
+                                    Height="18"
+                                    CornerRadius="5"
+                                    Background="#FF222733"
+                                    BorderBrush="#FF4A5266"
+                                    BorderThickness="1.3"
+                                    Margin="0,0,9,0"
+                                    VerticalAlignment="Center">
+                                <Path x:Name="CheckMark"
+                                      Data="M 3.5,8.5 L 6.8,11.8 L 13.2,4.8"
+                                      Stroke="White"
+                                      StrokeThickness="1.9"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Visibility="Collapsed"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center" />
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -216,6 +265,15 @@
                                    Foreground="#FF6E7687"
                                    Margin="10,12,0,4" />
 
+                        <Button x:Name="NavTheme" Tag="Theme" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FFEC4899" Margin="0,0,9,0">
+                                    <TextBlock Text="✦" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Theme &amp; Style" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
                         <Button x:Name="NavDock" Tag="Dock" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Border Width="22" Height="22" CornerRadius="5" Background="#FF5E5CE6" Margin="0,0,9,0">
@@ -234,15 +292,6 @@
                             </StackPanel>
                         </Button>
 
-                        <Button x:Name="NavTheme" Tag="Theme" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <Border Width="22" Height="22" CornerRadius="5" Background="#FFEC4899" Margin="0,0,9,0">
-                                    <TextBlock Text="✦" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Text="Theme &amp; Style" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-
                         <TextBlock Text="MANAGE"
                                    FontSize="10"
                                    FontWeight="SemiBold"
@@ -255,6 +304,15 @@
                                     <TextBlock Text="🖥" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <TextBlock Text="Screen &amp; Displays" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavWallpaper" Tag="Wallpaper" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FF10B981" Margin="0,0,9,0">
+                                    <TextBlock Text="🖼" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Wallpaper" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
@@ -356,6 +414,57 @@
                             </DockPanel>
                         </Border>
 
+                        <!-- GENERAL: Layout Profiles -->
+                        <Border x:Name="CardGeneralProfiles" Tag="General|profile preset layout switch minimal work default" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Layout Profiles (1-Click Switch)" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Switch between built-in presets or save your current Dock &amp; Top Bar setup." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
+                                <TextBlock Text="Built-in Presets" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <WrapPanel Margin="0,0,0,12">
+                                    <Button Content="Default Floating" Click="ApplyBuiltinDefault_Click" Margin="0,0,6,6" />
+                                    <Button Content="Minimal Clean" Click="ApplyBuiltinMinimal_Click" Margin="0,0,6,6" />
+                                    <Button Content="Full-Width Work" Click="ApplyBuiltinWork_Click" Margin="0,0,6,6" />
+                                </WrapPanel>
+
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Content="Save Current" Click="SavePreset_Click" Margin="8,0,0,0" />
+                                    <Grid>
+                                        <TextBlock x:Name="NewPresetPlaceholder"
+                                                   Text="New profile name (e.g. Coding, Gaming)..."
+                                                   FontSize="12"
+                                                   Foreground="#FF8C93A4"
+                                                   Margin="10,0,0,0"
+                                                   VerticalAlignment="Center"
+                                                   IsHitTestVisible="False" />
+                                        <TextBox x:Name="NewPresetNameBox"
+                                                 Padding="8,5"
+                                                 VerticalContentAlignment="Center"
+                                                 TextChanged="NewPresetNameBox_TextChanged" />
+                                    </Grid>
+                                </DockPanel>
+
+                                <StackPanel x:Name="CustomPresetsPanel" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- GENERAL: About & Check for Updates -->
+                        <Border x:Name="CardGeneralAbout" Tag="General|about version update github release check" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Button x:Name="OpenReleaseBtn" Content="Download Update" Click="OpenRelease_Click" Visibility="Collapsed" Margin="0,0,6,0" />
+                                        <Button x:Name="CheckUpdatesBtn" Content="Check for Updates" Click="CheckUpdates_Click" Margin="0,0,6,0" />
+                                        <Button Content="GitHub" Click="OpenGitHub_Click" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="AboutVersionText" Text="OurDock v1.1.0" FontSize="13.5" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="UpdateStatusText" Text="Click 'Check for Updates' to check GitHub Releases." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
                         <!-- DOCK SETTINGS: Layout & Sizing -->
                         <Border x:Name="CardDockLayout" Tag="Dock|dock position bottom top left right icon size scale edge offset margin layout" Style="{StaticResource SettingCard}">
                             <StackPanel>
@@ -382,7 +491,16 @@
                                     <TextBlock x:Name="BottomOffsetValueText" DockPanel.Dock="Right" Text="6 px" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
                                 </DockPanel>
                                 <Slider x:Name="BottomOffsetSlider" Minimum="0" Maximum="28" TickFrequency="2" IsSnapToTickEnabled="True"
-                                        ValueChanged="Slider_ValueChanged" />
+                                        ValueChanged="Slider_ValueChanged" Margin="0,0,0,14" />
+
+                                <DockPanel>
+                                    <CheckBox x:Name="CleanIconStyleCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                              Checked="CleanIconStyleCheckBox_Changed" Unchecked="CleanIconStyleCheckBox_Changed" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Clean icon style (hide icon boxes)" FontSize="13" />
+                                        <TextBlock Text="Remove tile boxes behind icons and fill icons like macOS Dock" FontSize="11" Foreground="#FF8C93A4" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
                             </StackPanel>
                         </Border>
 
@@ -464,29 +582,15 @@
                                 </DockPanel>
 
                                 <TextBlock Text="Top Bar Style" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="TopBarStyleCombo" SelectionChanged="TopBarStyleCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                <WrapPanel x:Name="TopBarStyleCardsPanel" Margin="0,0,0,14" />
+                                <ComboBox x:Name="TopBarStyleCombo" Visibility="Collapsed" SelectionChanged="TopBarStyleCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Full-Width Bar (Classic)" Tag="0" />
                                     <ComboBoxItem Content="Floating Islands (Split Pills)" Tag="1" />
                                     <ComboBoxItem Content="Notch Bar (MacBook Style)" Tag="2" />
                                     <ComboBoxItem Content="Corner Wings (Left &amp; Right)" Tag="3" />
                                 </ComboBox>
 
-                                <TextBlock Text="Top Menu Bar Theme" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="TopBarThemeCombo" SelectionChanged="TopBarThemeCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
-                                    <ComboBoxItem Content="Transparent" Tag="0" />
-                                    <ComboBoxItem Content="Light Mode" Tag="1" />
-                                    <ComboBoxItem Content="Dark Mode" Tag="2" />
-                                    <ComboBoxItem Content="Match Dock Skin" Tag="3" />
-                                </ComboBox>
-
-                                <TextBlock Text="System Tray Button" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="SystemTrayCombo" SelectionChanged="SystemTrayCombo_SelectionChanged" Padding="8,6">
-                                    <ComboBoxItem Content="Quick Tray Peek (Show Windows Tray)" Tag="0" />
-                                    <ComboBoxItem Content="Native Tray Popup (UIA)" Tag="1" />
-                                    <ComboBoxItem Content="Disabled (Hide Button)" Tag="2" />
-                                </ComboBox>
-
-                                <DockPanel Margin="0,14,0,6">
+                                <DockPanel Margin="0,4,0,6">
                                     <TextBlock Text="Top Bar Height" FontSize="13" />
                                     <TextBlock x:Name="TopBarHeightValueText" DockPanel.Dock="Right" Text="33 px" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
                                 </DockPanel>
@@ -544,6 +648,14 @@
                                             <ComboBoxItem Content="Left" Tag="2" />
                                         </ComboBox>
                                         <CheckBox x:Name="WidgetMediaCheckBox" Tag="Media" Content="Media Controls" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <ComboBox x:Name="ZoneTimerCombo" Tag="Timer" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
+                                            <ComboBoxItem Content="Right" Tag="0" />
+                                            <ComboBoxItem Content="Center" Tag="1" />
+                                            <ComboBoxItem Content="Left" Tag="2" />
+                                        </ComboBox>
+                                        <CheckBox x:Name="WidgetTimerCheckBox" Tag="Timer" Content="Focus Timer" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
                                     </DockPanel>
                                     <DockPanel Margin="0,0,0,8">
                                         <ComboBox x:Name="ZoneStatsCombo" Tag="SystemStats" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
@@ -619,8 +731,9 @@
                                 <TextBlock Text="Colors &amp; Skin" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
                                 <TextBlock Text="Pick a visual palette and accent color for OurDock." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
 
-                                <TextBlock Text="Dock Skin" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="DockSkinCombo" SelectionChanged="DockSkinCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                <TextBlock Text="Skin" FontSize="13" Margin="0,0,0,8" />
+                                <WrapPanel x:Name="SkinCardsPanel" Margin="0,0,0,14" />
+                                <ComboBox x:Name="DockSkinCombo" Visibility="Collapsed" SelectionChanged="DockSkinCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Dark Glass (Default)" Tag="0" />
                                     <ComboBoxItem Content="Light Frosted" Tag="1" />
                                     <ComboBoxItem Content="Midnight OLED" Tag="2" />
@@ -633,15 +746,19 @@
                                     <ComboBoxItem Content="Catppuccin Mocha" Tag="9" />
                                     <ComboBoxItem Content="Dracula" Tag="10" />
                                     <ComboBoxItem Content="Solarized Dark" Tag="11" />
+                                    <ComboBoxItem Content="Transparent" Tag="12" />
+                                    <ComboBoxItem Content="Dark Mode" Tag="13" />
+                                    <ComboBoxItem Content="Light Mode" Tag="14" />
+                                    <ComboBoxItem Content="Cyberpunk" Tag="15" />
                                 </ComboBox>
 
                                 <TextBlock Text="Accent Color" FontSize="13" Margin="0,0,0,8" />
-                                <StackPanel x:Name="AccentSwatchPanel" Orientation="Horizontal">
-                                    <StackPanel.Resources>
+                                <WrapPanel x:Name="AccentSwatchPanel">
+                                    <WrapPanel.Resources>
                                         <Style x:Key="AccentSwatchStyle" TargetType="Button">
                                             <Setter Property="Width" Value="28" />
                                             <Setter Property="Height" Value="28" />
-                                            <Setter Property="Margin" Value="0,0,10,0" />
+                                            <Setter Property="Margin" Value="0,0,10,8" />
                                             <Setter Property="Cursor" Value="Hand" />
                                             <Setter Property="BorderThickness" Value="2.5" />
                                             <Setter Property="BorderBrush" Value="Transparent" />
@@ -651,20 +768,62 @@
                                                         <Border CornerRadius="14"
                                                                 Background="{TemplateBinding BorderBrush}"
                                                                 Padding="2">
-                                                            <Border CornerRadius="12" Background="{TemplateBinding Background}" />
+                                                            <Border CornerRadius="12" Background="{TemplateBinding Background}">
+                                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Border>
                                                         </Border>
                                                     </ControlTemplate>
                                                 </Setter.Value>
                                             </Setter>
                                         </Style>
-                                    </StackPanel.Resources>
+                                    </WrapPanel.Resources>
                                     <Button x:Name="AccentBlueBtn" Tag="0" Background="#FF0A84FF" ToolTip="Blue" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
                                     <Button x:Name="AccentPurpleBtn" Tag="1" Background="#FF8B5CF6" ToolTip="Purple" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
                                     <Button x:Name="AccentEmeraldBtn" Tag="2" Background="#FF10B981" ToolTip="Emerald" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
                                     <Button x:Name="AccentCyanBtn" Tag="3" Background="#FF06B6D4" ToolTip="Cyan" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
                                     <Button x:Name="AccentRoseBtn" Tag="4" Background="#FFF43F5E" ToolTip="Rose" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
                                     <Button x:Name="AccentAmberBtn" Tag="5" Background="#FFF59E0B" ToolTip="Amber" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
-                                </StackPanel>
+                                    <Button x:Name="AccentIndigoBtn" Tag="6" Background="#FF6366F1" ToolTip="Indigo" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
+                                    <Button x:Name="AccentCoralBtn" Tag="7" Background="#FFFF6B4A" ToolTip="Coral" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
+                                    <Button x:Name="AccentTealBtn" Tag="8" Background="#FF14B8A6" ToolTip="Teal" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
+                                    <Button x:Name="AccentYellowBtn" Tag="9" Background="#FFFCEE0A" ToolTip="Neon Yellow" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
+                                    <Button x:Name="AccentMagentaBtn" Tag="10" Background="#FFEC4899" ToolTip="Magenta" Style="{StaticResource AccentSwatchStyle}" Click="AccentSwatch_Click" />
+                                    <Button x:Name="AccentCustomBtn" Tag="99" Background="#FF3A4152" ToolTip="Pick Custom Color..." Style="{StaticResource AccentSwatchStyle}" Click="AccentCustom_Click">
+                                        <TextBlock Text="+" FontSize="14" FontWeight="Bold" Foreground="White" Margin="0,-1,0,0" />
+                                    </Button>
+                                </WrapPanel>
+
+                                <DockPanel Margin="0,14,0,12">
+                                    <CheckBox x:Name="TintFromWallpaperCheckBox"
+                                              DockPanel.Dock="Right"
+                                              HorizontalAlignment="Right"
+                                              Style="{StaticResource MacToggleSwitch}"
+                                              Checked="TintFromWallpaper_Changed"
+                                              Unchecked="TintFromWallpaper_Changed" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Tint from Wallpaper" FontSize="13" />
+                                        <TextBlock Text="Automatically match accent color to your primary display wallpaper" FontSize="11" Foreground="#FF8C93A4" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <ComboBox x:Name="UiFontCombo"
+                                              DockPanel.Dock="Right"
+                                              Width="190"
+                                              Padding="8,5"
+                                              SelectionChanged="UiFontCombo_SelectionChanged" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Interface Font" FontSize="13" />
+                                        <TextBlock Text="Pick any installed system font or type a font name" FontSize="11" Foreground="#FF8C93A4" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="Interface Font Size" FontSize="13" />
+                                    <TextBlock x:Name="UiFontSizeValueText" DockPanel.Dock="Right" Text="12 px" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
+                                </DockPanel>
+                                <Slider x:Name="UiFontSizeSlider" Minimum="10" Maximum="16" TickFrequency="0.5" IsSnapToTickEnabled="True"
+                                        ValueChanged="UiFontSizeSlider_ValueChanged" />
                             </StackPanel>
                         </Border>
 
@@ -771,6 +930,64 @@
                                     </StackPanel>
                                 </DockPanel>
                                 <TextBlock x:Name="StartLogoPathText" Text="Default (Windows)" FontSize="11" Foreground="#FF8C93A4" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="CardWallpaper" Tag="Wallpaper|wallpaper background display monitor screen multi" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <Button DockPanel.Dock="Right"
+                                            Content="Refresh Displays"
+                                            Click="RefreshWallpapers_Click"
+                                            VerticalAlignment="Center" />
+                                    <TextBlock Text="Desktop Wallpaper" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <ComboBox x:Name="WallpaperFitCombo"
+                                              DockPanel.Dock="Right"
+                                              Width="140"
+                                              SelectionChanged="WallpaperFitCombo_SelectionChanged">
+                                        <ComboBoxItem Content="Fill" Tag="4" />
+                                        <ComboBoxItem Content="Fit" Tag="3" />
+                                        <ComboBoxItem Content="Stretch" Tag="2" />
+                                        <ComboBoxItem Content="Tile" Tag="1" />
+                                        <ComboBoxItem Content="Center" Tag="0" />
+                                        <ComboBoxItem Content="Span" Tag="5" />
+                                    </ComboBox>
+                                    <TextBlock Text="Fit / Position Mode" FontSize="12.5" VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <Button DockPanel.Dock="Right"
+                                            Content="Choose for All..."
+                                            Click="BrowseAllWallpaper_Click" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Apply to All Displays" FontSize="12.5" />
+                                        <TextBlock Text="Set the same wallpaper across every connected monitor" FontSize="11" Foreground="#FF8C93A4" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <Border Height="1" Background="#20FFFFFF" Margin="0,0,0,10" />
+
+                                <TextBlock Text="Per-Display Wallpapers" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                <StackPanel x:Name="MonitorWallpapersPanel" />
+
+                                <Border Height="1" Background="#20FFFFFF" Margin="0,6,0,10" />
+
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button x:Name="ClearRecentWallpapersBtn"
+                                            DockPanel.Dock="Right"
+                                            Content="Clear"
+                                            FontSize="11"
+                                            Padding="8,3"
+                                            Click="ClearRecentWallpapers_Click" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Recent Wallpapers" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Text="Click any thumbnail to apply it to a specific display or all displays" FontSize="11" Foreground="#FF8C93A4" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <WrapPanel x:Name="RecentWallpapersPanel" />
                             </StackPanel>
                         </Border>
 

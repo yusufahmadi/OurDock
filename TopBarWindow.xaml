@@ -227,6 +227,34 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Focus Timer Pill -->
+                    <Border x:Name="TimerPill"
+                            Tag="Timer"
+                            Background="#16FFFFFF"
+                            CornerRadius="6"
+                            Padding="7,2"
+                            Cursor="Hand"
+                            MouseLeftButtonUp="TimerPill_Click"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path x:Name="TimerIconPath"
+                                  Data="M 6,1 L 6,2.5 M 4,1 L 8,1 M 6,3 A 4.5,4.5 0 1 1 5.99,3 Z M 6,5 L 6,7.5 L 7.8,8.5"
+                                  Width="12" Height="13"
+                                  Stroke="#FFF4F6FA"
+                                  StrokeThickness="1.35"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,5,0" />
+                            <TextBlock x:Name="TimerPillText"
+                                       Text="25:00"
+                                       Foreground="#FFF4F6FA"
+                                       FontSize="11"
+                                       FontWeight="Medium"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
                     <!-- CPU & RAM Pill with Colored Donut Indicators -->
                     <Border x:Name="StatsPill"
                             Tag="SystemStats"

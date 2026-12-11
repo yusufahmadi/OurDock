@@ -184,13 +184,17 @@ public sealed class SystemStatusService
         try
         {
             using var searcher = new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController");
-            foreach (var obj in searcher.Get())
+            using var results = searcher.Get();
+            foreach (var obj in results)
             {
-                var name = obj["Name"]?.ToString()?.Trim();
-                if (!string.IsNullOrWhiteSpace(name))
+                using (obj)
                 {
-                    _cachedGpuName = name;
-                    return _cachedGpuName;
+                    var name = obj["Name"]?.ToString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        _cachedGpuName = name;
+                        return _cachedGpuName;
+                    }
                 }
             }
         }
@@ -208,13 +212,17 @@ public sealed class SystemStatusService
         {
             using var searcher = new ManagementObjectSearcher(
                 "SELECT UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine");
+            using var results = searcher.Get();
             double maxUtil = 0;
             bool any = false;
-            foreach (var obj in searcher.Get())
+            foreach (var obj in results)
             {
-                any = true;
-                if (double.TryParse(obj["UtilizationPercentage"]?.ToString(), out double val))
-                    maxUtil = Math.Max(maxUtil, val);
+                using (obj)
+                {
+                    any = true;
+                    if (double.TryParse(obj["UtilizationPercentage"]?.ToString(), out double val))
+                        maxUtil = Math.Max(maxUtil, val);
+                }
             }
             return any ? Math.Clamp((int)Math.Round(maxUtil), 0, 100) : null;
         }
@@ -230,10 +238,14 @@ public sealed class SystemStatusService
         {
             using var searcher = new ManagementObjectSearcher(
                 "SELECT PercentDiskTime FROM Win32_PerfFormattedData_PerfDisk_LogicalDisk WHERE Name='_Total'");
-            foreach (var obj in searcher.Get())
+            using var results = searcher.Get();
+            foreach (var obj in results)
             {
-                if (double.TryParse(obj["PercentDiskTime"]?.ToString(), out double val))
-                    return Math.Clamp((int)Math.Round(val), 0, 100);
+                using (obj)
+                {
+                    if (double.TryParse(obj["PercentDiskTime"]?.ToString(), out double val))
+                        return Math.Clamp((int)Math.Round(val), 0, 100);
+                }
             }
         }
         catch
@@ -352,4 +364,92 @@ public sealed class SystemStatusService
 
     private static ulong ToUInt64(Win32.FILETIME ft)
         => ((ulong)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
+
+    public sealed record TopProcessEntry(string Name, int CpuPercent, double MemoryMb);
+
+    private static readonly Dictionary<int, (TimeSpan Cpu, DateTime Stamp)> ProcCpuPrev = [];
+
+    public static List<TopProcessEntry> GetTopProcesses(bool sortByCpu, int count = 5)
+    {
+        var list = new List<TopProcessEntry>();
+        var seenPids = new HashSet<int>();
+        var now = DateTime.UtcNow;
+        int cores = Math.Max(1, Environment.ProcessorCount);
+
+        try
+        {
+            foreach (var p in System.Diagnostics.Process.GetProcesses())
+            {
+                try
+                {
+                    if (p.Id <= 4) continue;
+                    if (string.Equals(p.ProcessName, "Memory Compression", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(p.ProcessName, "Registry", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(p.ProcessName, "Secure System", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    seenPids.Add(p.Id);
+                    double memMb = p.WorkingSet64 / (1024.0 * 1024.0);
+                    int cpuPct = 0;
+
+                    try
+                    {
+                        var totalCpu = p.TotalProcessorTime;
+                        if (ProcCpuPrev.TryGetValue(p.Id, out var prev))
+                        {
+                            double elapsedMs = (now - prev.Stamp).TotalMilliseconds;
+                            if (elapsedMs > 50)
+                            {
+                                double cpuMs = (totalCpu - prev.Cpu).TotalMilliseconds;
+                                cpuPct = Math.Clamp((int)Math.Round((cpuMs / (elapsedMs * cores)) * 100.0), 0, 100);
+                            }
+                        }
+                        ProcCpuPrev[p.Id] = (totalCpu, now);
+                    }
+                    catch
+                    {
+                        // Protected process CPU time unavailable
+                    }
+
+                    list.Add(new TopProcessEntry(p.ProcessName, cpuPct, memMb));
+                }
+                catch
+                {
+                    // Ignore exited processes
+                }
+                finally
+                {
+                    p.Dispose();
+                }
+            }
+        }
+        catch
+        {
+            // Ignore enumeration errors
+        }
+
+        foreach (int stalePid in ProcCpuPrev.Keys.Where(pid => !seenPids.Contains(pid)).ToList())
+            ProcCpuPrev.Remove(stalePid);
+
+        return (sortByCpu
+                ? list.OrderByDescending(x => x.CpuPercent).ThenByDescending(x => x.MemoryMb)
+                : list.OrderByDescending(x => x.MemoryMb))
+            .Take(count)
+            .ToList();
+    }
+
+    public static async Task<int?> PingAsync(string host = "1.1.1.1")
+    {
+        try
+        {
+            using var ping = new System.Net.NetworkInformation.Ping();
+            var reply = await ping.SendPingAsync(host, 800);
+            if (reply.Status == System.Net.NetworkInformation.IPStatus.Success)
+                return (int)reply.RoundtripTime;
+        }
+        catch
+        {
+            // Offline or ICMP blocked
+        }
+        return null;
+    }
 }
