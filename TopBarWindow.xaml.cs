@@ -46,6 +46,7 @@ public partial class TopBarWindow : Window
     private int _lastRamPct = -1;
     private IntPtr _lastFgHwnd = new(-1);
     private bool? _lastMediaPlaying;
+    private bool _isRefreshing;
 
     private static readonly SolidColorBrush BrushGreen = CreateFrozenBrush(Color.FromRgb(0x34, 0xD3, 0x99));
     private static readonly SolidColorBrush BrushYellow = CreateFrozenBrush(Color.FromRgb(0xFA, 0xCC, 0x15));
@@ -169,8 +170,8 @@ public partial class TopBarWindow : Window
         Win32.SetWindowLong(_hwnd, Win32.GWL_EXSTYLE, exStyle | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE);
 
         PositionOnScreen();
-        await RefreshAsync();
         _tickTimer.Start();
+        await RefreshAsync();
     }
 
     public void UpdateConfig(DockConfig config, IntPtr mainDockHwnd, Screen targetScreen)
@@ -664,25 +665,35 @@ public partial class TopBarWindow : Window
 
     private async Task RefreshAsync()
     {
-        if (!_config.ShowTopBar)
+        if (_isRefreshing) return;
+        _isRefreshing = true;
+        try
         {
-            if (IsVisible) Hide();
-            return;
-        }
+            if (!_config.ShowTopBar)
+            {
+                if (IsVisible) Hide();
+                return;
+            }
 
-        UpdateClockText();
-        UpdateVolumeBadge();
+            UpdateClockText();
+            UpdateVolumeBadge();
 
-        var (shouldHide, appInfo, stats, media, network) = await Task.Run(async () =>
-        {
-            bool hide = _config.AutoHideMode is AutoHideMode.FullscreenOnly or AutoHideMode.FullscreenOrMaximized &&
-                        WindowTracker.ShouldAutoHide(_mainDockHwnd, AutoHideMode.FullscreenOnly, DockPosition.Top, _targetScreen);
-            var app = SystemStatusService.GetForegroundAppInfo(_mainDockHwnd, _hwnd);
-            var snapshot = _statusService.Sample();
-            var nowPlaying = await MediaSessionService.GetNowPlayingAsync();
-            var net = (!IsWidgetHidden("Wifi") || !IsWidgetHidden("SystemStats")) ? NetworkStatusService.GetStatus() : null;
-            return (hide, app, snapshot, nowPlaying, net);
-        });
+            var (shouldHide, appInfo, stats, media, network) = await Task.Run(async () =>
+            {
+                bool hide = _config.AutoHideMode is AutoHideMode.FullscreenOnly or AutoHideMode.FullscreenOrMaximized &&
+                            WindowTracker.ShouldAutoHide(_mainDockHwnd, AutoHideMode.FullscreenOnly, DockPosition.Top, _targetScreen);
+                var app = SystemStatusService.GetForegroundAppInfo(_mainDockHwnd, _hwnd);
+                var snapshot = _statusService.Sample();
+
+                var mediaTask = MediaSessionService.GetNowPlayingAsync();
+                var completedMedia = await Task.WhenAny(mediaTask, Task.Delay(1200));
+                var nowPlaying = completedMedia == mediaTask
+                    ? await mediaTask
+                    : new MediaNowPlaying(false, false, string.Empty, string.Empty);
+
+                var net = (!IsWidgetHidden("Wifi") || !IsWidgetHidden("SystemStats")) ? NetworkStatusService.GetStatus() : null;
+                return (hide, app, snapshot, nowPlaying, net);
+            });
 
         if (network is not null)
             _cachedNetwork = network;
@@ -797,6 +808,15 @@ public partial class TopBarWindow : Window
         }
 
         UpdateWifiWidget(_cachedNetwork);
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("TopBarWindow", "RefreshAsync failed", ex);
+        }
+        finally
+        {
+            _isRefreshing = false;
+        }
     }
 
     private void UpdateWifiWidget(NetworkSnapshot net)
@@ -830,25 +850,24 @@ public partial class TopBarWindow : Window
         WifiOffSlash.Visibility = Visibility.Collapsed;
         int sig = net.IsWifi ? Math.Clamp(net.SignalPercent, 0, 100) : 100;
         // 1-2 Low (<=35%): Red, 3-4 Medium (36-69%): Yellow, 5-6 Excellent (>=70%): Green
-        Color sigColor;
+        SolidColorBrush brush;
         int activeArcs;
         if (sig <= 35)
         {
-            sigColor = Color.FromRgb(0xF8, 0x71, 0x71); // Red
+            brush = BrushRed;
             activeArcs = 1;
         }
         else if (sig <= 69)
         {
-            sigColor = Color.FromRgb(0xFA, 0xCC, 0x15); // Yellow
+            brush = BrushYellow;
             activeArcs = 2;
         }
         else
         {
-            sigColor = Color.FromRgb(0x34, 0xD3, 0x99); // Green
+            brush = BrushGreen;
             activeArcs = 3;
         }
 
-        var brush = new SolidColorBrush(sigColor);
         WifiArc1.Stroke = brush;
         WifiArc2.Stroke = brush;
         WifiArc3.Stroke = brush;
