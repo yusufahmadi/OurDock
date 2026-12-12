@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Forms;
@@ -50,9 +52,148 @@ public partial class SpotlightWindow : Window
         SecondaryBrush = new SolidColorBrush(isLight ? Color.FromRgb(0x4A, 0x51, 0x62) : Color.FromRgb(0x9A, 0xA2, 0xB2));
 
         QueryBox.Foreground = PrimaryBrush;
+        PinnedStripDivider.Background = new SolidColorBrush(isLight
+            ? Color.FromArgb(0x1E, 0x00, 0x00, 0x00)
+            : Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF));
         ResultsDivider.Background = new SolidColorBrush(isLight
             ? Color.FromArgb(0x1E, 0x00, 0x00, 0x00)
             : Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF));
+    }
+
+    private void BuildPinnedStrip()
+    {
+        PinnedStripPanel.Children.Clear();
+        var items = new List<(string Name, string Target)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddUnique(string? name, string? target)
+        {
+            if (string.IsNullOrWhiteSpace(target)) return;
+            string t = target.Trim();
+            if (!seen.Add(t)) return;
+            string n = string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(t) : name.Trim();
+            if (string.IsNullOrWhiteSpace(n)) n = t;
+            items.Add((n, t));
+        }
+
+        if (_config.SpotlightPinSource is SpotlightPinSource.DockPinned or SpotlightPinSource.Both)
+        {
+            foreach (var p in _config.PinnedApps ?? [])
+            {
+                if (string.IsNullOrWhiteSpace(p.ExecutablePath)) continue;
+                AddUnique(p.Name, p.ExecutablePath);
+            }
+        }
+
+        if (_config.SpotlightPinSource is SpotlightPinSource.Custom or SpotlightPinSource.Both)
+        {
+            foreach (var c in _config.SpotlightCustomPins ?? [])
+                AddUnique(c.Name, c.Target);
+        }
+
+        bool isLight = _config.TopBarTheme == TopBarTheme.Light;
+        var tileHover = new SolidColorBrush(isLight
+            ? Color.FromArgb(0x14, 0x00, 0x00, 0x00)
+            : Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF));
+        var tileBg = new SolidColorBrush(isLight
+            ? Color.FromArgb(0x0A, 0x00, 0x00, 0x00)
+            : Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF));
+        tileHover.Freeze();
+        tileBg.Freeze();
+
+        foreach (var (name, target) in items.Take(10))
+        {
+            var stack = new StackPanel
+            {
+                Width = 64,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+            };
+
+            ImageSource? icon = null;
+            try
+            {
+                if (target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                    target.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                    target.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase))
+                {
+                    icon = null;
+                }
+                else
+                {
+                    icon = IconHelper.GetIconForExecutable(target) ?? IconHelper.GetIconForPath(target);
+                }
+            }
+            catch { }
+
+            if (icon is not null)
+            {
+                stack.Children.Add(new System.Windows.Controls.Image
+                {
+                    Source = icon,
+                    Width = 26,
+                    Height = 26,
+                    Margin = new Thickness(0, 0, 0, 4),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+                });
+            }
+            else
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = target.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? "🌐"
+                        : target.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase) ? "⚙"
+                        : "📁",
+                    FontSize = 18,
+                    Margin = new Thickness(0, 2, 0, 4),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+                });
+            }
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = name,
+                FontSize = 10.5,
+                Foreground = SecondaryBrush,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextAlignment = TextAlignment.Center,
+                MaxWidth = 62
+            });
+
+            var tile = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Background = tileBg,
+                Padding = new Thickness(6, 7, 6, 6),
+                Margin = new Thickness(0, 0, 6, 0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                Child = stack,
+                ToolTip = $"{name}\n{target}"
+            };
+
+            string capturedTarget = target;
+            tile.MouseEnter += (_, _) => tile.Background = tileHover;
+            tile.MouseLeave += (_, _) => tile.Background = tileBg;
+            tile.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                CloseSafely();
+                LaunchPinnedTarget(capturedTarget);
+            };
+
+            PinnedStripPanel.Children.Add(tile);
+        }
+    }
+
+    private static void LaunchPinnedTarget(string target)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("Spotlight", $"Failed to launch pinned target '{target}'", ex);
+        }
     }
 
     public void ShowCenteredOnActiveScreen()
@@ -69,6 +210,7 @@ public partial class SpotlightWindow : Window
         Top = top;
 
         Show();
+        BuildPinnedStrip();
         var hwnd = new WindowInteropHelper(this).Handle;
         Win32.SetForegroundWindow(hwnd);
         Activate();
@@ -84,6 +226,11 @@ public partial class SpotlightWindow : Window
 
     private void RefreshResults()
     {
+        bool queryEmpty = string.IsNullOrWhiteSpace(QueryBox.Text);
+        bool hasPins = queryEmpty && PinnedStripPanel.Children.Count > 0;
+        PinnedStripDivider.Visibility = hasPins ? Visibility.Visible : Visibility.Collapsed;
+        PinnedStripScroll.Visibility = hasPins ? Visibility.Visible : Visibility.Collapsed;
+
         var items = LauncherService.Search(QueryBox.Text, _config.PinnedApps, _openPreferences, _restartDock);
         ResultsList.ItemsSource = items;
 

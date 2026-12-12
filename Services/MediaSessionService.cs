@@ -20,15 +20,69 @@ public sealed record MediaNowPlaying(
 public static class MediaSessionService
 {
     private static GlobalSystemMediaTransportControlsSessionManager? _sessionManager;
+    private static GlobalSystemMediaTransportControlsSession? _hookedSession;
+    private static bool _managerHooked;
     private static string _lastThumbKey = string.Empty;
     private static ImageSource? _lastThumbImage;
+
+    public static event Action? SessionChanged;
+
+    private static void HookManager(GlobalSystemMediaTransportControlsSessionManager? manager)
+    {
+        if (manager is null || _managerHooked) return;
+        _managerHooked = true;
+        try
+        {
+            manager.CurrentSessionChanged += (_, _) =>
+            {
+                try { HookSession(manager.GetCurrentSession()); } catch { }
+                SessionChanged?.Invoke();
+            };
+        }
+        catch { }
+    }
+
+    private static void HookSession(GlobalSystemMediaTransportControlsSession? session)
+    {
+        if (ReferenceEquals(_hookedSession, session)) return;
+        if (_hookedSession is not null)
+        {
+            try
+            {
+                _hookedSession.PlaybackInfoChanged -= OnSessionPlaybackChanged;
+                _hookedSession.MediaPropertiesChanged -= OnSessionMediaPropsChanged;
+            }
+            catch { }
+        }
+        _hookedSession = session;
+        if (_hookedSession is not null)
+        {
+            try
+            {
+                _hookedSession.PlaybackInfoChanged += OnSessionPlaybackChanged;
+                _hookedSession.MediaPropertiesChanged += OnSessionMediaPropsChanged;
+            }
+            catch { }
+        }
+    }
+
+    private static void OnSessionPlaybackChanged(GlobalSystemMediaTransportControlsSession s, PlaybackInfoChangedEventArgs e)
+        => SessionChanged?.Invoke();
+
+    private static void OnSessionMediaPropsChanged(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e)
+        => SessionChanged?.Invoke();
 
     public static async Task<MediaNowPlaying> GetNowPlayingAsync()
     {
         try
         {
-            _sessionManager ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            if (_sessionManager is null)
+            {
+                _sessionManager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+                HookManager(_sessionManager);
+            }
             var session = _sessionManager?.GetCurrentSession();
+            HookSession(session);
             if (session is null)
                 return new MediaNowPlaying(false, false, string.Empty, string.Empty);
 
@@ -47,6 +101,12 @@ public static class MediaSessionService
             TimeSpan pos = timeline?.Position ?? TimeSpan.Zero;
             TimeSpan duration = end > start ? end - start : TimeSpan.Zero;
             TimeSpan elapsed = pos > start ? pos - start : TimeSpan.Zero;
+            if (isPlaying && timeline is not null && timeline.LastUpdatedTime > DateTimeOffset.MinValue)
+            {
+                var delta = DateTimeOffset.UtcNow - timeline.LastUpdatedTime;
+                if (delta > TimeSpan.Zero)
+                    elapsed += delta;
+            }
             if (duration > TimeSpan.Zero && elapsed > duration)
                 elapsed = duration;
 

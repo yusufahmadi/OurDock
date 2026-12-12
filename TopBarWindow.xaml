@@ -217,12 +217,24 @@
                             <StackPanel x:Name="MediaEqBars"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center"
-                                        Height="11"
-                                        Margin="1,0,4,0"
+                                        Height="12"
+                                        Margin="2,0,4,0"
                                         Visibility="Collapsed">
-                                <Border x:Name="EqBar1" Width="2" Height="4" CornerRadius="1" Background="{DynamicResource AccentBrush}" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
-                                <Border x:Name="EqBar2" Width="2" Height="9" CornerRadius="1" Background="{DynamicResource AccentBrush}" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
-                                <Border x:Name="EqBar3" Width="2" Height="6" CornerRadius="1" Background="{DynamicResource AccentBrush}" VerticalAlignment="Bottom" />
+                                <Border x:Name="EqBar1" Width="1.8" Height="11" CornerRadius="1" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,1.4,0" RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform><ScaleTransform ScaleY="0.30" /></Border.RenderTransform>
+                                </Border>
+                                <Border x:Name="EqBar2" Width="1.8" Height="11" CornerRadius="1" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,1.4,0" RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform><ScaleTransform ScaleY="0.72" /></Border.RenderTransform>
+                                </Border>
+                                <Border x:Name="EqBar3" Width="1.8" Height="11" CornerRadius="1" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,1.4,0" RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform><ScaleTransform ScaleY="1.00" /></Border.RenderTransform>
+                                </Border>
+                                <Border x:Name="EqBar4" Width="1.8" Height="11" CornerRadius="1" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,1.4,0" RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform><ScaleTransform ScaleY="0.65" /></Border.RenderTransform>
+                                </Border>
+                                <Border x:Name="EqBar5" Width="1.8" Height="11" CornerRadius="1" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform><ScaleTransform ScaleY="0.34" /></Border.RenderTransform>
+                                </Border>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -433,33 +445,93 @@
                             Click="ControlCenter_Click"
                             MouseWheel="ControlCenter_MouseWheel"
                             Padding="6,3">
-                        <Grid Width="13" Height="11">
-                            <!-- Speaker body -->
-                            <Path Data="M 0.5,3.8 L 3,3.8 L 6,1.2 L 6,9.8 L 3,7.2 L 0.5,7.2 Z"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                            <!-- Volume waves -->
-                            <Path x:Name="VolWave1"
-                                  Data="M 8.2,3.4 A 2.8,2.8 0 0 1 8.2,7.6"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                  StrokeThickness="1.35"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round" />
-                            <Path x:Name="VolWave2"
-                                  Data="M 10.2,1.8 A 5.0,5.0 0 0 1 10.2,9.2"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                  StrokeThickness="1.35"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round" />
-                            <!-- Mute cross -->
-                            <Path x:Name="VolMuteSlash"
-                                  Data="M 8.2,3.2 L 11.8,7.8 M 11.8,3.2 L 8.2,7.8"
-                                  Stroke="#FFF87171"
-                                  StrokeThickness="1.45"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  Visibility="Collapsed" />
-                        </Grid>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid Width="13" Height="11">
+                                <!-- Speaker body -->
+                                <Path Data="M 0.5,3.8 L 3,3.8 L 6,1.2 L 6,9.8 L 3,7.2 L 0.5,7.2 Z"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <!-- Volume waves -->
+                                <Path x:Name="VolWave1"
+                                      Data="M 8.2,3.4 A 2.8,2.8 0 0 1 8.2,7.6"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.35"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" />
+                                <Path x:Name="VolWave2"
+                                      Data="M 10.2,1.8 A 5.0,5.0 0 0 1 10.2,9.2"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.35"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" />
+                                <!-- Mute cross -->
+                                <Path x:Name="VolMuteSlash"
+                                      Data="M 8.2,3.2 L 11.8,7.8 M 11.8,3.2 L 8.2,7.8"
+                                      Stroke="#FFF87171"
+                                      StrokeThickness="1.45"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Visibility="Collapsed" />
+                            </Grid>
+                            <TextBlock x:Name="VolumeInlineText"
+                                       Text="50%"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Margin="5,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Visibility="Collapsed" />
+                        </StackPanel>
                     </Button>
+
+                    <!-- Merged Status Pill (Wi-Fi + Volume + Battery) -->
+                    <Border x:Name="MergedStatusPill"
+                            Tag="MergedStatus"
+                            Background="#16FFFFFF"
+                            CornerRadius="6"
+                            Padding="8,2.5"
+                            Cursor="Hand"
+                            VerticalAlignment="Center"
+                            Visibility="Collapsed"
+                            MouseLeftButtonUp="MergedStatusPill_Click"
+                            MouseWheel="ControlCenter_MouseWheel">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Wi-Fi -->
+                            <Path x:Name="MergedWifiIcon"
+                                  Data="M 1,4 A 10,10 0 0 1 13,4 M 3.2,6.4 A 7,7 0 0 1 10.8,6.4 M 5.5,8.8 A 3.6,3.6 0 0 1 8.5,8.8"
+                                  Width="13" Height="11" Stretch="Uniform"
+                                  Stroke="#FF34D399" StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,8,0" />
+                            <!-- Volume -->
+                            <Grid Width="13" Height="11" VerticalAlignment="Center">
+                                <Path x:Name="MergedVolBody"
+                                      Data="M 0.5,3.8 L 3,3.8 L 6,1.2 L 6,9.8 L 3,7.2 L 0.5,7.2 Z"
+                                      Fill="#FFF4F6FA" />
+                                <Path x:Name="MergedVolWave1"
+                                      Data="M 8.2,3.4 A 2.8,2.8 0 0 1 8.2,7.6"
+                                      Stroke="#FFF4F6FA" StrokeThickness="1.35"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                <Path x:Name="MergedVolWave2"
+                                      Data="M 10.2,1.8 A 5.0,5.0 0 0 1 10.2,9.2"
+                                      Stroke="#FFF4F6FA" StrokeThickness="1.35"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                <Path x:Name="MergedVolMuteSlash"
+                                      Data="M 8.2,3.2 L 11.8,7.8 M 11.8,3.2 L 8.2,7.8"
+                                      Stroke="#FFF87171" StrokeThickness="1.45"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Visibility="Collapsed" />
+                            </Grid>
+                            <!-- Battery -->
+                            <StackPanel x:Name="MergedBatteryGroup" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                <TextBlock x:Name="MergedBatteryText"
+                                           Text="100%"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#FF34D399"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
 
                     <!-- Right Clock Pill -->
                     <Border x:Name="ClockPill"

@@ -17,6 +17,35 @@ public static class DockSkinService
     public static bool IsLightSkin(DockSkin skin) =>
         skin is DockSkin.LightFrosted or DockSkin.SakuraRose or DockSkin.LightMode;
 
+    public static void ApplyPopupSkin(System.Windows.Window popup, DockConfig config)
+    {
+        if (!config.PopupsMatchSkin) return;
+        if (popup.FindName("PopupRoot") is not System.Windows.Controls.Border root) return;
+
+        var palette = GetPalette(config.DockSkin);
+        byte alpha = (byte)Math.Clamp((int)Math.Round(Math.Clamp(config.DockOpacity, 0.55, 0.96) * 255), 140, 245);
+        var bg = Color.FromArgb(alpha, palette.PillBaseColor.R, palette.PillBaseColor.G, palette.PillBaseColor.B);
+        var bgBrush = new System.Windows.Media.SolidColorBrush(bg);
+        bgBrush.Freeze();
+        // Soften border alpha so neon skins (e.g. Cyberpunk) blend calmly with the Top Bar
+        byte borderAlpha = (byte)Math.Min((int)palette.PillBorderColor.A, 0x4D);
+        var borderColor = Color.FromArgb(borderAlpha, palette.PillBorderColor.R, palette.PillBorderColor.G, palette.PillBorderColor.B);
+        var borderBrush = new System.Windows.Media.SolidColorBrush(borderColor);
+        borderBrush.Freeze();
+
+        if (popup.FindName("NotchWingPath") is System.Windows.Shapes.Path notchPath &&
+            notchPath.Visibility == System.Windows.Visibility.Visible)
+        {
+            notchPath.Fill = bgBrush;
+            if (popup.FindName("NotchWingBorder") is System.Windows.Shapes.Path notchBorder)
+                notchBorder.Stroke = borderBrush;
+            return;
+        }
+
+        root.Background = bgBrush;
+        root.BorderBrush = borderBrush;
+    }
+
     public static DockSkinPalette GetPalette(DockSkin skin) => skin switch
     {
         DockSkin.LightFrosted => new DockSkinPalette(

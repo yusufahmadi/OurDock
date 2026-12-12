@@ -17,6 +17,16 @@ public sealed record RunningWindowInfo(
 public static class WindowTracker
 {
     private static readonly uint CurrentProcessId = (uint)Environment.ProcessId;
+    private static readonly Dictionary<uint, string> PidExeCache = [];
+    private static readonly Dictionary<IntPtr, string> UwpFrameExeCache = [];
+    private static readonly object CacheLock = new();
+
+    [ThreadStatic]
+    private static StringBuilder? _titleBuffer;
+    [ThreadStatic]
+    private static StringBuilder? _classBuffer;
+    [ThreadStatic]
+    private static StringBuilder? _pathBuffer;
 
     private static readonly HashSet<string> IgnoredClasses = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -32,6 +42,8 @@ public static class WindowTracker
     public static List<RunningWindowInfo> GetRunningWindows()
     {
         var results = new List<RunningWindowInfo>();
+        var seenPids = new HashSet<uint>();
+        var seenFrames = new HashSet<IntPtr>();
         var foreground = Win32.GetForegroundWindow();
 
         Win32.EnumWindows((hWnd, _) =>
@@ -47,6 +59,7 @@ public static class WindowTracker
             if (string.IsNullOrWhiteSpace(title))
                 return true;
 
+            seenPids.Add(pid);
             string exePath = GetProcessImagePath(pid);
             string procName = string.IsNullOrWhiteSpace(exePath)
                 ? title
@@ -54,7 +67,17 @@ public static class WindowTracker
 
             if (string.Equals(procName, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
             {
-                string? uwpExe = ResolveApplicationFrameChildExe(hWnd, pid);
+                seenFrames.Add(hWnd);
+                string? uwpExe;
+                lock (CacheLock)
+                {
+                    if (!UwpFrameExeCache.TryGetValue(hWnd, out uwpExe))
+                    {
+                        uwpExe = ResolveApplicationFrameChildExe(hWnd, pid);
+                        if (!string.IsNullOrWhiteSpace(uwpExe))
+                            UwpFrameExeCache[hWnd] = uwpExe;
+                    }
+                }
                 if (!string.IsNullOrWhiteSpace(uwpExe))
                 {
                     exePath = uwpExe;
@@ -86,6 +109,22 @@ public static class WindowTracker
 
             return true;
         }, IntPtr.Zero);
+
+        lock (CacheLock)
+        {
+            if (PidExeCache.Count > 128)
+            {
+                var stalePids = PidExeCache.Keys.Where(p => !seenPids.Contains(p)).ToList();
+                foreach (var p in stalePids)
+                    PidExeCache.Remove(p);
+            }
+            if (UwpFrameExeCache.Count > 64)
+            {
+                var staleFrames = UwpFrameExeCache.Keys.Where(f => !seenFrames.Contains(f)).ToList();
+                foreach (var f in staleFrames)
+                    UwpFrameExeCache.Remove(f);
+            }
+        }
 
         return results;
     }
@@ -273,16 +312,28 @@ public static class WindowTracker
 
     private static string GetProcessImagePath(uint pid)
     {
+        lock (CacheLock)
+        {
+            if (PidExeCache.TryGetValue(pid, out var cached))
+                return cached;
+        }
+
         IntPtr hProcess = Win32.OpenProcess(Win32.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         if (hProcess == IntPtr.Zero)
             return string.Empty;
 
         try
         {
-            var sb = new StringBuilder(512);
+            var sb = _pathBuffer ??= new StringBuilder(512);
+            sb.Clear();
             int size = sb.Capacity;
             if (Win32.QueryFullProcessImageName(hProcess, 0, sb, ref size))
-                return sb.ToString();
+            {
+                string path = sb.ToString();
+                lock (CacheLock)
+                    PidExeCache[pid] = path;
+                return path;
+            }
             return string.Empty;
         }
         finally
@@ -315,14 +366,16 @@ public static class WindowTracker
 
     public static string GetWindowTitle(IntPtr hWnd)
     {
-        var sb = new StringBuilder(256);
+        var sb = _titleBuffer ??= new StringBuilder(256);
+        sb.Clear();
         _ = Win32.GetWindowText(hWnd, sb, sb.Capacity);
         return sb.ToString().Trim();
     }
 
     public static string GetWindowClass(IntPtr hWnd)
     {
-        var sb = new StringBuilder(128);
+        var sb = _classBuffer ??= new StringBuilder(128);
+        sb.Clear();
         _ = Win32.GetClassName(hWnd, sb, sb.Capacity);
         return sb.ToString();
     }

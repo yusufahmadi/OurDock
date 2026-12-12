@@ -86,7 +86,7 @@ public partial class TrayPopupWindow : Window
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(4, 9, 4, 7),
             Margin = new Thickness(3),
-            Background = _cardBgBrush,
+            Background = System.Windows.Media.Brushes.Transparent,
             Cursor = Cursors.Hand,
             ToolTip = string.IsNullOrEmpty(entry.ProcessName)
                 ? entry.Name
@@ -107,8 +107,8 @@ public partial class TrayPopupWindow : Window
             var img = new Image
             {
                 Source = entry.Icon,
-                Width = 28,
-                Height = 28,
+                Width = 36,
+                Height = 36,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center
             };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
@@ -118,15 +118,15 @@ public partial class TrayPopupWindow : Window
         {
             iconEl = new Border
             {
-                Width = 28,
-                Height = 28,
-                CornerRadius = new CornerRadius(8),
+                Width = 36,
+                Height = 36,
+                CornerRadius = new CornerRadius(10),
                 Background = _pillBgBrush,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 Child = new TextBlock
                 {
                     Text = entry.Name.Length > 0 ? entry.Name[..1].ToUpperInvariant() : "•",
-                    FontSize = 13,
+                    FontSize = 15,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = _primaryBrush,
                     HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
@@ -140,13 +140,13 @@ public partial class TrayPopupWindow : Window
         {
             Text = entry.Name,
             Foreground = _primaryBrush,
-            FontSize = 10,
+            FontSize = 11.5,
             FontWeight = FontWeights.Medium,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextAlignment = TextAlignment.Center,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-            MaxWidth = 54,
-            Margin = new Thickness(0, 5, 0, 0)
+            MaxWidth = 68,
+            Margin = new Thickness(0, 6, 0, 0)
         });
 
         rootGrid.Children.Add(stack);
@@ -185,6 +185,7 @@ public partial class TrayPopupWindow : Window
             rootGrid.Children.Add(endBadge);
         }
 
+        card.Background = System.Windows.Media.Brushes.Transparent;
         card.MouseEnter += (_, _) =>
         {
             card.Background = _cardHoverBrush;
@@ -192,7 +193,7 @@ public partial class TrayPopupWindow : Window
         };
         card.MouseLeave += (_, _) =>
         {
-            card.Background = _cardBgBrush;
+            card.Background = System.Windows.Media.Brushes.Transparent;
             if (endBadge is not null) endBadge.Visibility = Visibility.Collapsed;
         };
         card.MouseLeftButtonUp += (_, _) =>

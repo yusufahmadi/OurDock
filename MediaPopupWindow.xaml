@@ -36,26 +36,184 @@
         </Style>
     </Window.Resources>
 
-    <Border x:Name="PopupRoot"
-            CornerRadius="12"
-            Background="#F2191C24"
-            BorderBrush="#38FFFFFF"
-            BorderThickness="1"
-            Padding="14,12"
-            Width="276">
-        <StackPanel>
-            <!-- Top Row: Compact Album Art + Track Info + Open App -->
+    <Grid x:Name="OuterGrid" RenderTransformOrigin="0.5,0">
+        <Grid.RenderTransform>
+            <ScaleTransform x:Name="PopupScale" ScaleX="1" ScaleY="1" />
+        </Grid.RenderTransform>
+
+        <!-- Concave-Ear Notch Shape (matches TopBar CornerWings / Notch exactly, open top stroke) -->
+        <Path x:Name="NotchWingPath"
+              Fill="#F20A0C10"
+              StrokeThickness="0"
+              Visibility="Collapsed"
+              IsHitTestVisible="False" />
+        <Path x:Name="NotchWingBorder"
+              Fill="Transparent"
+              Stroke="#38FFFFFF"
+              StrokeThickness="1"
+              Visibility="Collapsed"
+              IsHitTestVisible="False" />
+
+        <Border x:Name="PopupRoot"
+                CornerRadius="12"
+                Background="#F2191C24"
+                BorderBrush="#38FFFFFF"
+                BorderThickness="1"
+                Padding="14,12"
+                Width="276"
+                ClipToBounds="True">
+        <Grid>
+            <!-- Beat-Sync Ambient Glow Background (full soft radial, zero clipped edge) -->
+            <Border x:Name="AmbientGlowBorder"
+                    CornerRadius="12"
+                    VerticalAlignment="Stretch"
+                    HorizontalAlignment="Stretch"
+                    Margin="-18,-12,-18,-14"
+                    Opacity="0"
+                    IsHitTestVisible="False"
+                    RenderTransformOrigin="0.5,0.52">
+                <Border.RenderTransform>
+                    <ScaleTransform x:Name="AmbientGlowScale" ScaleX="0.88" ScaleY="0.82" />
+                </Border.RenderTransform>
+                <Border.Background>
+                    <RadialGradientBrush Center="0.5,0.52" GradientOrigin="0.5,0.52" RadiusX="0.48" RadiusY="0.48">
+                        <GradientStop x:Name="AmbientGlowInner" Color="#E00A84FF" Offset="0" />
+                        <GradientStop x:Name="AmbientGlowMid" Color="#600A84FF" Offset="0.48" />
+                        <GradientStop Color="#000A84FF" Offset="1" />
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+
+            <!-- Subtle Background Equalizer Visualizer (centered behind progress bar) -->
+            <UniformGrid x:Name="BgEqBars"
+                         Rows="1"
+                         Height="68"
+                         VerticalAlignment="Center"
+                         HorizontalAlignment="Stretch"
+                         Margin="0,12,0,0"
+                         Opacity="0.28"
+                         IsHitTestVisible="False" />
+
+            <!-- Hospital ECG / Heartbeat Waveform (Real-Time Audio Beat) -->
+            <Grid x:Name="EcgContainer"
+                  Height="146"
+                  VerticalAlignment="Center"
+                  HorizontalAlignment="Stretch"
+                  Margin="28,-6,28,0"
+                  IsHitTestVisible="False"
+                  Visibility="Collapsed">
+                <Polyline x:Name="EcgGlowLine"
+                          Stroke="#780A84FF"
+                          StrokeThickness="7"
+                          StrokeLineJoin="Round"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" />
+                <Polyline x:Name="EcgLine"
+                          Stroke="#F20A84FF"
+                          StrokeThickness="2.2"
+                          StrokeLineJoin="Round"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" />
+            </Grid>
+
+            <!-- Smooth Siri Wave (3 layered sine ribbons) -->
+            <Grid x:Name="SiriWaveContainer"
+                  Height="104"
+                  VerticalAlignment="Center"
+                  HorizontalAlignment="Stretch"
+                  Margin="8,0,8,0"
+                  IsHitTestVisible="False"
+                  Visibility="Collapsed">
+                <Polyline x:Name="SiriWave1" Stroke="#AA0A84FF" StrokeThickness="2.2" StrokeLineJoin="Round" />
+                <Polyline x:Name="SiriWave2" Stroke="#6638BDF8" StrokeThickness="1.8" StrokeLineJoin="Round" />
+                <Polyline x:Name="SiriWave3" Stroke="#44FFFFFF" StrokeThickness="1.4" StrokeLineJoin="Round" />
+            </Grid>
+
+            <!-- Mirror Waveform (symmetrical SoundCloud-style bars) -->
+            <UniformGrid x:Name="MirrorWaveGrid"
+                         Rows="1"
+                         Height="88"
+                         VerticalAlignment="Center"
+                         HorizontalAlignment="Stretch"
+                         Margin="22,0,22,0"
+                         Opacity="0.65"
+                         IsHitTestVisible="False"
+                         Visibility="Collapsed" />
+
+            <!-- Pulsing Rings (concentric beat ripples) -->
+            <Grid x:Name="RingsContainer"
+                  VerticalAlignment="Center"
+                  HorizontalAlignment="Center"
+                  Width="180" Height="180"
+                  IsHitTestVisible="False"
+                  Visibility="Collapsed">
+                <Ellipse x:Name="Ring1" Stroke="#AA0A84FF" StrokeThickness="1.8" RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform><ScaleTransform x:Name="Ring1Scale" ScaleX="0.3" ScaleY="0.3" /></Ellipse.RenderTransform>
+                </Ellipse>
+                <Ellipse x:Name="Ring2" Stroke="#770A84FF" StrokeThickness="1.5" RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform><ScaleTransform x:Name="Ring2Scale" ScaleX="0.5" ScaleY="0.5" /></Ellipse.RenderTransform>
+                </Ellipse>
+                <Ellipse x:Name="Ring3" Stroke="#550A84FF" StrokeThickness="1.2" RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform><ScaleTransform x:Name="Ring3Scale" ScaleX="0.7" ScaleY="0.7" /></Ellipse.RenderTransform>
+                </Ellipse>
+            </Grid>
+
+            <!-- Aurora Gradient Flow (2 drifting glow blobs) -->
+            <Grid x:Name="AuroraContainer"
+                  Margin="-20,-16"
+                  IsHitTestVisible="False"
+                  Visibility="Collapsed">
+                <Ellipse x:Name="AuroraBlob1" Width="220" Height="160" HorizontalAlignment="Left" VerticalAlignment="Center" Opacity="0.55" RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="Aurora1Scale" ScaleX="1" ScaleY="1" />
+                            <TranslateTransform x:Name="Aurora1Shift" X="-20" Y="-10" />
+                        </TransformGroup>
+                    </Ellipse.RenderTransform>
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop x:Name="Aurora1Color" Color="#CC0A84FF" Offset="0" />
+                            <GradientStop Color="#000A84FF" Offset="1" />
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+                <Ellipse x:Name="AuroraBlob2" Width="220" Height="160" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.5" RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="Aurora2Scale" ScaleX="1" ScaleY="1" />
+                            <TranslateTransform x:Name="Aurora2Shift" X="20" Y="12" />
+                        </TransformGroup>
+                    </Ellipse.RenderTransform>
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop x:Name="Aurora2Color" Color="#AA38BDF8" Offset="0" />
+                            <GradientStop Color="#0038BDF8" Offset="1" />
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+            </Grid>
+
+            <!-- Floating Particles -->
+            <Canvas x:Name="ParticlesCanvas"
+                    Margin="-10,-10"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed" />
+
+            <StackPanel>
+            <!-- Top Row: Album Art + Track Info + Open App -->
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="44" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0"
+                <Border x:Name="CompactArtBorder"
+                        Grid.Column="0"
                         Width="44"
                         Height="44"
                         CornerRadius="9"
+                        Margin="0,0,10,0"
                         ClipToBounds="True"
                         BorderBrush="#24FFFFFF"
                         BorderThickness="1">
@@ -80,7 +238,7 @@
                     </Grid>
                 </Border>
 
-                <StackPanel Grid.Column="1" Margin="10,0,6,0" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Margin="0,0,6,0" VerticalAlignment="Center">
                     <TextBlock x:Name="TitleText"
                                Text="Not Playing"
                                FontSize="13"
@@ -112,6 +270,34 @@
                           StrokeLineJoin="Round" />
                 </Button>
             </Grid>
+
+            <!-- Progress Bar (shown in macOS Now Playing style) -->
+            <StackPanel x:Name="ProgressPanel" Margin="0,12,0,2" Visibility="Collapsed">
+                <Border x:Name="ProgressTrack"
+                        Height="4"
+                        CornerRadius="2"
+                        Background="#2EFFFFFF"
+                        ClipToBounds="True">
+                    <Border x:Name="ProgressFill"
+                            HorizontalAlignment="Left"
+                            Height="4"
+                            Width="0"
+                            CornerRadius="2"
+                            Background="{DynamicResource AccentBrush}" />
+                </Border>
+                <DockPanel Margin="0,4,0,0">
+                    <TextBlock x:Name="ElapsedText"
+                               Text="0:00"
+                               FontSize="10"
+                               Foreground="#FF8C94A6"
+                               DockPanel.Dock="Left" />
+                    <TextBlock x:Name="DurationText"
+                               Text="0:00"
+                               FontSize="10"
+                               Foreground="#FF8C94A6"
+                               HorizontalAlignment="Right" />
+                </DockPanel>
+            </StackPanel>
 
             <!-- Compact Controls -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,8">
@@ -212,5 +398,7 @@
                 </Grid>
             </Border>
         </StackPanel>
+        </Grid>
     </Border>
+    </Grid>
 </Window>

@@ -35,6 +35,7 @@ public partial class ClockPopupWindow : Window
         ApplyTheme(theme);
         UpdateLiveClock();
         RenderCalendar();
+        Loaded += async (_, _) => await LoadNotificationsAsync();
 
         _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _clockTimer.Tick += (_, _) => UpdateLiveClock();
@@ -60,6 +61,10 @@ public partial class ClockPopupWindow : Window
 
         ClockHeroCard.Background = cardBg;
         CalendarCard.Background = cardBg;
+        NotificationsCard.Background = cardBg;
+        NotificationsHeaderText.Foreground = _primaryBrush;
+        NotificationsEmptyText.Foreground = secondary;
+        NotificationsMoreText.Foreground = secondary;
         MiniDateTile.Background = new SolidColorBrush(isLight ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x22, 0x26, 0x33));
         MiniDateTile.BorderBrush = new SolidColorBrush(isLight ? Color.FromArgb(0x22, 0x00, 0x00, 0x00) : Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
 
@@ -209,6 +214,113 @@ public partial class ClockPopupWindow : Window
         _selectedDay = null;
         _displayedMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         RenderCalendar();
+    }
+
+    private async Task LoadNotificationsAsync()
+    {
+        var (allowed, items) = await NotificationCenterService.GetNotificationsAsync();
+        if (_isClosing) return;
+
+        NotificationsListPanel.Children.Clear();
+
+        if (!allowed)
+        {
+            ClearNotificationsBtn.Visibility = Visibility.Collapsed;
+            NotificationsMoreText.Visibility = Visibility.Collapsed;
+            NotificationsEmptyText.Text = "Notification access required — click Notifications below";
+            NotificationsEmptyText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (items.Count == 0)
+        {
+            ClearNotificationsBtn.Visibility = Visibility.Collapsed;
+            NotificationsMoreText.Visibility = Visibility.Collapsed;
+            NotificationsEmptyText.Text = "No new notifications";
+            NotificationsEmptyText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        ClearNotificationsBtn.Visibility = Visibility.Visible;
+        NotificationsEmptyText.Visibility = Visibility.Collapsed;
+
+        int maxShown = 4;
+        foreach (var entry in items.Take(maxShown))
+        {
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(9),
+                Background = _hoverCellBrush,
+                Padding = new Thickness(9, 7, 9, 7),
+                Margin = new Thickness(0, 0, 0, 5),
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            card.MouseLeftButtonUp += (_, _) =>
+            {
+                CloseSafely();
+                NetworkStatusService.OpenNotificationsCenter();
+            };
+
+            var stack = new StackPanel();
+            var topRow = new DockPanel();
+            var timeText = new TextBlock
+            {
+                Text = entry.RelativeTime,
+                FontSize = 10,
+                Foreground = _mutedBrush
+            };
+            DockPanel.SetDock(timeText, Dock.Right);
+            topRow.Children.Add(timeText);
+            topRow.Children.Add(new TextBlock
+            {
+                Text = entry.AppName,
+                FontSize = 10,
+                Foreground = _mutedBrush,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            stack.Children.Add(topRow);
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = entry.Title,
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = _primaryBrush,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 1, 0, 0)
+            });
+
+            if (!string.IsNullOrWhiteSpace(entry.Body))
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = entry.Body,
+                    FontSize = 10.5,
+                    Foreground = _mutedBrush,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(0, 1, 0, 0)
+                });
+            }
+
+            card.Child = stack;
+            NotificationsListPanel.Children.Add(card);
+        }
+
+        if (items.Count > maxShown)
+        {
+            NotificationsMoreText.Text = $"+ {items.Count - maxShown} more";
+            NotificationsMoreText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            NotificationsMoreText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void ClearNotifications_Click(object sender, MouseButtonEventArgs e)
+    {
+        NotificationCenterService.ClearAll();
+        _ = LoadNotificationsAsync();
     }
 
     private void Notifications_Click(object sender, RoutedEventArgs e)

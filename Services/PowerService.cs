@@ -16,7 +16,28 @@ public sealed record BatteryDetailSnapshot(
 
 public static class PowerService
 {
-    public static BatteryDetailSnapshot GetBatteryDetail()
+    private static readonly object PlansLock = new();
+    private static List<PowerPlanInfo>? _cachedPlans;
+    private static DateTime _lastPlansPollUtc = DateTime.MinValue;
+    private static readonly Regex PowerPlanRegex = new(
+        @"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s+\(([^)]+)\)(\s*\*?)",
+        RegexOptions.Compiled);
+
+    public static bool IsOnBatteryOrEnergySaver()
+    {
+        try
+        {
+            var status = System.Windows.Forms.SystemInformation.PowerStatus;
+            bool hasBattery = (status.BatteryChargeStatus & System.Windows.Forms.BatteryChargeStatus.NoSystemBattery) == 0;
+            return hasBattery && status.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static BatteryDetailSnapshot GetBatteryDetail(bool forceRefreshPlans = false)
     {
         bool hasBattery = false;
         int pct = 100;
@@ -36,11 +57,20 @@ public static class PowerService
             // Fallback defaults
         }
 
-        return new BatteryDetailSnapshot(hasBattery, pct, charging, remaining, GetPowerPlans());
+        return new BatteryDetailSnapshot(hasBattery, pct, charging, remaining, GetPowerPlans(forceRefreshPlans));
     }
 
-    private static List<PowerPlanInfo> GetPowerPlans()
+    private static List<PowerPlanInfo> GetPowerPlans(bool forceRefresh)
     {
+        lock (PlansLock)
+        {
+            if (!forceRefresh && _cachedPlans is not null &&
+                (DateTime.UtcNow - _lastPlansPollUtc).TotalSeconds < 30)
+            {
+                return _cachedPlans;
+            }
+        }
+
         var plans = new List<PowerPlanInfo>();
         try
         {
@@ -57,8 +87,7 @@ public static class PowerService
             string output = proc.StandardOutput.ReadToEnd();
             proc.WaitForExit(1000);
 
-            var regex = new Regex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s+\(([^)]+)\)(\s*\*?)");
-            foreach (Match m in regex.Matches(output))
+            foreach (Match m in PowerPlanRegex.Matches(output))
             {
                 string guid = m.Groups[1].Value;
                 string name = m.Groups[2].Value.Trim();
@@ -69,6 +98,12 @@ public static class PowerService
         catch
         {
             // Ignore powercfg errors
+        }
+
+        lock (PlansLock)
+        {
+            _cachedPlans = plans;
+            _lastPlansPollUtc = DateTime.UtcNow;
         }
         return plans;
     }
@@ -86,7 +121,13 @@ public static class PowerService
                 CreateNoWindow = true
             });
             proc?.WaitForExit(1000);
-            return proc?.ExitCode == 0;
+            bool ok = proc?.ExitCode == 0;
+            if (ok)
+            {
+                lock (PlansLock)
+                    _lastPlansPollUtc = DateTime.MinValue;
+            }
+            return ok;
         }
         catch
         {

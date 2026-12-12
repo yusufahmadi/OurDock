@@ -422,7 +422,7 @@
 
                                 <TextBlock Text="Built-in Presets" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
                                 <WrapPanel Margin="0,0,0,12">
-                                    <Button Content="Default Floating" Click="ApplyBuiltinDefault_Click" Margin="0,0,6,6" />
+                                    <Button Content="Default" Click="ApplyBuiltinDefault_Click" Margin="0,0,6,6" />
                                     <Button Content="Minimal Clean" Click="ApplyBuiltinMinimal_Click" Margin="0,0,6,6" />
                                     <Button Content="Full-Width Work" Click="ApplyBuiltinWork_Click" Margin="0,0,6,6" />
                                 </WrapPanel>
@@ -595,7 +595,51 @@
                                     <TextBlock x:Name="TopBarHeightValueText" DockPanel.Dock="Right" Text="33 px" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
                                 </DockPanel>
                                 <Slider x:Name="TopBarHeightSlider" Minimum="24" Maximum="48" TickFrequency="1" IsSnapToTickEnabled="True"
-                                        ValueChanged="Slider_ValueChanged" />
+                                        ValueChanged="Slider_ValueChanged" Margin="0,0,0,14" />
+
+                                <TextBlock Text="Popup Trigger Mode" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="PopupTriggerModeCombo" SelectionChanged="PopupTriggerModeCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Click Only" Tag="0" />
+                                    <ComboBoxItem Content="Click + Hover Switch (Recommended)" Tag="1" />
+                                    <ComboBoxItem Content="Always Hover" Tag="2" />
+                                </ComboBox>
+
+                                <TextBlock Text="Music Widget Style" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="MusicWidgetStyleCombo" SelectionChanged="MusicWidgetStyleCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Compact (Default)" Tag="0" />
+                                    <ComboBoxItem Content="macOS Notch Expand (Attached + Progress Bar)" Tag="1" />
+                                </ComboBox>
+
+                                <TextBlock Text="Music Visualizer (Background)" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="MusicVisualizerModeCombo" SelectionChanged="MusicVisualizerModeCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Off" Tag="0" />
+                                    <ComboBoxItem Content="Ambient Glow Pulse (Real-Time Beat)" Tag="3" />
+                                    <ComboBoxItem Content="Album Art Ambient + Beat Bars" Tag="4" />
+                                    <ComboBoxItem Content="Heartbeat ECG + Ambient Glow (Default)" Tag="5" />
+                                    <ComboBoxItem Content="Smooth Siri Wave (Real-Time Beat)" Tag="6" />
+                                    <ComboBoxItem Content="Mirror Waveform (Real-Time Beat)" Tag="7" />
+                                    <ComboBoxItem Content="Pulsing Rings Ripple (Real-Time Beat)" Tag="8" />
+                                    <ComboBoxItem Content="Aurora Gradient Flow (Real-Time Beat)" Tag="9" />
+                                    <ComboBoxItem Content="Floating Particles (Real-Time Beat)" Tag="10" />
+                                </ComboBox>
+
+                                <TextBlock Text="Status Pill Mode (Wi-Fi, Volume &amp; Battery)" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="StatusPillModeCombo" SelectionChanged="StatusPillModeCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Separate Pills (Default)" Tag="0" />
+                                    <ComboBoxItem Content="Merged Control Center Pill" Tag="1" />
+                                </ComboBox>
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Show Volume OSD on keyboard/external changes" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="ExternalVolumeOsdCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                              Checked="ExternalVolumeOsdCheckBox_Changed" Unchecked="ExternalVolumeOsdCheckBox_Changed" />
+                                </DockPanel>
+
+                                <DockPanel>
+                                    <TextBlock Text="Power Saving Mode (slower refresh &amp; pause EQ on battery)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="PowerSavingCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                              Checked="PowerSavingCheckBox_Changed" Unchecked="PowerSavingCheckBox_Changed" />
+                                </DockPanel>
                             </StackPanel>
                         </Border>
 
@@ -634,94 +678,87 @@
                         </Border>
 
                         <!-- TOP BAR SETTINGS: Widgets Visibility & Position -->
-                        <Border x:Name="CardTopBarWidgets" Tag="TopBar|top bar widgets media player position left center right cpu ram battery wifi network spotlight tray control center clock profile hide show" Style="{StaticResource SettingCard}">
+                        <Border x:Name="CardTopBarWidgets" Tag="TopBar|top bar widgets media player position left center right cpu ram battery wifi network spotlight tray control center clock profile hide show sort order primary display" Style="{StaticResource SettingCard}">
                             <StackPanel>
-                                <TextBlock Text="Widgets &amp; Position" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
-                                <TextBlock Text="Show/hide any widget and move it to Left, Center, or Right on the Top Bar (drag widgets on the bar to reorder)."
+                                <DockPanel Margin="0,0,0,2">
+                                    <Button Content="Reset Order"
+                                            DockPanel.Dock="Right"
+                                            Padding="10,4"
+                                            FontSize="11.5"
+                                            Click="ResetWidgetOrder_Click" />
+                                    <TextBlock Text="Widgets, Order &amp; Position" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="Reorder with ▲/▼, show/hide any widget, pick display scope (All vs Primary), and assign Left, Center, or Right."
                                            FontSize="11.5" Foreground="#FF8C93A4" TextWrapping="Wrap" Margin="0,0,0,12" />
 
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <ComboBox x:Name="ZoneMediaCombo" Tag="Media" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
-                                            <ComboBoxItem Content="Right" Tag="0" />
-                                            <ComboBoxItem Content="Center" Tag="1" />
-                                            <ComboBoxItem Content="Left" Tag="2" />
-                                        </ComboBox>
-                                        <CheckBox x:Name="WidgetMediaCheckBox" Tag="Media" Content="Media Controls" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    </DockPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <ComboBox x:Name="ZoneTimerCombo" Tag="Timer" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
-                                            <ComboBoxItem Content="Right" Tag="0" />
-                                            <ComboBoxItem Content="Center" Tag="1" />
-                                            <ComboBoxItem Content="Left" Tag="2" />
-                                        </ComboBox>
-                                        <CheckBox x:Name="WidgetTimerCheckBox" Tag="Timer" Content="Focus Timer" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    </DockPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <ComboBox x:Name="ZoneStatsCombo" Tag="SystemStats" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
-                                            <ComboBoxItem Content="Right" Tag="0" />
-                                            <ComboBoxItem Content="Center" Tag="1" />
-                                            <ComboBoxItem Content="Left" Tag="2" />
-                                        </ComboBox>
-                                        <CheckBox x:Name="WidgetStatsCheckBox" Tag="SystemStats" Content="CPU &amp; RAM" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    </DockPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <ComboBox x:Name="ZoneBatteryCombo" Tag="Battery" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
-                                            <ComboBoxItem Content="Right" Tag="0" />
-                                            <ComboBoxItem Content="Center" Tag="1" />
-                                            <ComboBoxItem Content="Left" Tag="2" />
-                                        </ComboBox>
-                                        <CheckBox x:Name="WidgetBatteryCheckBox" Tag="Battery" Content="Battery" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    </DockPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <ComboBox x:Name="ZoneWifiCombo" Tag="Wifi" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
-                                            <ComboBoxItem Content="Right" Tag="0" />
-                                            <ComboBoxItem Content="Center" Tag="1" />
-                                            <ComboBoxItem Content="Left" Tag="2" />
-                                        </ComboBox>
-                                        <CheckBox x:Name="WidgetWifiCheckBox" Tag="Wifi" Content="Wi-Fi &amp; Network" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    </DockPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <ComboBox x:Name="ZoneSpotlightCombo" Tag="Spotlight" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
-                                            <ComboBoxItem Content="Right" Tag="0" />
-                                            <ComboBoxItem Content="Center" Tag="1" />
-                                            <ComboBoxItem Content="Left" Tag="2" />
-                                        </ComboBox>
-                                        <CheckBox x:Name="WidgetSpotlightCheckBox" Tag="Spotlight" Content="Spotlight Search" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    </DockPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <ComboBox x:Name="ZoneTrayCombo" Tag="SystemTray" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
-                                            <ComboBoxItem Content="Right" Tag="0" />
-                                            <ComboBoxItem Content="Center" Tag="1" />
-                                            <ComboBoxItem Content="Left" Tag="2" />
-                                        </ComboBox>
-                                        <CheckBox x:Name="WidgetTrayCheckBox" Tag="SystemTray" Content="System Tray" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    </DockPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <ComboBox x:Name="ZoneControlCenterCombo" Tag="ControlCenter" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
-                                            <ComboBoxItem Content="Right" Tag="0" />
-                                            <ComboBoxItem Content="Center" Tag="1" />
-                                            <ComboBoxItem Content="Left" Tag="2" />
-                                        </ComboBox>
-                                        <CheckBox x:Name="WidgetControlCenterCheckBox" Tag="ControlCenter" Content="Control Center" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    </DockPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <ComboBox x:Name="ZoneClockCombo" Tag="Clock" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
-                                            <ComboBoxItem Content="Right" Tag="0" />
-                                            <ComboBoxItem Content="Center" Tag="1" />
-                                            <ComboBoxItem Content="Left" Tag="2" />
-                                        </ComboBox>
-                                        <CheckBox x:Name="WidgetClockCheckBox" Tag="Clock" Content="Clock" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    </DockPanel>
-                                    <DockPanel>
-                                        <ComboBox x:Name="ZoneProfileCombo" Tag="Profile" DockPanel.Dock="Right" Width="96" Padding="7,4" SelectionChanged="WidgetZoneCombo_SelectionChanged">
-                                            <ComboBoxItem Content="Right" Tag="0" />
-                                            <ComboBoxItem Content="Center" Tag="1" />
-                                            <ComboBoxItem Content="Left" Tag="2" />
-                                        </ComboBox>
-                                        <CheckBox x:Name="WidgetProfileCheckBox" Tag="Profile" Content="User Profile" Foreground="#FFF0F2F5" FontSize="12.5" VerticalAlignment="Center" Checked="TopBarWidgetToggle_Changed" Unchecked="TopBarWidgetToggle_Changed" />
-                                    </DockPanel>
-                                </StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <ComboBox x:Name="TopBarWidgetsDisplayModeCombo"
+                                              DockPanel.Dock="Right"
+                                              Width="230"
+                                              Padding="8,5"
+                                              SelectionChanged="TopBarWidgetsDisplayModeCombo_SelectionChanged">
+                                        <ComboBoxItem Content="All Displays" Tag="0" />
+                                        <ComboBoxItem Content="Primary Only (Keep Clock)" Tag="1" />
+                                        <ComboBoxItem Content="Primary Only (Strict)" Tag="2" />
+                                    </ComboBox>
+                                    <TextBlock Text="Show Widgets On (Global)" FontSize="12.5" VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <StackPanel x:Name="WidgetOrderListPanel" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- TOP BAR SETTINGS: Spotlight Quick Pins -->
+                        <Border x:Name="CardSpotlight" Tag="TopBar|spotlight search pinned quick launch custom url shortcut apps" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Spotlight Quick Pins" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Show horizontal quick-launch icons inside Spotlight when the search box is empty."
+                                           FontSize="11.5" Foreground="#FF8C93A4" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <ComboBox x:Name="SpotlightPinSourceCombo"
+                                              DockPanel.Dock="Right"
+                                              Width="230"
+                                              Padding="8,5"
+                                              SelectionChanged="SpotlightPinSourceCombo_SelectionChanged">
+                                        <ComboBoxItem Content="Dock Pinned Apps" Tag="0" />
+                                        <ComboBoxItem Content="Custom Spotlight Pins" Tag="1" />
+                                        <ComboBoxItem Content="Both (Dock + Custom)" Tag="2" />
+                                    </ComboBox>
+                                    <TextBlock Text="Quick Pin Source" FontSize="12.5" VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="SpotlightPinNameBox"
+                                             Grid.Column="0"
+                                             Margin="0,0,6,0"
+                                             Padding="7,5"
+                                             Background="#FF161920"
+                                             Foreground="#FFF0F2F5"
+                                             BorderBrush="#FF2E3442"
+                                             ToolTip="Display name (e.g. GitHub)" />
+                                    <TextBox x:Name="SpotlightPinTargetBox"
+                                             Grid.Column="1"
+                                             Margin="0,0,6,0"
+                                             Padding="7,5"
+                                             Background="#FF161920"
+                                             Foreground="#FFF0F2F5"
+                                             BorderBrush="#FF2E3442"
+                                             ToolTip="App path, folder path, URL (https://...), or ms-settings: URI" />
+                                    <Button Grid.Column="2"
+                                            Content="Add"
+                                            Padding="12,5"
+                                            Click="AddSpotlightPin_Click" />
+                                </Grid>
+                                <TextBlock Text="Tip: enter a name and target (.exe path, folder, https:// URL, or ms-settings:)."
+                                           FontSize="10.5" Foreground="#FF788092" Margin="0,0,0,8" />
+
+                                <StackPanel x:Name="SpotlightPinsListPanel" />
                             </StackPanel>
                         </Border>
 
@@ -732,7 +769,12 @@
                                 <TextBlock Text="Pick a visual palette and accent color for OurDock." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
 
                                 <TextBlock Text="Skin" FontSize="13" Margin="0,0,0,8" />
-                                <WrapPanel x:Name="SkinCardsPanel" Margin="0,0,0,14" />
+                                <WrapPanel x:Name="SkinCardsPanel" Margin="0,0,0,10" />
+                                <DockPanel Margin="0,0,0,12">
+                                    <TextBlock Text="Popup widgets match Top Bar / Dock skin" FontSize="12.5" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="PopupsMatchSkinCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                              Checked="PopupsMatchSkinCheckBox_Changed" Unchecked="PopupsMatchSkinCheckBox_Changed" />
+                                </DockPanel>
                                 <ComboBox x:Name="DockSkinCombo" Visibility="Collapsed" SelectionChanged="DockSkinCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Dark Glass (Default)" Tag="0" />
                                     <ComboBoxItem Content="Light Frosted" Tag="1" />
@@ -1002,6 +1044,30 @@
                                                VerticalAlignment="Center" />
                                     <TextBlock Text="Diagnostics &amp; Error Logs" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </DockPanel>
+
+                                <Border Background="#FF12151C"
+                                        BorderBrush="#FF2E3442"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="10,8"
+                                        Margin="0,0,0,10">
+                                    <DockPanel>
+                                        <Button Content="Copy Report"
+                                                DockPanel.Dock="Right"
+                                                Padding="10,4"
+                                                FontSize="11"
+                                                VerticalAlignment="Center"
+                                                Click="CopyPerfReport_Click" />
+                                        <StackPanel>
+                                            <TextBlock Text="Live Performance" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFDCE2EE" Margin="0,0,0,2" />
+                                            <TextBlock x:Name="PerfStatsText"
+                                                       Text="Measuring..."
+                                                       FontSize="11"
+                                                       FontFamily="Consolas"
+                                                       Foreground="#FF9AA2B2" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
 
                                 <TextBlock x:Name="LogPathText"
                                            Text="Log file: ..."

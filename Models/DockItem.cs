@@ -75,6 +75,67 @@ public enum TopBarStyle
     CornerWings = 3
 }
 
+public enum TopBarPopupTriggerMode
+{
+    ClickOnly = 0,
+    HoverSwitch = 1,
+    AlwaysHover = 2
+}
+
+public enum TopBarWidgetsDisplayMode
+{
+    AllDisplays = 0,
+    PrimaryOnlyKeepClock = 1,
+    PrimaryOnlyStrict = 2
+}
+
+public enum WidgetDisplayOverride
+{
+    UseGlobal = 0,
+    AllDisplays = 1,
+    PrimaryOnly = 2
+}
+
+public enum MusicWidgetStyle
+{
+    Compact = 0,
+    MacNowPlaying = 1
+}
+
+public enum MusicVisualizerMode
+{
+    Off = 0,
+    AnimatedBars = 1,
+    BeatSyncBars = 2,
+    AmbientGlow = 3,
+    AlbumArtGlow = 4,
+    HeartbeatEcg = 5,
+    SiriWave = 6,
+    MirrorWaveform = 7,
+    PulsingRings = 8,
+    AuroraFlow = 9,
+    FloatingParticles = 10
+}
+
+public enum SpotlightPinSource
+{
+    DockPinned = 0,
+    Custom = 1,
+    Both = 2
+}
+
+public enum StatusPillMode
+{
+    Separate = 0,
+    Merged = 1
+}
+
+public sealed class SpotlightPinItem
+{
+    public string Name { get; set; } = string.Empty;
+    public string Target { get; set; } = string.Empty;
+}
+
 public enum TopBarMediaPosition
 {
     Right = 0,
@@ -164,21 +225,47 @@ public sealed class LayoutPreset
 {
     public string Name { get; set; } = string.Empty;
     public bool ShowTopBar { get; set; } = true;
-    public TopBarStyle TopBarStyle { get; set; } = TopBarStyle.FloatingIslands;
+    public TopBarStyle TopBarStyle { get; set; } = TopBarStyle.CornerWings;
     public double TopBarHeight { get; set; } = 33;
-    public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Transparent;
-    public AutoHideMode AutoHideMode { get; set; } = AutoHideMode.Never;
+    public TopBarPopupTriggerMode TopBarPopupTriggerMode { get; set; } = TopBarPopupTriggerMode.HoverSwitch;
+    public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Dark;
+    public AutoHideMode AutoHideMode { get; set; } = AutoHideMode.FullscreenOrMaximized;
     public DockPosition Position { get; set; } = DockPosition.Bottom;
-    public DockSkin DockSkin { get; set; } = DockSkin.DarkGlass;
-    public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.Acrylic;
-    public AccentColor AccentColor { get; set; } = AccentColor.Blue;
-    public string CustomAccentHex { get; set; } = "#0A84FF";
+    public DockSkin DockSkin { get; set; } = DockSkin.MidnightOLED;
+    public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.SolidGlass;
+    public AccentColor AccentColor { get; set; } = AccentColor.Custom;
+    public string CustomAccentHex { get; set; } = "#AF1B47";
     public bool TintFromWallpaper { get; set; } = false;
-    public string UiFontFamily { get; set; } = "Segoe UI";
+    public string UiFontFamily { get; set; } = "SF Pro Text";
     public double UiFontSize { get; set; } = 12.0;
-    public double IconSize { get; set; } = 40;
-    public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Center;
+    public double IconSize { get; set; } = 28;
+    public double? DockOpacity { get; set; }
+    public double? BottomOffset { get; set; }
+    public bool? ShowEndTaskInMenu { get; set; }
+    public bool? ShowStartButton { get; set; }
+    public bool? LockIconDragging { get; set; }
+    public bool? ShowNotificationBadges { get; set; }
+    public bool? BounceIconOnAttention { get; set; }
+    public bool? ShowRecycleBin { get; set; }
+    public bool? CleanIconStyle { get; set; }
+    public DockAnimationStyle? AnimationStyle { get; set; }
+    public MultiDisplayMode? MultiDisplayMode { get; set; }
+    public MultiDisplayAppsMode? MultiDisplayAppsMode { get; set; }
+    public MultiDisplayPinnedAppsMode? MultiDisplayPinnedAppsMode { get; set; }
+    public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Right;
     public TopBarMediaPosition TopBarMediaPosition { get; set; } = TopBarMediaPosition.Center;
+    public TopBarClockFormat? TopBarClockFormat { get; set; }
+    public string? CustomClockFormat { get; set; }
+    public SystemTrayMode? SystemTrayMode { get; set; }
+    public bool? ShowVolumeOsdOnExternalChange { get; set; }
+    public bool? EnablePowerSavingMode { get; set; }
+    public bool? PopupsMatchSkin { get; set; }
+    public TopBarWidgetsDisplayMode? TopBarWidgetsDisplayMode { get; set; }
+    public Dictionary<string, WidgetDisplayOverride>? TopBarWidgetDisplayOverrides { get; set; }
+    public MusicWidgetStyle? MusicWidgetStyle { get; set; }
+    public MusicVisualizerMode? MusicVisualizerMode { get; set; }
+    public StatusPillMode? TopBarStatusPillMode { get; set; }
+    public SpotlightPinSource? SpotlightPinSource { get; set; }
     public List<string> TopBarRightOrder { get; set; } = [];
     public List<string> TopBarHiddenWidgets { get; set; } = [];
     public Dictionary<string, TopBarWidgetZone> TopBarWidgetZones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -186,19 +273,20 @@ public sealed class LayoutPreset
 
 public sealed class DockConfig
 {
-    public AutoHideMode AutoHideMode { get; set; } = AutoHideMode.FullscreenOnly;
-    public double IconSize { get; set; } = 46;
-    public double DockOpacity { get; set; } = 0.85;
-    public double BottomOffset { get; set; } = 6;
-    public bool ShowEndTaskInMenu { get; set; } = false;
-    public bool ShowStartButton { get; set; } = true;
+    public AutoHideMode AutoHideMode { get; set; } = AutoHideMode.FullscreenOrMaximized;
+    public double IconSize { get; set; } = 28;
+    public double DockOpacity { get; set; } = 0.95;
+    public double BottomOffset { get; set; } = 18;
+    public bool ShowEndTaskInMenu { get; set; } = true;
+    public bool ShowStartButton { get; set; } = false;
     public bool ShowTopBar { get; set; } = true;
-    public TopBarStyle TopBarStyle { get; set; } = TopBarStyle.FloatingIslands;
+    public TopBarStyle TopBarStyle { get; set; } = TopBarStyle.CornerWings;
     public double TopBarHeight { get; set; } = 33;
-    public bool LockIconDragging { get; set; } = false;
+    public TopBarPopupTriggerMode TopBarPopupTriggerMode { get; set; } = TopBarPopupTriggerMode.HoverSwitch;
+    public bool LockIconDragging { get; set; } = true;
     public bool RunAtStartup { get; set; } = false;
     public bool HideWindowsTaskbar { get; set; } = false;
-    public bool ShowNotificationBadges { get; set; } = true;
+    public bool ShowNotificationBadges { get; set; } = false;
     public bool BounceIconOnAttention { get; set; } = true;
     public bool ShowRecycleBin { get; set; } = true;
     public bool CleanIconStyle { get; set; } = true;
@@ -206,45 +294,60 @@ public sealed class DockConfig
     public string CustomStartLogoPath { get; set; } = string.Empty;
     public DockAnimationStyle AnimationStyle { get; set; } = DockAnimationStyle.ScaleUp;
     public DockPosition Position { get; set; } = DockPosition.Bottom;
-    public MultiDisplayMode MultiDisplayMode { get; set; } = MultiDisplayMode.PrimaryOnly;
-    public MultiDisplayAppsMode MultiDisplayAppsMode { get; set; } = MultiDisplayAppsMode.AllTaskbars;
-    public MultiDisplayPinnedAppsMode MultiDisplayPinnedAppsMode { get; set; } = MultiDisplayPinnedAppsMode.AllDisplays;
-    public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.Acrylic;
-    public DockSkin DockSkin { get; set; } = DockSkin.DarkGlass;
-    public AccentColor AccentColor { get; set; } = AccentColor.Blue;
-    public string CustomAccentHex { get; set; } = "#0A84FF";
+    public MultiDisplayMode MultiDisplayMode { get; set; } = MultiDisplayMode.ActiveDisplayOnly;
+    public MultiDisplayAppsMode MultiDisplayAppsMode { get; set; } = MultiDisplayAppsMode.MainAndWhereWindowIsOpen;
+    public MultiDisplayPinnedAppsMode MultiDisplayPinnedAppsMode { get; set; } = MultiDisplayPinnedAppsMode.PrimaryOnly;
+    public BackdropStyle BackdropStyle { get; set; } = BackdropStyle.SolidGlass;
+    public DockSkin DockSkin { get; set; } = DockSkin.MidnightOLED;
+    public AccentColor AccentColor { get; set; } = AccentColor.Custom;
+    public string CustomAccentHex { get; set; } = "#AF1B47";
     public bool TintFromWallpaper { get; set; } = false;
-    public string UiFontFamily { get; set; } = "Segoe UI";
+    public string UiFontFamily { get; set; } = "SF Pro Text";
     public double UiFontSize { get; set; } = 12.0;
-    public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Transparent;
-    public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Center;
+    public TopBarTheme TopBarTheme { get; set; } = TopBarTheme.Dark;
+    public TopBarClockPosition TopBarClockPosition { get; set; } = TopBarClockPosition.Right;
     public TopBarMediaPosition TopBarMediaPosition { get; set; } = TopBarMediaPosition.Center;
-    public TopBarClockFormat TopBarClockFormat { get; set; } = TopBarClockFormat.DateAnd24H;
-    public string CustomClockFormat { get; set; } = "ddd, MMM d  HH:mm";
+    public TopBarClockFormat TopBarClockFormat { get; set; } = TopBarClockFormat.Custom;
+    public string CustomClockFormat { get; set; } = "dddd, d MMM \u23F0 HH:mm:ss";
     public SystemTrayMode SystemTrayMode { get; set; } = SystemTrayMode.NativePopup;
     public bool EnableDebugLogging { get; set; } = false;
+    public bool ShowVolumeOsdOnExternalChange { get; set; } = true;
+    public bool EnablePowerSavingMode { get; set; } = true;
+    public bool PopupsMatchSkin { get; set; } = true;
+    public TopBarWidgetsDisplayMode TopBarWidgetsDisplayMode { get; set; } = TopBarWidgetsDisplayMode.AllDisplays;
+    public Dictionary<string, WidgetDisplayOverride> TopBarWidgetDisplayOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Media"] = WidgetDisplayOverride.PrimaryOnly,
+        ["SystemStats"] = WidgetDisplayOverride.PrimaryOnly,
+        ["Timer"] = WidgetDisplayOverride.PrimaryOnly
+    };
+    public MusicWidgetStyle MusicWidgetStyle { get; set; } = MusicWidgetStyle.MacNowPlaying;
+    public MusicVisualizerMode MusicVisualizerMode { get; set; } = MusicVisualizerMode.PulsingRings;
+    public StatusPillMode TopBarStatusPillMode { get; set; } = StatusPillMode.Merged;
+    public SpotlightPinSource SpotlightPinSource { get; set; } = SpotlightPinSource.DockPinned;
+    public List<SpotlightPinItem> SpotlightCustomPins { get; set; } = [];
     public List<string> TopBarRightOrder { get; set; } =
     [
-        "SystemTray",
-        "ControlCenter",
-        "Battery",
-        "Wifi",
-        "Profile",
         "SystemStats",
-        "Spotlight",
+        "SystemTray",
         "Timer",
-        "Media",
-        "Clock"
+        "Wifi",
+        "Battery",
+        "Clock",
+        "ControlCenter",
+        "Profile",
+        "Spotlight",
+        "Media"
     ];
     public List<string> TopBarHiddenWidgets { get; set; } = [];
     public List<string> RecentWallpapers { get; set; } = [];
     public List<LayoutPreset> LayoutPresets { get; set; } = [];
     public Dictionary<string, TopBarWidgetZone> TopBarWidgetZones { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Clock"] = TopBarWidgetZone.Center,
+        ["Clock"] = TopBarWidgetZone.Right,
         ["Spotlight"] = TopBarWidgetZone.Center,
-        ["SystemStats"] = TopBarWidgetZone.Right,
-        ["Profile"] = TopBarWidgetZone.Left
+        ["SystemStats"] = TopBarWidgetZone.Left,
+        ["Profile"] = TopBarWidgetZone.Right
     };
     public List<PinnedAppConfig> PinnedApps { get; set; } = [];
 }

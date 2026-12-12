@@ -19,22 +19,27 @@ A lightweight, macOS-inspired **Dock** and **Top Menu Bar** for Windows 10/11 bu
 - **Recycle Bin & Optional Windows Start Button**: Includes a live Recycle Bin icon and an optional Start button on the left side with a matching separator.
 
 ### Top Menu Bar
-- **Top Bar Styles**: Choose between `Floating Islands`, `Notch`, `Corner Wings`, and `Full-Width Bar`, automatically matching your selected **Skin** and **Backdrop Style**.
-- **Flexible Widget Zones & Hover Popups**: Assign widgets to `Left`, `Center`, or `Right` zones, drag and drop to reorder, hover to open popups, and click the same pill to dismiss (clicking outside also closes hover popups):
-  - **Clock & Calendar**: Configurable clock formats (`Right`, `Center`, or `Left`) with a live digital Clock & Calendar popup and quick shortcuts to **Notifications**, **Alarms**, and **Date & Time**.
-  - **Focus Timer (Pomodoro)**: Live countdown pill in the Top Bar with `25m`/`15m`/`5m`/`1m` presets, `+/- 1m` adjusters, and Start/Pause/Reset controls.
-  - **Network & Connectivity**: 2×2 round quick tiles (`Wi-Fi`, `Bluetooth`, `Quick Panel`, `Airplane mode`) with a Wi-Fi scanner (signal bars, lock badge, IP & link speed, connect/disconnect), paired Bluetooth device & battery list, and direct Wi-Fi/Bluetooth radio On/Off switches.
-  - **Sound & Volume**: Master volume slider & scroll-wheel control, Output/Input device selectors, Per-App Volume Mixer, and Sound Settings shortcut.
-  - **Battery & Power**: Battery %, charging/remaining time, Windows Power Mode switcher, **Display Brightness** slider, and Energy Saver shortcut.
-  - **Hardware & System Monitor**: Live CPU/RAM indicators with a Bento Hardware Dashboard (CPU, GPU, RAM, Disk donuts, live Network sparkline, Ping `1.1.1.1`, Battery, Top Processes `CPU | Memory`, and **Pin 📌** mode).
-  - **Media Controls**: Minimal player (auto-hides when no media session is active) with animated playing indicator, play/pause, previous/next track, and media popup.
-  - **System Tray**: 4-column grid of active tray applications (`Native Popup`), with left-click to open/focus and hover/right-click **End task**, plus `Peek` and Taskbar tray settings.
-  - **Spotlight Search (`Alt + Space`)**: Quick app launcher and inline math evaluator.
-  - **User Profile & Power**: Windows account avatar/name, **Snap Active Window** (`Left`, `Right`, `Center`, `Maximize`), expandable **System Tools (`Win + X`)**, and session/power actions (`Lock Screen`, `Sign Out`, `Sleep`, `Restart`, `Shut Down`).
+- **Top Bar Styles & Popup Trigger Modes**: Choose between `Floating Islands`, `Notch`, `Corner Wings`, and `Full-Width Bar`, automatically matching your selected **Skin** and **Backdrop Style**. Configure **Popup Trigger Mode** (`Click Only`, `Hover Switch`, or `Always Hover`) and **Popup Skin Matching** so popups follow your active Dock/Top Bar skin and opacity.
+- **Flexible Widget Zones, Sorting & Multi-Display Visibility**: Assign widgets to `Left`, `Center`, or `Right` zones, drag and drop or use `▲`/`▼` buttons in Preferences to reorder (with **Reset Order**), and control multi-display visibility globally (`All Displays`, `Primary Only - Keep Clock`, `Primary Only - Strict`) or per-pill.
+- **Status Pill Modes (`Separate` or `Merged` Control Center)**:
+  - **Separate**: Dedicated `Wi-Fi / Bluetooth`, `Sound`, and `Battery / Power` pills.
+  - **Merged Control Center**: Unified status pill opening a compact Control Center with quick tiles (`Wi-Fi`, `Bluetooth`, `Airplane`, `Energy Saver`, `Notification`, `Quick Panel`), **Battery & Power Mode**, **Display Brightness** (auto-disables Energy Saver when dragged above 70%), **Sound** slider & submenu mixer, and header Settings shortcut. Back buttons return seamlessly to the merged panel.
+- **Volume Mini OSD & Inline Indicator**: Scrolling over the volume pill adjusts volume with an inline `%` indicator and optional floating **Volume Mini OSD** (also reacts to external volume changes; automatically suppressed while Sound/Control Center popups are open and synced to their sliders).
+- **Clock, Calendar & Notifications**: Configurable clock formats (including custom format strings) positioned `Right`, `Center`, or `Left`, with a live digital Clock & Calendar popup, integrated **Windows Notifications** list (`Clear all` + `Win+N` fallback), and quick shortcuts to **Alarms** and **Date & Time**.
+- **Focus Timer (Pomodoro)**: Live countdown pill in the Top Bar with `25m`/`15m`/`5m`/`1m` presets, `+/- 1m` adjusters, and Start/Pause/Reset controls.
+- **Network & Connectivity**: Quick tiles (`Wi-Fi`, `Bluetooth`, `Quick Panel`, `Airplane mode`) with a Wi-Fi scanner (signal bars, lock badge, IP & link speed, connect/disconnect), paired Bluetooth device & battery list, and direct Wi-Fi/Bluetooth radio On/Off switches.
+- **Sound & Volume**: Master volume slider & scroll-wheel control, Output/Input device selectors, Per-App Volume Mixer, and Sound Settings shortcut.
+- **Battery & Power**: Battery %, charging/remaining time, Windows Power Mode switcher, **Display Brightness** slider, and **Energy Saver** toggle (`70%`/`90%` brightness with smooth transition delay).
+- **Hardware & System Monitor**: Live CPU/RAM indicators with a Bento Hardware Dashboard (CPU, GPU, RAM, Disk donuts, live Network sparkline, Ping `1.1.1.1`, Battery, Top Processes `CPU | Memory`, and **Pin 📌** mode).
+- **Media Controls & macOS Notch Expand**: Auto-hiding music pill with 5-bar symmetrical **Mirror Waveform** animation. Choose between `Compact` and `macOS Notch Expand` popup styles with curved concave top shoulders and **real-time audio beat visualizers** (`Off`, `Ambient Glow`, `Album Art Glow`, `Heartbeat ECG`, `Siri Wave`, `Mirror Waveform`, `Pulsing Rings`, `Aurora Flow`, `Floating Particles`).
+- **System Tray**: Redesigned 4-column grid of active tray applications (`Native Popup`) with crisp high-resolution executable icons, left-click to open/focus, hover/right-click **End task**, plus `Peek` and Taskbar tray settings.
+- **Spotlight Search (`Alt + Space`)**: Quick app launcher, inline math evaluator, and horizontal **Quick Pin** strip (`Dock Pinned`, `Custom`, or `Both` — manageable in Settings).
+- **User Profile & Power**: Windows account avatar/name, **Snap Active Window** (`Left`, `Right`, `Center`, `Maximize`), expandable **System Tools (`Win + X`)**, and session/power actions (`Lock Screen`, `Sign Out`, `Sleep`, `Restart`, `Shut Down`).
 
-### Settings & Diagnostics
-- **Grouped Sidebar Preferences**: Resizable preferences window (`General`, `Theme & Style`, `Dock Settings`, `Top Bar Settings`, `Screen & Displays`, `Wallpaper`, `Pinned Apps & Logos`, `Diagnostics & Logs`) with visual Skin & Top Bar Style cards, **Interface Font & Size** picker, **Multi-Display Wallpaper** manager with **Recent Wallpapers**, **1-Click Layout Profiles**, and **About & Update Checker**.
-- **Diagnostics & Error Logs**: Captures unhandled exceptions and service warnings/errors to `%LocalAppData%\OurDock\logs\ourdock.log` (auto-rotated at 2 MB) with an in-app log viewer, level filter, search, verbose toggle, copy, and clear controls.
+### Settings, Performance & Diagnostics
+- **Grouped Sidebar Preferences**: Resizable preferences window with global slim rounded scrollbars (`General`, `Theme & Style`, `Dock Settings`, `Top Bar Settings`, `Screen & Displays`, `Wallpaper`, `Pinned Apps & Logos`, `Diagnostics & Logs`), visual Skin & Top Bar Style cards, **Interface Font & Size** picker, **Multi-Display Wallpaper** manager with **Recent Wallpapers**, **1-Click Layout Profiles** (with full `Default`, `Minimal Clean`, `Full-Width Work`, and custom presets), **Live Performance** panel with **Copy Report**, and **About & Update Checker**.
+- **Optimized Background Engine**: Shared `TopBarDataHub` polling, `SetWinEventHook`-driven `WindowSnapshotService`, cached Core Audio/SMTC/WLAN/Power APIs, and **Power Saving Mode** toggle significantly reduce idle CPU and RAM usage across multi-monitor setups.
+- **Diagnostics & Daily Error Logs**: Captures unhandled exceptions and service warnings/errors to daily rotated log files at `%LocalAppData%\OurDock\logs\ourdock-YYYY-MM-DD.log` (7-day retention) with an in-app log viewer, level filter, search, verbose toggle, copy, and clear controls.
 
 ## Requirements
 - Windows 10 (build 19041+) or Windows 11

@@ -182,6 +182,53 @@
                 </StackPanel>
             </Border>
 
+            <!-- Notifications Section -->
+            <Border x:Name="NotificationsCard"
+                    CornerRadius="11"
+                    Background="#10FFFFFF"
+                    Padding="10,9"
+                    Margin="0,10,0,10">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,7">
+                        <TextBlock x:Name="ClearNotificationsBtn"
+                                   DockPanel.Dock="Right"
+                                   Text="Clear all"
+                                   FontSize="11"
+                                   FontWeight="Medium"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   Cursor="Hand"
+                                   VerticalAlignment="Center"
+                                   MouseLeftButtonUp="ClearNotifications_Click" />
+                        <TextBlock x:Name="NotificationsHeaderText"
+                                   Text="Notifications"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FFF4F6FA" />
+                    </DockPanel>
+
+                    <ScrollViewer MaxHeight="185" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="NotificationsListPanel" />
+                    </ScrollViewer>
+
+                    <TextBlock x:Name="NotificationsEmptyText"
+                               Text="No new notifications"
+                               FontSize="11"
+                               Foreground="#FF8C94A6"
+                               HorizontalAlignment="Center"
+                               Margin="0,6,0,4"
+                               Visibility="Collapsed" />
+
+                    <TextBlock x:Name="NotificationsMoreText"
+                               Text=""
+                               FontSize="10.5"
+                               Foreground="#FF8C94A6"
+                               Margin="2,4,0,0"
+                               Cursor="Hand"
+                               Visibility="Collapsed"
+                               MouseLeftButtonUp="Notifications_Click" />
+                </StackPanel>
+            </Border>
+
             <!-- Footer Actions -->
             <Grid>
                 <Grid.ColumnDefinitions>

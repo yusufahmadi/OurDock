@@ -20,12 +20,38 @@
             Width="312">
         <StackPanel>
             <!-- Title -->
-            <TextBlock x:Name="TitleText"
-                       Text="Sound &amp; Volume"
-                       FontSize="13.5"
-                       FontWeight="SemiBold"
-                       Foreground="#FFF4F6FA"
-                       Margin="0,0,0,10" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                <Button x:Name="BackBtn"
+                        Width="28" Height="26"
+                        Margin="0,0,6,0"
+                        Foreground="#FFF4F6FA"
+                        Cursor="Hand"
+                        Visibility="Collapsed"
+                        Click="BackBtn_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bg" CornerRadius="7" Background="Transparent">
+                                <Path Data="M 8,2 L 3,6.5 L 8,11 M 3,6.5 L 12,6.5"
+                                      Width="13" Height="13"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bg" Property="Background" Value="#20FFFFFF" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+                <TextBlock x:Name="TitleText"
+                           Text="Sound &amp; Volume"
+                           FontSize="13.5"
+                           FontWeight="SemiBold"
+                           Foreground="#FFF4F6FA"
+                           VerticalAlignment="Center" />
+            </StackPanel>
 
             <!-- Volume Card -->
             <Border x:Name="VolumeCard" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">

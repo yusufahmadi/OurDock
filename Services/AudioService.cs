@@ -102,12 +102,42 @@ public static class AudioService
     }
 
     [ComImport]
+    [Guid("657804FA-D6AD-4496-8A60-352752AF4F89")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioEndpointVolumeCallback
+    {
+        [PreserveSig]
+        int OnNotify(IntPtr pNotifyData);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AUDIO_VOLUME_NOTIFICATION_DATA
+    {
+        public Guid guidEventContext;
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool bMuted;
+        public float fMasterVolume;
+        public uint nChannels;
+    }
+
+    [ComImport]
+    [Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioMeterInformation
+    {
+        [PreserveSig]
+        int GetPeakValue(out float pfPeak);
+    }
+
+    [ComImport]
     [Guid("5CDF2C82-841E-4546-9722-0CF74078229A")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioEndpointVolume
     {
-        int RegisterControlChangeNotify(IntPtr pNotify);
-        int UnregisterControlChangeNotify(IntPtr pNotify);
+        [PreserveSig]
+        int RegisterControlChangeNotify(IAudioEndpointVolumeCallback pNotify);
+        [PreserveSig]
+        int UnregisterControlChangeNotify(IAudioEndpointVolumeCallback pNotify);
         int GetChannelCount(out uint pnChannelCount);
         int SetMasterVolumeLevel(float fLevelDB, ref Guid pguidEventContext);
         int SetMasterVolumeLevelScalar(float fLevel, ref Guid pguidEventContext);
@@ -245,92 +275,284 @@ public static class AudioService
         }
     }
 
-    public static int GetVolumePercent()
-    {
-        object? dev = null, enm = null;
-        IAudioEndpointVolume? vol = null;
-        try
-        {
-            vol = ActivateEndpointInterface<IAudioEndpointVolume>(out dev, out enm);
-            if (vol is null) return 0;
+    private static readonly object EndpointLock = new();
+    private static readonly Guid OurDockEventContext = new("7B7D6A23-4C3B-4E19-9A82-120C9F4B0D11");
+    private static IMMDeviceEnumerator? _cachedEnum;
+    private static IMMDevice? _cachedDevice;
+    private static IAudioEndpointVolume? _cachedEndpointVolume;
+    private static VolumeCallback? _volumeCallback;
+    private static int _cachedVolumePercent;
+    private static bool _cachedMuted;
+    private static bool _hasCachedVolume;
+    private static DateTime _lastEndpointVerifyUtc = DateTime.MinValue;
 
-            vol.GetMasterVolumeLevelScalar(out float level);
-            return Math.Clamp((int)Math.Round(level * 100f), 0, 100);
-        }
-        catch
+    /// <summary>
+    /// Fired when the default output endpoint volume or mute state changes.
+    /// Args: (volumePercent, isMuted, isExternal).
+    /// </summary>
+    public static event Action<int, bool, bool>? VolumeChanged;
+
+    private sealed class VolumeCallback : IAudioEndpointVolumeCallback
+    {
+        public int OnNotify(IntPtr pNotifyData)
         {
+            if (pNotifyData == IntPtr.Zero) return 0;
+            try
+            {
+                var data = Marshal.PtrToStructure<AUDIO_VOLUME_NOTIFICATION_DATA>(pNotifyData);
+                int pct = Math.Clamp((int)Math.Round(data.fMasterVolume * 100f), 0, 100);
+                bool muted = data.bMuted;
+                bool isExternal = data.guidEventContext != OurDockEventContext;
+                lock (EndpointLock)
+                {
+                    _cachedVolumePercent = pct;
+                    _cachedMuted = muted;
+                    _hasCachedVolume = true;
+                }
+                VolumeChanged?.Invoke(pct, muted, isExternal);
+            }
+            catch
+            {
+                // Never throw back into native audio callback
+            }
             return 0;
         }
-        finally
+    }
+
+    private static IAudioEndpointVolume? GetCachedEndpointVolume()
+    {
+        lock (EndpointLock)
         {
-            ReleaseCom(vol, dev, enm);
+            if (_cachedEndpointVolume is not null && (DateTime.UtcNow - _lastEndpointVerifyUtc).TotalSeconds < 10)
+                return _cachedEndpointVolume;
+
+            try
+            {
+                var enumerator = _cachedEnum ?? (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+                _cachedEnum = enumerator;
+
+                if (enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia, out var device) != 0 || device is null)
+                {
+                    InvalidateCachedEndpointLocked();
+                    return null;
+                }
+
+                string? newId = null;
+                string? oldId = null;
+                try { device.GetId(out newId); } catch { }
+                if (_cachedDevice is not null)
+                {
+                    try { _cachedDevice.GetId(out oldId); } catch { }
+                }
+
+                if (_cachedEndpointVolume is not null &&
+                    !string.IsNullOrEmpty(newId) &&
+                    string.Equals(newId, oldId, StringComparison.OrdinalIgnoreCase))
+                {
+                    ReleaseCom(device);
+                    _lastEndpointVerifyUtc = DateTime.UtcNow;
+                    return _cachedEndpointVolume;
+                }
+
+                InvalidateCachedEndpointLocked(keepEnum: true);
+                _cachedDevice = device;
+
+                var iid = typeof(IAudioEndpointVolume).GUID;
+                if (device.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out var obj) != 0 ||
+                    obj is not IAudioEndpointVolume vol)
+                {
+                    InvalidateCachedEndpointLocked(keepEnum: true);
+                    return null;
+                }
+
+                _cachedEndpointVolume = vol;
+                _volumeCallback = new VolumeCallback();
+                vol.RegisterControlChangeNotify(_volumeCallback);
+
+                if (vol.GetMasterVolumeLevelScalar(out float lvl) == 0)
+                    _cachedVolumePercent = Math.Clamp((int)Math.Round(lvl * 100f), 0, 100);
+                if (vol.GetMute(out bool m) == 0)
+                    _cachedMuted = m;
+                _hasCachedVolume = true;
+                _lastEndpointVerifyUtc = DateTime.UtcNow;
+                return vol;
+            }
+            catch
+            {
+                InvalidateCachedEndpointLocked();
+                return null;
+            }
+        }
+    }
+
+    public static void InvalidateCachedEndpoint()
+    {
+        lock (EndpointLock)
+            InvalidateCachedEndpointLocked();
+    }
+
+    private static void InvalidateCachedEndpointLocked(bool keepEnum = false)
+    {
+        try
+        {
+            if (_cachedEndpointVolume is not null && _volumeCallback is not null)
+                _cachedEndpointVolume.UnregisterControlChangeNotify(_volumeCallback);
+        }
+        catch { }
+
+        ReleaseCom(_cachedEndpointVolume, _cachedDevice);
+        _cachedEndpointVolume = null;
+        _cachedDevice = null;
+        _volumeCallback = null;
+        _hasCachedVolume = false;
+        _lastEndpointVerifyUtc = DateTime.MinValue;
+
+        if (!keepEnum)
+        {
+            ReleaseCom(_cachedEnum);
+            _cachedEnum = null;
+        }
+    }
+
+    public static (int Percent, bool IsMuted) GetVolumeState()
+    {
+        lock (EndpointLock)
+        {
+            if (_hasCachedVolume && _cachedEndpointVolume is not null &&
+                (DateTime.UtcNow - _lastEndpointVerifyUtc).TotalSeconds < 10)
+            {
+                return (_cachedVolumePercent, _cachedMuted);
+            }
+        }
+
+        var vol = GetCachedEndpointVolume();
+        if (vol is null) return (0, false);
+
+        lock (EndpointLock)
+        {
+            try
+            {
+                if (vol.GetMasterVolumeLevelScalar(out float level) == 0)
+                    _cachedVolumePercent = Math.Clamp((int)Math.Round(level * 100f), 0, 100);
+                if (vol.GetMute(out bool muted) == 0)
+                    _cachedMuted = muted;
+                _hasCachedVolume = true;
+                return (_cachedVolumePercent, _cachedMuted);
+            }
+            catch
+            {
+                InvalidateCachedEndpointLocked();
+                return (0, false);
+            }
+        }
+    }
+
+    public static int GetVolumePercent() => GetVolumeState().Percent;
+
+    [ThreadStatic]
+    private static IAudioMeterInformation? _threadMeter;
+    [ThreadStatic]
+    private static IMMDevice? _threadMeterDevice;
+    [ThreadStatic]
+    private static IMMDeviceEnumerator? _threadMeterEnum;
+    [ThreadStatic]
+    private static DateTime _threadMeterVerifiedUtc;
+
+    public static float GetMasterPeakLevel()
+    {
+        try
+        {
+            if (_threadMeter is null || (DateTime.UtcNow - _threadMeterVerifiedUtc).TotalSeconds > 10)
+            {
+                ReleaseCom(_threadMeter, _threadMeterDevice, _threadMeterEnum);
+                _threadMeter = null;
+                _threadMeterDevice = null;
+                _threadMeterEnum = null;
+
+                var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+                _threadMeterEnum = enumerator;
+
+                if (enumerator.GetDefaultAudioEndpoint(eRender, eConsole, out var device) != 0 || device is null)
+                {
+                    if (enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia, out device) != 0 || device is null)
+                        return 0f;
+                }
+                _threadMeterDevice = device;
+
+                var iid = typeof(IAudioMeterInformation).GUID;
+                int hr = device.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out var obj);
+                if (hr != 0 || obj is not IAudioMeterInformation meter)
+                {
+                    LogService.Warn("AudioService", $"IAudioMeterInformation.Activate failed (hr=0x{hr:X8})");
+                    return 0f;
+                }
+
+                _threadMeter = meter;
+                _threadMeterVerifiedUtc = DateTime.UtcNow;
+            }
+
+            int pHr = _threadMeter.GetPeakValue(out float peak);
+            if (pHr == 0)
+                return Math.Clamp(peak, 0f, 1f);
+
+            ReleaseCom(_threadMeter, _threadMeterDevice, _threadMeterEnum);
+            _threadMeter = null;
+            _threadMeterDevice = null;
+            _threadMeterEnum = null;
+            return 0f;
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("AudioService", "GetMasterPeakLevel failed", ex);
+            ReleaseCom(_threadMeter, _threadMeterDevice, _threadMeterEnum);
+            _threadMeter = null;
+            _threadMeterDevice = null;
+            _threadMeterEnum = null;
+            return 0f;
         }
     }
 
     public static void SetVolumePercent(int percent)
     {
-        object? dev = null, enm = null;
-        IAudioEndpointVolume? vol = null;
+        var vol = GetCachedEndpointVolume();
+        if (vol is null) return;
+        int clamped = Math.Clamp(percent, 0, 100);
         try
         {
-            vol = ActivateEndpointInterface<IAudioEndpointVolume>(out dev, out enm);
-            if (vol is null) return;
-
-            float scalar = Math.Clamp(percent, 0, 100) / 100f;
-            var ctx = Guid.Empty;
+            float scalar = clamped / 100f;
+            var ctx = OurDockEventContext;
             vol.SetMasterVolumeLevelScalar(scalar, ref ctx);
+            lock (EndpointLock)
+            {
+                _cachedVolumePercent = clamped;
+                _hasCachedVolume = true;
+            }
         }
         catch
         {
-            // Ignore audio endpoint errors
-        }
-        finally
-        {
-            ReleaseCom(vol, dev, enm);
+            InvalidateCachedEndpoint();
         }
     }
 
-    public static bool IsMuted()
-    {
-        object? dev = null, enm = null;
-        IAudioEndpointVolume? vol = null;
-        try
-        {
-            vol = ActivateEndpointInterface<IAudioEndpointVolume>(out dev, out enm);
-            if (vol is null) return false;
-
-            vol.GetMute(out bool muted);
-            return muted;
-        }
-        catch
-        {
-            return false;
-        }
-        finally
-        {
-            ReleaseCom(vol, dev, enm);
-        }
-    }
+    public static bool IsMuted() => GetVolumeState().IsMuted;
 
     public static void SetMuted(bool muted)
     {
-        object? dev = null, enm = null;
-        IAudioEndpointVolume? vol = null;
+        var vol = GetCachedEndpointVolume();
+        if (vol is null) return;
         try
         {
-            vol = ActivateEndpointInterface<IAudioEndpointVolume>(out dev, out enm);
-            if (vol is null) return;
-
-            var ctx = Guid.Empty;
+            var ctx = OurDockEventContext;
             vol.SetMute(muted, ref ctx);
+            lock (EndpointLock)
+            {
+                _cachedMuted = muted;
+                _hasCachedVolume = true;
+            }
         }
         catch
         {
-            // Ignore audio endpoint errors
-        }
-        finally
-        {
-            ReleaseCom(vol, dev, enm);
+            InvalidateCachedEndpoint();
         }
     }
 
@@ -482,7 +704,12 @@ public static class AudioService
             int hr1 = policy.SetDefaultEndpoint(deviceId, eConsole);
             int hr2 = policy.SetDefaultEndpoint(deviceId, eMultimedia);
             int hr3 = policy.SetDefaultEndpoint(deviceId, eCommunications);
-            return hr1 == 0 || hr2 == 0 || hr3 == 0;
+            if (hr1 == 0 || hr2 == 0 || hr3 == 0)
+            {
+                InvalidateCachedEndpoint();
+                return true;
+            }
+            return false;
         }
         catch
         {

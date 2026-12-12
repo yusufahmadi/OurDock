@@ -26,6 +26,8 @@ public partial class NetworkPopupWindow : Window
     private Brush _cardHoverBrush = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
     private Brush _inactiveTileBrush = new SolidColorBrush(Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
 
+    public event Action? BackToControlCenterRequested;
+
     public NetworkPopupWindow(TopBarTheme theme)
     {
         InitializeComponent();
@@ -194,6 +196,9 @@ public partial class NetworkPopupWindow : Window
 
         return grid;
     }
+
+    public void OpenWifiSubmenu() => _ = ShowWifiSubmenuAsync();
+    public void OpenBluetoothSubmenu() => _ = ShowBluetoothSubmenuAsync();
 
     private async Task ShowWifiSubmenuAsync()
     {
@@ -528,6 +533,12 @@ public partial class NetworkPopupWindow : Window
 
     private void Back_Click(object sender, RoutedEventArgs e)
     {
+        if (BackToControlCenterRequested is not null)
+        {
+            CloseSafely();
+            BackToControlCenterRequested.Invoke();
+            return;
+        }
         _currentSubPage = SubPage.None;
         SubView.Visibility = Visibility.Collapsed;
         MainView.Visibility = Visibility.Visible;

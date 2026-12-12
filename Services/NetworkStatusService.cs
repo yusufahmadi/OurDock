@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
+using System.Text;
 using OurDock.Native;
 
 namespace OurDock.Services;
@@ -29,6 +31,10 @@ public sealed record ActiveWifiDetails(
 
 public static class NetworkStatusService
 {
+    private static readonly object AdapterLock = new();
+    private static NetworkInterface? _cachedAdapter;
+    private static DateTime _lastAdapterRefreshUtc = DateTime.MinValue;
+    private static bool _networkEventsHooked;
     private static DateTime _lastWlanPoll = DateTime.MinValue;
     private static string? _cachedSsid;
     private static int _cachedSignal = 100;
@@ -39,16 +45,52 @@ public static class NetworkStatusService
     private static string _lastRxSpeedText = "0 KB/s";
     private static string _lastTxSpeedText = "0 KB/s";
 
-    public static NetworkSnapshot GetStatus()
+    private static void EnsureNetworkEvents()
     {
+        if (_networkEventsHooked) return;
+        _networkEventsHooked = true;
         try
         {
-            var active = NetworkInterface.GetAllNetworkInterfaces()
+            NetworkChange.NetworkAddressChanged += (_, _) => InvalidateAdapterCache();
+            NetworkChange.NetworkAvailabilityChanged += (_, _) => InvalidateAdapterCache();
+        }
+        catch { }
+    }
+
+    private static void InvalidateAdapterCache()
+    {
+        lock (AdapterLock)
+        {
+            _cachedAdapter = null;
+            _lastAdapterRefreshUtc = DateTime.MinValue;
+            _lastWlanPoll = DateTime.MinValue;
+        }
+    }
+
+    private static NetworkInterface? GetActiveAdapter()
+    {
+        EnsureNetworkEvents();
+        lock (AdapterLock)
+        {
+            if (_cachedAdapter is not null && (DateTime.UtcNow - _lastAdapterRefreshUtc).TotalSeconds < 30)
+                return _cachedAdapter;
+
+            _cachedAdapter = NetworkInterface.GetAllNetworkInterfaces()
                 .Where(n => n.OperationalStatus == OperationalStatus.Up &&
                             n.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
                             n.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
                 .OrderByDescending(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211)
                 .FirstOrDefault();
+            _lastAdapterRefreshUtc = DateTime.UtcNow;
+            return _cachedAdapter;
+        }
+    }
+
+    public static NetworkSnapshot GetStatus()
+    {
+        try
+        {
+            var active = GetActiveAdapter();
 
             if (active is null)
             {
@@ -128,8 +170,107 @@ public static class NetworkStatusService
             ? $"{bps / (1024 * 1024):0.0} MB/s"
             : $"{Math.Round(bps / 1024):0} KB/s";
 
+    #region Native WLAN API (zero process spawn)
+    private const int WlanIntfOpcodeCurrentConnection = 7;
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanOpenHandle(uint dwClientVersion, IntPtr pReserved, out uint pdwNegotiatedVersion, out IntPtr phClientHandle);
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanCloseHandle(IntPtr hClientHandle, IntPtr pReserved);
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanEnumInterfaces(IntPtr hClientHandle, IntPtr pReserved, out IntPtr ppInterfaceList);
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanQueryInterface(IntPtr hClientHandle, ref Guid pInterfaceGuid, int OpCode, IntPtr pReserved, out uint pdwDataSize, out IntPtr ppData, IntPtr pWlanOpcodeValueType);
+
+    [DllImport("wlanapi.dll")]
+    private static extern void WlanFreeMemory(IntPtr pMemory);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WLAN_INTERFACE_INFO
+    {
+        public Guid InterfaceGuid;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string strInterfaceDescription;
+        public int isState;
+    }
+
+    private static bool TryGetConnectedWifiViaNativeApi(out string? ssid, out int signalPercent)
+    {
+        ssid = null;
+        signalPercent = 100;
+        IntPtr client = IntPtr.Zero;
+        IntPtr ifList = IntPtr.Zero;
+        try
+        {
+            if (WlanOpenHandle(2, IntPtr.Zero, out _, out client) != 0 || client == IntPtr.Zero)
+                return false;
+
+            if (WlanEnumInterfaces(client, IntPtr.Zero, out ifList) != 0 || ifList == IntPtr.Zero)
+                return false;
+
+            int count = Marshal.ReadInt32(ifList);
+            if (count <= 0) return false;
+
+            int itemSize = Marshal.SizeOf<WLAN_INTERFACE_INFO>();
+            IntPtr basePtr = IntPtr.Add(ifList, 8);
+
+            for (int i = 0; i < count; i++)
+            {
+                var info = Marshal.PtrToStructure<WLAN_INTERFACE_INFO>(IntPtr.Add(basePtr, i * itemSize));
+                if (info.isState != 1 /* wlan_interface_state_connected */) continue;
+
+                IntPtr dataPtr = IntPtr.Zero;
+                try
+                {
+                    if (WlanQueryInterface(client, ref info.InterfaceGuid, WlanIntfOpcodeCurrentConnection,
+                            IntPtr.Zero, out _, out dataPtr, IntPtr.Zero) == 0 && dataPtr != IntPtr.Zero)
+                    {
+                        // In WLAN_CONNECTION_ATTRIBUTES:
+                        // isState(4) + wlanConnectionMode(4) + strProfileName(512) + dot11Ssid(length:4 + bytes:32)
+                        // offset 520 = ssid length (uint), offset 524 = ssid bytes (32), offset 572 = wlanSignalQuality (uint)
+                        int ssidLen = Marshal.ReadInt32(dataPtr, 520);
+                        if (ssidLen is > 0 and <= 32)
+                        {
+                            var buf = new byte[ssidLen];
+                            Marshal.Copy(IntPtr.Add(dataPtr, 524), buf, 0, ssidLen);
+                            ssid = Encoding.UTF8.GetString(buf).Trim();
+                        }
+                        // Search carefully: wlanAssociationAttributes starts at 520 (520..572):
+                        // dot11Ssid(36) + dot11BssType(4) + dot11Bssid(6 + 2 pad = 8) + dot11PhyType(4) + uDot11PhyIndex(4) + wlanSignalQuality(4)
+                        // => 520 + 36 + 4 + 8 + 4 + 4 = 576
+                        int qual = Marshal.ReadInt32(dataPtr, 576);
+                        signalPercent = Math.Clamp(qual, 0, 100);
+                        return !string.IsNullOrWhiteSpace(ssid);
+                    }
+                }
+                finally
+                {
+                    if (dataPtr != IntPtr.Zero)
+                        WlanFreeMemory(dataPtr);
+                }
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (ifList != IntPtr.Zero) WlanFreeMemory(ifList);
+            if (client != IntPtr.Zero) WlanCloseHandle(client, IntPtr.Zero);
+        }
+    }
+    #endregion
+
     private static (string? Ssid, int SignalPercent) GetConnectedWifiInfo()
     {
+        if (TryGetConnectedWifiViaNativeApi(out var nativeSsid, out int nativeSignal))
+            return (nativeSsid, nativeSignal);
+
         string? foundSsid = null;
         int foundSignal = 100;
         try

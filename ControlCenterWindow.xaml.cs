@@ -25,6 +25,29 @@ public partial class ControlCenterWindow : Window
     private Brush _btnBgBrush = new SolidColorBrush(Color.FromRgb(0x30, 0x35, 0x45));
 
     public event Action? AudioStateChanged;
+    public event Action? BackToControlCenterRequested;
+
+    public void EnableBackButton()
+    {
+        BackBtn.Visibility = Visibility.Visible;
+    }
+
+    private void BackBtn_Click(object sender, RoutedEventArgs e)
+    {
+        CloseSafely();
+        BackToControlCenterRequested?.Invoke();
+    }
+
+    public void SyncVolumeFromExternal(int vol, bool muted)
+    {
+        bool prev = _isInitializing;
+        _isInitializing = true;
+        _isMuted = muted;
+        VolumeSlider.Value = Math.Clamp(vol, 0, 100);
+        VolumeValueText.Text = muted ? "Muted" : $"{vol}%";
+        MuteBtn.Content = muted ? "🔇" : "🔊";
+        _isInitializing = prev;
+    }
 
     public ControlCenterWindow(TopBarTheme theme)
     {
@@ -60,6 +83,7 @@ public partial class ControlCenterWindow : Window
             t.Foreground = primary;
 
         SoundSettingsBtn.Foreground = primary;
+        BackBtn.Foreground = primary;
         MuteBtn.Background = _btnBgBrush;
         MuteBtn.BorderBrush = System.Windows.Media.Brushes.Transparent;
         MuteBtn.Foreground = primary;

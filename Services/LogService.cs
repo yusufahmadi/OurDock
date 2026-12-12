@@ -15,17 +15,23 @@ public enum LogLevel
 public static class LogService
 {
     private const long MaxLogBytes = 2 * 1024 * 1024; // 2 MB
+    private const int RetentionDays = 7;
     private static readonly object Sync = new();
     private static int _sessionErrorCount;
     private static int _sessionWarningCount;
+    private static string _lastCleanupDate = string.Empty;
 
     public static string LogFolder { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "OurDock",
         "logs");
 
-    public static string LogFilePath { get; } = Path.Combine(LogFolder, "ourdock.log");
+    public static string LogFilePath => GetDailyLogFilePath(DateTime.Now);
+    public static string LegacyLogFilePath { get; } = Path.Combine(LogFolder, "ourdock.log");
     public static string PrevLogFilePath { get; } = Path.Combine(LogFolder, "ourdock.prev.log");
+
+    private static string GetDailyLogFilePath(DateTime date)
+        => Path.Combine(LogFolder, $"ourdock-{date:yyyy-MM-dd}.log");
 
     public static bool VerboseEnabled { get; set; }
 
@@ -96,8 +102,10 @@ public static class LogService
                 else if (level == LogLevel.Warn) _sessionWarningCount++;
 
                 Directory.CreateDirectory(LogFolder);
-                RotateIfNeeded();
-                File.AppendAllText(LogFilePath, entry + Environment.NewLine, Encoding.UTF8);
+                string todayFile = LogFilePath;
+                CleanupOldLogsIfNeeded();
+                RotateIfNeeded(todayFile);
+                File.AppendAllText(todayFile, entry + Environment.NewLine, Encoding.UTF8);
             }
 
             LogWritten?.Invoke();
@@ -108,17 +116,47 @@ public static class LogService
         }
     }
 
-    private static void RotateIfNeeded()
+    private static void CleanupOldLogsIfNeeded()
     {
         try
         {
-            if (!File.Exists(LogFilePath)) return;
-            var fi = new FileInfo(LogFilePath);
+            string todayKey = DateTime.Now.ToString("yyyy-MM-dd");
+            if (_lastCleanupDate == todayKey) return;
+            _lastCleanupDate = todayKey;
+
+            DateTime cutoff = DateTime.Now.Date.AddDays(-(RetentionDays - 1));
+            foreach (string file in Directory.EnumerateFiles(LogFolder, "ourdock-*.log"))
+            {
+                string name = Path.GetFileNameWithoutExtension(file);
+                if (name.Length >= 18 && DateTime.TryParseExact(
+                    name.Substring(8, 10),
+                    "yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None,
+                    out var fileDate))
+                {
+                    if (fileDate < cutoff)
+                        File.Delete(file);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore retention cleanup errors
+        }
+    }
+
+    private static void RotateIfNeeded(string logFilePath)
+    {
+        try
+        {
+            if (!File.Exists(logFilePath)) return;
+            var fi = new FileInfo(logFilePath);
             if (fi.Length < MaxLogBytes) return;
 
             if (File.Exists(PrevLogFilePath))
                 File.Delete(PrevLogFilePath);
-            File.Move(LogFilePath, PrevLogFilePath);
+            File.Move(logFilePath, PrevLogFilePath);
         }
         catch
         {
@@ -132,14 +170,36 @@ public static class LogService
         {
             try
             {
-                if (!File.Exists(LogFilePath))
+                if (!Directory.Exists(LogFolder))
                     return [];
 
-                var lines = File.ReadAllLines(LogFilePath, Encoding.UTF8);
-                if (lines.Length <= maxLines)
-                    return [.. lines];
+                var files = new List<string>();
+                if (File.Exists(LegacyLogFilePath))
+                    files.Add(LegacyLogFilePath);
 
-                return lines.Skip(lines.Length - maxLines).ToList();
+                files.AddRange(Directory.EnumerateFiles(LogFolder, "ourdock-*.log")
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
+
+                if (files.Count == 0)
+                    return [];
+
+                var allLines = new List<string>();
+                foreach (string file in files)
+                {
+                    try
+                    {
+                        allLines.AddRange(File.ReadAllLines(file, Encoding.UTF8));
+                    }
+                    catch
+                    {
+                        // Skip unreadable file
+                    }
+                }
+
+                if (allLines.Count <= maxLines)
+                    return allLines;
+
+                return allLines.Skip(allLines.Count - maxLines).ToList();
             }
             catch
             {
@@ -154,10 +214,11 @@ public static class LogService
         {
             try
             {
-                if (File.Exists(LogFilePath))
-                    File.Delete(LogFilePath);
-                if (File.Exists(PrevLogFilePath))
-                    File.Delete(PrevLogFilePath);
+                if (Directory.Exists(LogFolder))
+                {
+                    foreach (string file in Directory.EnumerateFiles(LogFolder, "ourdock*.log"))
+                        File.Delete(file);
+                }
                 _sessionErrorCount = 0;
                 _sessionWarningCount = 0;
             }

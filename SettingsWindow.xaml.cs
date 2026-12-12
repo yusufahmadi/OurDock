@@ -20,6 +20,9 @@ public partial class SettingsWindow : Window
     private readonly Action _onConfigChanged;
     private readonly Action? _onAppearanceChanged;
     private readonly DispatcherTimer _saveDebounceTimer;
+    private DispatcherTimer? _perfTimer;
+    private TimeSpan _lastPerfCpuTime;
+    private DateTime _lastPerfSampleUtc;
     private bool _isInitializing = true;
     private string _activeCategory = "General";
     private string _latestReleaseUrl = UpdateCheckerService.RepoUrl + "/releases";
@@ -60,6 +63,15 @@ public partial class SettingsWindow : Window
         DockSkinCombo.SelectedIndex = Math.Clamp((int)_config.DockSkin, 0, Math.Max(0, DockSkinCombo.Items.Count - 1));
         UpdateAccentSwatchSelection();
         TopBarStyleCombo.SelectedIndex = Math.Clamp((int)_config.TopBarStyle, 0, Math.Max(0, TopBarStyleCombo.Items.Count - 1));
+        PopupTriggerModeCombo.SelectedIndex = Math.Clamp((int)_config.TopBarPopupTriggerMode, 0, Math.Max(0, PopupTriggerModeCombo.Items.Count - 1));
+        MusicWidgetStyleCombo.SelectedIndex = Math.Clamp((int)_config.MusicWidgetStyle, 0, Math.Max(0, MusicWidgetStyleCombo.Items.Count - 1));
+        SelectComboByTag(MusicVisualizerModeCombo, ((int)_config.MusicVisualizerMode).ToString());
+        StatusPillModeCombo.SelectedIndex = Math.Clamp((int)_config.TopBarStatusPillMode, 0, Math.Max(0, StatusPillModeCombo.Items.Count - 1));
+        SpotlightPinSourceCombo.SelectedIndex = Math.Clamp((int)_config.SpotlightPinSource, 0, Math.Max(0, SpotlightPinSourceCombo.Items.Count - 1));
+        BuildSpotlightPinsList();
+        ExternalVolumeOsdCheckBox.IsChecked = _config.ShowVolumeOsdOnExternalChange;
+        PowerSavingCheckBox.IsChecked = _config.EnablePowerSavingMode;
+        TopBarWidgetsDisplayModeCombo.SelectedIndex = Math.Clamp((int)_config.TopBarWidgetsDisplayMode, 0, Math.Max(0, TopBarWidgetsDisplayModeCombo.Items.Count - 1));
         ClockFormatCombo.SelectedIndex = (int)_config.TopBarClockFormat;
         CustomClockFormatBox.Text = string.IsNullOrWhiteSpace(_config.CustomClockFormat)
             ? "ddd, MMM d  HH:mm"
@@ -83,19 +95,8 @@ public partial class SettingsWindow : Window
         BounceAttentionCheckBox.IsChecked = _config.BounceIconOnAttention;
         RunAtStartupCheckBox.IsChecked = StartupService.IsEnabled();
 
-        var hidden = new HashSet<string>(_config.TopBarHiddenWidgets ?? [], StringComparer.OrdinalIgnoreCase);
-        WidgetMediaCheckBox.IsChecked = !hidden.Contains("Media");
-        WidgetTimerCheckBox.IsChecked = !hidden.Contains("Timer");
-        WidgetStatsCheckBox.IsChecked = !hidden.Contains("SystemStats");
-        WidgetBatteryCheckBox.IsChecked = !hidden.Contains("Battery");
-        WidgetWifiCheckBox.IsChecked = !hidden.Contains("Wifi");
-        WidgetSpotlightCheckBox.IsChecked = !hidden.Contains("Spotlight");
-        WidgetTrayCheckBox.IsChecked = !hidden.Contains("SystemTray");
-        WidgetControlCenterCheckBox.IsChecked = !hidden.Contains("ControlCenter");
-        WidgetClockCheckBox.IsChecked = !hidden.Contains("Clock");
-        WidgetProfileCheckBox.IsChecked = !hidden.Contains("Profile");
-
-        LoadWidgetZoneCombos();
+        _config.TopBarRightOrder = TopBarWidgetOrderHelper.Normalize(_config.TopBarRightOrder);
+        BuildWidgetOrderRows();
 
         UpdateLogoLabels();
         UpdateValueLabels();
@@ -105,6 +106,7 @@ public partial class SettingsWindow : Window
         LogPathText.Text = $"Log file: {LogService.LogFilePath}";
         AboutVersionText.Text = $"OurDock v{UpdateCheckerService.CurrentVersion}";
         TintFromWallpaperCheckBox.IsChecked = _config.TintFromWallpaper;
+        PopupsMatchSkinCheckBox.IsChecked = _config.PopupsMatchSkin;
         if (!string.IsNullOrWhiteSpace(_config.UiFontFamily))
             FontFamily = new System.Windows.Media.FontFamily(_config.UiFontFamily);
 
@@ -131,8 +133,16 @@ public partial class SettingsWindow : Window
         RefreshCustomPresets();
         LoadWallpaperSection();
         RefreshDiagnosticsView();
+        _perfTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _perfTimer.Tick += (_, _) => UpdatePerfStats();
+        UpdatePerfStats();
+        _perfTimer.Start();
         LogService.LogWritten += OnLogWritten;
-        Closed += (_, _) => LogService.LogWritten -= OnLogWritten;
+        Closed += (_, _) =>
+        {
+            _perfTimer?.Stop();
+            LogService.LogWritten -= OnLogWritten;
+        };
     }
 
     private void ApplyCategoryAndSearch()
@@ -342,17 +352,348 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void LoadWidgetZoneCombos()
+    private static string GetWidgetDisplayName(string key) => key switch
     {
-        System.Windows.Controls.ComboBox[] combos =
-        [
-            ZoneMediaCombo, ZoneTimerCombo, ZoneStatsCombo, ZoneBatteryCombo, ZoneWifiCombo,
-            ZoneSpotlightCombo, ZoneTrayCombo, ZoneControlCenterCombo, ZoneClockCombo, ZoneProfileCombo
-        ];
-        foreach (var combo in combos)
+        "Media" => "Media Controls",
+        "Timer" => "Focus Timer",
+        "SystemStats" => "CPU & RAM",
+        "Battery" => "Battery",
+        "Wifi" => "Wi-Fi & Network",
+        "Spotlight" => "Spotlight Search",
+        "SystemTray" => "System Tray",
+        "ControlCenter" => "Control Center",
+        "Clock" => "Clock",
+        "Profile" => "User Profile",
+        _ => key
+    };
+
+    private void BuildWidgetOrderRows()
+    {
+        WidgetOrderListPanel.Children.Clear();
+        var order = TopBarWidgetOrderHelper.Normalize(_config.TopBarRightOrder);
+        _config.TopBarRightOrder = order;
+        var hidden = new HashSet<string>(_config.TopBarHiddenWidgets ?? [], StringComparer.OrdinalIgnoreCase);
+        _config.TopBarWidgetDisplayOverrides ??= new(StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 0; i < order.Count; i++)
         {
-            if (combo.Tag is string key)
-                combo.SelectedIndex = (int)TopBarWindow.GetWidgetZone(_config, key);
+            string key = order[i];
+            int idx = i;
+
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+
+            var rightControls = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            DockPanel.SetDock(rightControls, Dock.Right);
+
+            var displayCombo = new System.Windows.Controls.ComboBox
+            {
+                Width = 86,
+                Padding = new Thickness(6, 3, 6, 3),
+                Margin = new Thickness(0, 0, 6, 0),
+                ToolTip = "Display scope for this widget"
+            };
+            displayCombo.Items.Add(new ComboBoxItem { Content = "Global", Tag = "0" });
+            displayCombo.Items.Add(new ComboBoxItem { Content = "All", Tag = "1" });
+            displayCombo.Items.Add(new ComboBoxItem { Content = "Primary", Tag = "2" });
+            var curOv = _config.TopBarWidgetDisplayOverrides.TryGetValue(key, out var ov) ? ov : WidgetDisplayOverride.UseGlobal;
+            displayCombo.SelectedIndex = Math.Clamp((int)curOv, 0, 2);
+            displayCombo.SelectionChanged += (_, _) =>
+            {
+                if (_isInitializing) return;
+                if (displayCombo.SelectedItem is ComboBoxItem ci && int.TryParse(ci.Tag?.ToString(), out int v))
+                {
+                    var selected = (WidgetDisplayOverride)v;
+                    if (selected == WidgetDisplayOverride.UseGlobal)
+                        _config.TopBarWidgetDisplayOverrides.Remove(key);
+                    else
+                        _config.TopBarWidgetDisplayOverrides[key] = selected;
+                    SaveAndNotify();
+                }
+            };
+
+            var zoneCombo = new System.Windows.Controls.ComboBox
+            {
+                Width = 86,
+                Padding = new Thickness(6, 3, 6, 3),
+                Margin = new Thickness(0, 0, 6, 0),
+                Tag = key
+            };
+            zoneCombo.Items.Add(new ComboBoxItem { Content = "Right", Tag = "0" });
+            zoneCombo.Items.Add(new ComboBoxItem { Content = "Center", Tag = "1" });
+            zoneCombo.Items.Add(new ComboBoxItem { Content = "Left", Tag = "2" });
+            zoneCombo.SelectedIndex = Math.Clamp((int)TopBarWindow.GetWidgetZone(_config, key), 0, 2);
+            zoneCombo.SelectionChanged += WidgetZoneCombo_SelectionChanged;
+
+            var upBtn = new System.Windows.Controls.Button
+            {
+                Content = "▲",
+                Width = 24,
+                Height = 24,
+                Padding = new Thickness(0),
+                FontSize = 9,
+                Margin = new Thickness(0, 0, 3, 0),
+                IsEnabled = idx > 0,
+                ToolTip = "Move up"
+            };
+            upBtn.Click += (_, _) => MoveWidgetOrder(idx, idx - 1);
+
+            var downBtn = new System.Windows.Controls.Button
+            {
+                Content = "▼",
+                Width = 24,
+                Height = 24,
+                Padding = new Thickness(0),
+                FontSize = 9,
+                IsEnabled = idx < order.Count - 1,
+                ToolTip = "Move down"
+            };
+            downBtn.Click += (_, _) => MoveWidgetOrder(idx, idx + 1);
+
+            rightControls.Children.Add(displayCombo);
+            rightControls.Children.Add(zoneCombo);
+            rightControls.Children.Add(upBtn);
+            rightControls.Children.Add(downBtn);
+
+            var cb = new System.Windows.Controls.CheckBox
+            {
+                Tag = key,
+                Content = GetWidgetDisplayName(key),
+                IsChecked = !hidden.Contains(key),
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF0, 0xF2, 0xF5)),
+                FontSize = 12.5,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            cb.Checked += TopBarWidgetToggle_Changed;
+            cb.Unchecked += TopBarWidgetToggle_Changed;
+
+            row.Children.Add(rightControls);
+            row.Children.Add(cb);
+            WidgetOrderListPanel.Children.Add(row);
+        }
+    }
+
+    private void MoveWidgetOrder(int fromIndex, int toIndex)
+    {
+        var order = TopBarWidgetOrderHelper.Normalize(_config.TopBarRightOrder);
+        if (fromIndex < 0 || fromIndex >= order.Count || toIndex < 0 || toIndex >= order.Count)
+            return;
+
+        (order[fromIndex], order[toIndex]) = (order[toIndex], order[fromIndex]);
+        _config.TopBarRightOrder = order;
+        BuildWidgetOrderRows();
+        SaveAndNotify();
+    }
+
+    private void ResetWidgetOrder_Click(object sender, RoutedEventArgs e)
+    {
+        _config.TopBarRightOrder = [.. TopBarWidgetOrderHelper.DefaultOrder];
+        BuildWidgetOrderRows();
+        SaveAndNotify();
+    }
+
+    private void TopBarWidgetsDisplayModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (TopBarWidgetsDisplayModeCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.TopBarWidgetsDisplayMode = (TopBarWidgetsDisplayMode)val;
+            SaveAndNotify();
+        }
+    }
+
+    private void ExternalVolumeOsdCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.ShowVolumeOsdOnExternalChange = ExternalVolumeOsdCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void PowerSavingCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.EnablePowerSavingMode = PowerSavingCheckBox.IsChecked == true;
+        TopBarDataHub.SetPowerSavingEnabled(_config.EnablePowerSavingMode);
+        SaveAndNotify();
+    }
+
+    private void PopupsMatchSkinCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.PopupsMatchSkin = PopupsMatchSkinCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void MusicWidgetStyleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (MusicWidgetStyleCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.MusicWidgetStyle = (MusicWidgetStyle)val;
+            SaveAndNotify();
+        }
+    }
+
+    private static void SelectComboByTag(System.Windows.Controls.ComboBox combo, string tag)
+    {
+        for (int i = 0; i < combo.Items.Count; i++)
+        {
+            if (combo.Items[i] is ComboBoxItem ci && string.Equals(ci.Tag?.ToString(), tag, StringComparison.Ordinal))
+            {
+                combo.SelectedIndex = i;
+                return;
+            }
+        }
+        combo.SelectedIndex = combo.Items.Count > 0 ? combo.Items.Count - 1 : -1;
+    }
+
+    private void MusicVisualizerModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (MusicVisualizerModeCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.MusicVisualizerMode = (MusicVisualizerMode)val;
+            SaveAndNotify();
+        }
+    }
+
+    private void StatusPillModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (StatusPillModeCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.TopBarStatusPillMode = (StatusPillMode)val;
+            SaveAndNotify();
+        }
+    }
+
+    private void SpotlightPinSourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (SpotlightPinSourceCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.SpotlightPinSource = (SpotlightPinSource)val;
+            SaveAndNotify();
+        }
+    }
+
+    private void BuildSpotlightPinsList()
+    {
+        SpotlightPinsListPanel.Children.Clear();
+        _config.SpotlightCustomPins ??= [];
+
+        for (int i = 0; i < _config.SpotlightCustomPins.Count; i++)
+        {
+            var pin = _config.SpotlightCustomPins[i];
+            int idx = i;
+
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var removeBtn = new System.Windows.Controls.Button
+            {
+                Content = "×",
+                Width = 26,
+                Height = 24,
+                Padding = new Thickness(0),
+                FontSize = 13,
+                ToolTip = "Remove pin"
+            };
+            DockPanel.SetDock(removeBtn, Dock.Right);
+            removeBtn.Click += (_, _) =>
+            {
+                if (idx >= 0 && idx < _config.SpotlightCustomPins.Count)
+                {
+                    _config.SpotlightCustomPins.RemoveAt(idx);
+                    BuildSpotlightPinsList();
+                    SaveAndNotify();
+                }
+            };
+
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            info.Children.Add(new TextBlock
+            {
+                Text = pin.Name,
+                FontSize = 12,
+                FontWeight = FontWeights.Medium,
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF0, 0xF2, 0xF5))
+            });
+            info.Children.Add(new TextBlock
+            {
+                Text = pin.Target,
+                FontSize = 10.5,
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8C, 0x93, 0xA4)),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+
+            row.Children.Add(removeBtn);
+            row.Children.Add(info);
+            SpotlightPinsListPanel.Children.Add(row);
+        }
+    }
+
+    private void AddSpotlightPin_Click(object sender, RoutedEventArgs e)
+    {
+        string target = SpotlightPinTargetBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(target)) return;
+
+        string name = SpotlightPinNameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+            name = Path.GetFileNameWithoutExtension(target);
+        if (string.IsNullOrWhiteSpace(name))
+            name = target;
+
+        _config.SpotlightCustomPins ??= [];
+        _config.SpotlightCustomPins.Add(new SpotlightPinItem { Name = name, Target = target });
+        SpotlightPinNameBox.Text = string.Empty;
+        SpotlightPinTargetBox.Text = string.Empty;
+        BuildSpotlightPinsList();
+        SaveAndNotify();
+    }
+
+    private void UpdatePerfStats()
+    {
+        try
+        {
+            using var proc = System.Diagnostics.Process.GetCurrentProcess();
+            var now = DateTime.UtcNow;
+            var cpu = proc.TotalProcessorTime;
+            string cpuText = "--%";
+            if (_lastPerfSampleUtc != DateTime.MinValue)
+            {
+                double elapsedMs = (now - _lastPerfSampleUtc).TotalMilliseconds;
+                if (elapsedMs > 100)
+                {
+                    double cpuMs = (cpu - _lastPerfCpuTime).TotalMilliseconds;
+                    double pct = Math.Clamp((cpuMs / elapsedMs) * 100.0, 0, 100.0 * Environment.ProcessorCount);
+                    cpuText = $"{pct:0.0}% (1 core)";
+                }
+            }
+            _lastPerfCpuTime = cpu;
+            _lastPerfSampleUtc = now;
+
+            double privMb = proc.PrivateMemorySize64 / (1024.0 * 1024.0);
+            double wsMb = proc.WorkingSet64 / (1024.0 * 1024.0);
+            PerfStatsText.Text =
+                $"CPU: {cpuText}  |  RAM: {privMb:0.0} MB priv ({wsMb:0.0} MB WS)  |  Threads: {proc.Threads.Count}  |  Handles: {proc.HandleCount}" +
+                $"{Environment.NewLine}Dock sync avg: {WindowSnapshotService.AvgSyncMs:0.1} ms  |  TopBar refresh avg: {TopBarDataHub.AvgSampleMs:0.1} ms";
+        }
+        catch
+        {
+            PerfStatsText.Text = "Performance stats unavailable.";
+        }
+    }
+
+    private void CopyPerfReport_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string report =
+                $"OurDock Performance Report ({DateTime.Now:yyyy-MM-dd HH:mm:ss}){Environment.NewLine}" +
+                $"OS: {Environment.OSVersion} | Screens: {System.Windows.Forms.Screen.AllScreens.Length} | Version: {UpdateCheckerService.CurrentVersion}{Environment.NewLine}" +
+                $"{PerfStatsText.Text}";
+            System.Windows.Clipboard.SetText(report);
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("Settings", "CopyPerfReport_Click failed", ex);
         }
     }
 
@@ -417,6 +758,16 @@ public partial class SettingsWindow : Window
                 };
             }
 
+            SaveAndNotify();
+        }
+    }
+
+    private void PopupTriggerModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (PopupTriggerModeCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.TopBarPopupTriggerMode = (TopBarPopupTriggerMode)val;
             SaveAndNotify();
         }
     }
@@ -919,6 +1270,7 @@ public partial class SettingsWindow : Window
 
     private void RefreshDiagnosticsView()
     {
+        LogPathText.Text = $"Log file: {LogService.LogFilePath} (7-day retention)";
         var (errors, warnings) = LogService.GetSessionCounts();
         LogSummaryText.Text = $"Errors: {errors} • Warnings: {warnings}";
 
@@ -1267,15 +1619,45 @@ public partial class SettingsWindow : Window
         ShowTopBar = _config.ShowTopBar,
         TopBarStyle = _config.TopBarStyle,
         TopBarHeight = _config.TopBarHeight,
+        TopBarPopupTriggerMode = _config.TopBarPopupTriggerMode,
         TopBarTheme = _config.TopBarTheme,
         AutoHideMode = _config.AutoHideMode,
         Position = _config.Position,
         DockSkin = _config.DockSkin,
         BackdropStyle = _config.BackdropStyle,
         AccentColor = _config.AccentColor,
+        CustomAccentHex = _config.CustomAccentHex,
+        TintFromWallpaper = _config.TintFromWallpaper,
+        UiFontFamily = _config.UiFontFamily,
+        UiFontSize = _config.UiFontSize,
         IconSize = _config.IconSize,
+        DockOpacity = _config.DockOpacity,
+        BottomOffset = _config.BottomOffset,
+        ShowEndTaskInMenu = _config.ShowEndTaskInMenu,
+        ShowStartButton = _config.ShowStartButton,
+        LockIconDragging = _config.LockIconDragging,
+        ShowNotificationBadges = _config.ShowNotificationBadges,
+        BounceIconOnAttention = _config.BounceIconOnAttention,
+        ShowRecycleBin = _config.ShowRecycleBin,
+        CleanIconStyle = _config.CleanIconStyle,
+        AnimationStyle = _config.AnimationStyle,
+        MultiDisplayMode = _config.MultiDisplayMode,
+        MultiDisplayAppsMode = _config.MultiDisplayAppsMode,
+        MultiDisplayPinnedAppsMode = _config.MultiDisplayPinnedAppsMode,
         TopBarClockPosition = _config.TopBarClockPosition,
         TopBarMediaPosition = _config.TopBarMediaPosition,
+        TopBarClockFormat = _config.TopBarClockFormat,
+        CustomClockFormat = _config.CustomClockFormat,
+        SystemTrayMode = _config.SystemTrayMode,
+        ShowVolumeOsdOnExternalChange = _config.ShowVolumeOsdOnExternalChange,
+        EnablePowerSavingMode = _config.EnablePowerSavingMode,
+        PopupsMatchSkin = _config.PopupsMatchSkin,
+        TopBarWidgetsDisplayMode = _config.TopBarWidgetsDisplayMode,
+        TopBarWidgetDisplayOverrides = new Dictionary<string, WidgetDisplayOverride>(_config.TopBarWidgetDisplayOverrides, StringComparer.OrdinalIgnoreCase),
+        MusicWidgetStyle = _config.MusicWidgetStyle,
+        MusicVisualizerMode = _config.MusicVisualizerMode,
+        TopBarStatusPillMode = _config.TopBarStatusPillMode,
+        SpotlightPinSource = _config.SpotlightPinSource,
         TopBarRightOrder = [.. _config.TopBarRightOrder],
         TopBarHiddenWidgets = [.. _config.TopBarHiddenWidgets],
         TopBarWidgetZones = new Dictionary<string, TopBarWidgetZone>(_config.TopBarWidgetZones, StringComparer.OrdinalIgnoreCase)
@@ -1286,15 +1668,49 @@ public partial class SettingsWindow : Window
         _config.ShowTopBar = preset.ShowTopBar;
         _config.TopBarStyle = preset.TopBarStyle;
         _config.TopBarHeight = preset.TopBarHeight;
+        _config.TopBarPopupTriggerMode = preset.TopBarPopupTriggerMode;
         _config.TopBarTheme = preset.TopBarTheme;
         _config.AutoHideMode = preset.AutoHideMode;
         _config.Position = preset.Position;
         _config.DockSkin = preset.DockSkin;
         _config.BackdropStyle = preset.BackdropStyle;
         _config.AccentColor = preset.AccentColor;
+        if (!string.IsNullOrWhiteSpace(preset.CustomAccentHex))
+            _config.CustomAccentHex = preset.CustomAccentHex;
+        _config.TintFromWallpaper = preset.TintFromWallpaper;
+        if (!string.IsNullOrWhiteSpace(preset.UiFontFamily))
+            _config.UiFontFamily = preset.UiFontFamily;
+        if (preset.UiFontSize > 0)
+            _config.UiFontSize = preset.UiFontSize;
         _config.IconSize = preset.IconSize;
+        if (preset.DockOpacity.HasValue) _config.DockOpacity = preset.DockOpacity.Value;
+        if (preset.BottomOffset.HasValue) _config.BottomOffset = preset.BottomOffset.Value;
+        if (preset.ShowEndTaskInMenu.HasValue) _config.ShowEndTaskInMenu = preset.ShowEndTaskInMenu.Value;
+        if (preset.ShowStartButton.HasValue) _config.ShowStartButton = preset.ShowStartButton.Value;
+        if (preset.LockIconDragging.HasValue) _config.LockIconDragging = preset.LockIconDragging.Value;
+        if (preset.ShowNotificationBadges.HasValue) _config.ShowNotificationBadges = preset.ShowNotificationBadges.Value;
+        if (preset.BounceIconOnAttention.HasValue) _config.BounceIconOnAttention = preset.BounceIconOnAttention.Value;
+        if (preset.ShowRecycleBin.HasValue) _config.ShowRecycleBin = preset.ShowRecycleBin.Value;
+        if (preset.CleanIconStyle.HasValue) _config.CleanIconStyle = preset.CleanIconStyle.Value;
+        if (preset.AnimationStyle.HasValue) _config.AnimationStyle = preset.AnimationStyle.Value;
+        if (preset.MultiDisplayMode.HasValue) _config.MultiDisplayMode = preset.MultiDisplayMode.Value;
+        if (preset.MultiDisplayAppsMode.HasValue) _config.MultiDisplayAppsMode = preset.MultiDisplayAppsMode.Value;
+        if (preset.MultiDisplayPinnedAppsMode.HasValue) _config.MultiDisplayPinnedAppsMode = preset.MultiDisplayPinnedAppsMode.Value;
         _config.TopBarClockPosition = preset.TopBarClockPosition;
         _config.TopBarMediaPosition = preset.TopBarMediaPosition;
+        if (preset.TopBarClockFormat.HasValue) _config.TopBarClockFormat = preset.TopBarClockFormat.Value;
+        if (!string.IsNullOrWhiteSpace(preset.CustomClockFormat)) _config.CustomClockFormat = preset.CustomClockFormat;
+        if (preset.SystemTrayMode.HasValue) _config.SystemTrayMode = preset.SystemTrayMode.Value;
+        if (preset.ShowVolumeOsdOnExternalChange.HasValue) _config.ShowVolumeOsdOnExternalChange = preset.ShowVolumeOsdOnExternalChange.Value;
+        if (preset.EnablePowerSavingMode.HasValue) _config.EnablePowerSavingMode = preset.EnablePowerSavingMode.Value;
+        if (preset.PopupsMatchSkin.HasValue) _config.PopupsMatchSkin = preset.PopupsMatchSkin.Value;
+        if (preset.TopBarWidgetsDisplayMode.HasValue) _config.TopBarWidgetsDisplayMode = preset.TopBarWidgetsDisplayMode.Value;
+        if (preset.TopBarWidgetDisplayOverrides is not null)
+            _config.TopBarWidgetDisplayOverrides = new Dictionary<string, WidgetDisplayOverride>(preset.TopBarWidgetDisplayOverrides, StringComparer.OrdinalIgnoreCase);
+        if (preset.MusicWidgetStyle.HasValue) _config.MusicWidgetStyle = preset.MusicWidgetStyle.Value;
+        if (preset.MusicVisualizerMode.HasValue) _config.MusicVisualizerMode = preset.MusicVisualizerMode.Value;
+        if (preset.TopBarStatusPillMode.HasValue) _config.TopBarStatusPillMode = preset.TopBarStatusPillMode.Value;
+        if (preset.SpotlightPinSource.HasValue) _config.SpotlightPinSource = preset.SpotlightPinSource.Value;
         if (preset.TopBarRightOrder is { Count: > 0 })
             _config.TopBarRightOrder = [.. preset.TopBarRightOrder];
         _config.TopBarHiddenWidgets = preset.TopBarHiddenWidgets is not null ? [.. preset.TopBarHiddenWidgets] : [];
@@ -1313,27 +1729,62 @@ public partial class SettingsWindow : Window
     {
         ApplyLayoutPreset(new LayoutPreset
         {
-            Name = "Default Floating",
+            Name = "Default",
             ShowTopBar = true,
-            TopBarStyle = TopBarStyle.FloatingIslands,
+            TopBarStyle = TopBarStyle.CornerWings,
             TopBarHeight = 33,
-            TopBarTheme = TopBarTheme.Transparent,
-            AutoHideMode = AutoHideMode.FullscreenOnly,
+            TopBarPopupTriggerMode = TopBarPopupTriggerMode.HoverSwitch,
+            TopBarTheme = TopBarTheme.Dark,
+            AutoHideMode = AutoHideMode.FullscreenOrMaximized,
             Position = DockPosition.Bottom,
-            DockSkin = DockSkin.DarkGlass,
-            BackdropStyle = BackdropStyle.Acrylic,
-            AccentColor = AccentColor.Blue,
-            IconSize = 40,
-            TopBarClockPosition = TopBarClockPosition.Center,
+            DockSkin = DockSkin.MidnightOLED,
+            BackdropStyle = BackdropStyle.SolidGlass,
+            AccentColor = AccentColor.Custom,
+            CustomAccentHex = "#AF1B47",
+            TintFromWallpaper = false,
+            UiFontFamily = "SF Pro Text",
+            UiFontSize = 12.0,
+            IconSize = 28,
+            DockOpacity = 0.95,
+            BottomOffset = 18,
+            ShowEndTaskInMenu = true,
+            ShowStartButton = false,
+            LockIconDragging = true,
+            ShowNotificationBadges = false,
+            BounceIconOnAttention = true,
+            ShowRecycleBin = true,
+            CleanIconStyle = true,
+            AnimationStyle = DockAnimationStyle.ScaleUp,
+            MultiDisplayMode = MultiDisplayMode.ActiveDisplayOnly,
+            MultiDisplayAppsMode = MultiDisplayAppsMode.MainAndWhereWindowIsOpen,
+            MultiDisplayPinnedAppsMode = MultiDisplayPinnedAppsMode.PrimaryOnly,
+            TopBarClockPosition = TopBarClockPosition.Right,
             TopBarMediaPosition = TopBarMediaPosition.Center,
+            TopBarClockFormat = TopBarClockFormat.Custom,
+            CustomClockFormat = "dddd, d MMM \u23F0 HH:mm:ss",
+            SystemTrayMode = SystemTrayMode.NativePopup,
+            ShowVolumeOsdOnExternalChange = true,
+            EnablePowerSavingMode = true,
+            PopupsMatchSkin = true,
+            TopBarWidgetsDisplayMode = TopBarWidgetsDisplayMode.AllDisplays,
+            TopBarWidgetDisplayOverrides = new Dictionary<string, WidgetDisplayOverride>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Media"] = WidgetDisplayOverride.PrimaryOnly,
+                ["SystemStats"] = WidgetDisplayOverride.PrimaryOnly,
+                ["Timer"] = WidgetDisplayOverride.PrimaryOnly
+            },
+            MusicWidgetStyle = MusicWidgetStyle.MacNowPlaying,
+            MusicVisualizerMode = MusicVisualizerMode.PulsingRings,
+            TopBarStatusPillMode = StatusPillMode.Merged,
+            SpotlightPinSource = SpotlightPinSource.DockPinned,
             TopBarRightOrder = [.. TopBarWidgetOrderHelper.DefaultOrder],
             TopBarHiddenWidgets = [],
             TopBarWidgetZones = new Dictionary<string, TopBarWidgetZone>(StringComparer.OrdinalIgnoreCase)
             {
-                ["Clock"] = TopBarWidgetZone.Center,
+                ["Clock"] = TopBarWidgetZone.Right,
                 ["Spotlight"] = TopBarWidgetZone.Center,
-                ["SystemStats"] = TopBarWidgetZone.Right,
-                ["Profile"] = TopBarWidgetZone.Left
+                ["SystemStats"] = TopBarWidgetZone.Left,
+                ["Profile"] = TopBarWidgetZone.Right
             }
         });
     }

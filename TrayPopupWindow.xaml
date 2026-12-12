@@ -16,8 +16,8 @@
             Background="#F2191C24"
             BorderBrush="#38FFFFFF"
             BorderThickness="1"
-            Padding="15,13"
-            Width="288">
+            Padding="14,13"
+            Width="332">
         <StackPanel>
             <!-- Header -->
             <DockPanel Margin="0,0,0,10">
@@ -84,7 +84,7 @@
             </DockPanel>
 
             <!-- Scrollable Tray App Grid (4 columns) -->
-            <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
                 <UniformGrid x:Name="ItemsGrid" Columns="4" VerticalAlignment="Top" />
             </ScrollViewer>
 

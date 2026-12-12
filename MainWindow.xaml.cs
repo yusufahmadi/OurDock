@@ -215,7 +215,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         _syncTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(450)
+            Interval = TimeSpan.FromMilliseconds(2000)
         };
         _syncTimer.Tick += async (_, _) => await SyncWindowsAsync();
 
@@ -268,9 +268,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         PositionDock();
+        WindowSnapshotService.SnapshotUpdated += OnSharedWindowSnapshotUpdated;
+        WindowSnapshotService.Acquire();
+        _snapshotAcquired = true;
         await SyncWindowsAsync();
         _syncTimer.Start();
-        _edgeRevealTimer.Start();
+        UpdateEdgeRevealTimerState();
 
         SizeChanged += (_, _) =>
         {
@@ -750,18 +753,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 ? (Screen.PrimaryScreen is null || string.Equals(targetDevice, Screen.PrimaryScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
                 : _isPrimaryInstance;
 
+            var shared = WindowSnapshotService.Latest;
             var (shouldHide, windows, rbEmpty) = await Task.Run(() =>
             {
                 bool hide = WindowTracker.ShouldAutoHide(_hwnd, _config.AutoHideMode, _config.Position, targetScreen);
                 var list = hide
                     ? []
                     : WindowTracker.FilterWindowsForScreen(
-                        WindowTracker.GetRunningWindows(),
+                        shared.Windows,
                         displayMode,
                         appsMode,
                         targetDevice,
                         isPrimary);
-                bool? empty = (!hide && _config.ShowRecycleBin) ? RecycleBinService.IsEmpty() : null;
+                bool? empty = (!hide && _config.ShowRecycleBin) ? shared.RecycleBinEmpty : null;
                 return (hide, list, empty);
             });
 
@@ -778,8 +782,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
                 if (Visibility == Visibility.Visible)
                     HideDockAnimated();
+                UpdateEdgeRevealTimerState(forceHidden: true);
                 return;
             }
+
+            UpdateEdgeRevealTimerState(forceHidden: false);
 
             bool needsShow = Visibility != Visibility.Visible || _isDockSlidingOut;
 
@@ -949,6 +956,35 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         finally
         {
             _isSyncing = false;
+        }
+    }
+
+    private bool _snapshotAcquired;
+    private void ReleaseSnapshotIfAcquired()
+    {
+        if (!_snapshotAcquired) return;
+        _snapshotAcquired = false;
+        WindowSnapshotService.SnapshotUpdated -= OnSharedWindowSnapshotUpdated;
+        WindowSnapshotService.Release();
+    }
+
+    private void OnSharedWindowSnapshotUpdated()
+    {
+        _ = SyncWindowsAsync();
+    }
+
+    private void UpdateEdgeRevealTimerState(bool? forceHidden = null)
+    {
+        bool shouldPollEdge = _config.AutoHideMode != AutoHideMode.Never &&
+                              (forceHidden ?? (Visibility != Visibility.Visible));
+        if (shouldPollEdge)
+        {
+            if (!_edgeRevealTimer.IsEnabled)
+                _edgeRevealTimer.Start();
+        }
+        else if (_edgeRevealTimer.IsEnabled)
+        {
+            _edgeRevealTimer.Stop();
         }
     }
 
@@ -2356,6 +2392,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _spotlightWindow?.Close();
         _syncTimer.Stop();
         _edgeRevealTimer.Stop();
+        ReleaseSnapshotIfAcquired();
         _previewShowTimer.Stop();
         _previewHideTimer.Stop();
         _previewPopup?.Close();
@@ -2388,6 +2425,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _spotlightWindow?.Close();
         _syncTimer.Stop();
         _edgeRevealTimer.Stop();
+        ReleaseSnapshotIfAcquired();
         _previewShowTimer.Stop();
         _previewHideTimer.Stop();
         _previewPopup?.Close();

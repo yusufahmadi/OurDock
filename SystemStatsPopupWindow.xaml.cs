@@ -19,6 +19,24 @@ public partial class SystemStatsPopupWindow : Window
     private readonly Queue<double> _netHistory = new();
     private bool _isClosing;
     private bool _sortProcByCpu;
+    private static readonly SolidColorBrush BrushGreen = Freeze(Color.FromRgb(0x34, 0xD3, 0x99));
+    private static readonly SolidColorBrush BrushYellow = Freeze(Color.FromRgb(0xFA, 0xCC, 0x15));
+    private static readonly SolidColorBrush BrushRed = Freeze(Color.FromRgb(0xF8, 0x71, 0x71));
+
+    private static SolidColorBrush Freeze(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+
+    private static SolidColorBrush GetUsageBrush(int percent) => percent switch
+    {
+        >= 80 => BrushRed,
+        >= 50 => BrushYellow,
+        _ => BrushGreen
+    };
+
     private Brush _primaryBrush = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
     private Brush _secondaryBrush = new SolidColorBrush(Color.FromRgb(0x8C, 0x94, 0xA6));
     private Brush _tabInactiveBrush = new SolidColorBrush(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF));
@@ -97,7 +115,7 @@ public partial class SystemStatsPopupWindow : Window
         var snapTask = Task.Run(_statusService.SampleDetailed);
         var procTask = Task.Run(() => SystemStatusService.GetTopProcesses(_sortProcByCpu, 6));
         var pingTask = SystemStatusService.PingAsync();
-        var batTask = Task.Run(PowerService.GetBatteryDetail);
+        var batTask = Task.Run(() => PowerService.GetBatteryDetail(forceRefreshPlans: false));
 
         await Task.WhenAll(snapTask, procTask, pingTask, batTask);
         if (_isClosing) return;
@@ -108,8 +126,7 @@ public partial class SystemStatsPopupWindow : Window
         var bat = batTask.Result;
 
         // CPU
-        var cpuCol = new SolidColorBrush(SystemStatusService.GetUsageColor(snap.CpuPercent));
-        CpuArc.Stroke = cpuCol;
+        CpuArc.Stroke = GetUsageBrush(snap.CpuPercent);
         CpuArc.Data = SystemStatusService.BuildDonutArcGeometry(40, 4.0, snap.CpuPercent);
         CpuPctText.Text = $"{snap.CpuPercent}%";
         CpuSubText.Text = $"{Environment.ProcessorCount}T • {ShortenCpuName(snap.CpuName)}";
@@ -117,16 +134,14 @@ public partial class SystemStatsPopupWindow : Window
 
         // GPU
         int gpuPct = snap.GpuPercent ?? 0;
-        var gpuCol = new SolidColorBrush(SystemStatusService.GetUsageColor(gpuPct));
-        GpuArc.Stroke = snap.GpuPercent.HasValue ? gpuCol : _secondaryBrush;
+        GpuArc.Stroke = snap.GpuPercent.HasValue ? GetUsageBrush(gpuPct) : _secondaryBrush;
         GpuArc.Data = SystemStatusService.BuildDonutArcGeometry(40, 4.0, gpuPct);
         GpuPctText.Text = snap.GpuPercent.HasValue ? $"{gpuPct}%" : "N/A";
         GpuNameText.Text = ShortenGpuName(snap.GpuName);
         GpuNameText.ToolTip = snap.GpuName;
 
         // RAM
-        var ramCol = new SolidColorBrush(SystemStatusService.GetUsageColor(snap.RamPercent));
-        RamArc.Stroke = ramCol;
+        RamArc.Stroke = GetUsageBrush(snap.RamPercent);
         RamArc.Data = SystemStatusService.BuildDonutArcGeometry(40, 4.0, snap.RamPercent);
         RamPctText.Text = $"{snap.RamPercent}%";
         RamSubText.Text = $"{snap.RamUsedGb:0.0}/{snap.RamTotalGb:0.0} GB";
@@ -135,8 +150,7 @@ public partial class SystemStatsPopupWindow : Window
         var primaryDrive = snap.Drives.FirstOrDefault();
         if (primaryDrive is not null)
         {
-            var diskCol = new SolidColorBrush(SystemStatusService.GetUsageColor(primaryDrive.UsedPercent));
-            DiskArc.Stroke = diskCol;
+            DiskArc.Stroke = GetUsageBrush(primaryDrive.UsedPercent);
             DiskArc.Data = SystemStatusService.BuildDonutArcGeometry(40, 4.0, primaryDrive.UsedPercent);
             DiskPctText.Text = $"{primaryDrive.UsedPercent}%";
             DiskTitleText.Text = $"Disk {primaryDrive.Name.TrimEnd('\\')}";

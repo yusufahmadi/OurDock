@@ -49,6 +49,16 @@
                            IsHitTestVisible="False" />
             </Grid>
 
+            <!-- Horizontal Pinned Quick Launch Strip (shown when query is empty) -->
+            <Border x:Name="PinnedStripDivider" Height="1" Background="#24FFFFFF" Margin="0,8,0,8" Visibility="Collapsed" />
+            <ScrollViewer x:Name="PinnedStripScroll"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Disabled"
+                          Visibility="Collapsed"
+                          Margin="0,0,0,2">
+                <StackPanel x:Name="PinnedStripPanel" Orientation="Horizontal" />
+            </ScrollViewer>
+
             <Border x:Name="ResultsDivider" Height="1" Background="#24FFFFFF" Margin="0,8,0,6" Visibility="Collapsed" />
 
             <!-- Results List -->

@@ -41,6 +41,13 @@ public sealed class SystemStatusService
 {
     private static string? _cachedCpuName;
     private static string? _cachedGpuName;
+    private static int? _cachedGpuPercent;
+    private static DateTime _lastGpuPollUtc = DateTime.MinValue;
+    private static int? _cachedDiskActive;
+    private static DateTime _lastDiskPollUtc = DateTime.MinValue;
+    private static List<TopProcessEntry> _cachedTopProcs = [];
+    private static bool _cachedTopProcsSortByCpu;
+    private static DateTime _lastTopProcsPollUtc = DateTime.MinValue;
     private ulong _prevIdle;
     private ulong _prevKernel;
     private ulong _prevUser;
@@ -208,6 +215,9 @@ public sealed class SystemStatusService
 
     private static int? SampleGpuPercent()
     {
+        if ((DateTime.UtcNow - _lastGpuPollUtc).TotalSeconds < 2.5)
+            return _cachedGpuPercent;
+
         try
         {
             using var searcher = new ManagementObjectSearcher(
@@ -224,16 +234,21 @@ public sealed class SystemStatusService
                         maxUtil = Math.Max(maxUtil, val);
                 }
             }
-            return any ? Math.Clamp((int)Math.Round(maxUtil), 0, 100) : null;
+            _cachedGpuPercent = any ? Math.Clamp((int)Math.Round(maxUtil), 0, 100) : null;
         }
         catch
         {
-            return null;
+            _cachedGpuPercent = null;
         }
+        _lastGpuPollUtc = DateTime.UtcNow;
+        return _cachedGpuPercent;
     }
 
     private static int? SampleDiskActivePercent()
     {
+        if ((DateTime.UtcNow - _lastDiskPollUtc).TotalSeconds < 2.5)
+            return _cachedDiskActive;
+
         try
         {
             using var searcher = new ManagementObjectSearcher(
@@ -244,7 +259,11 @@ public sealed class SystemStatusService
                 using (obj)
                 {
                     if (double.TryParse(obj["PercentDiskTime"]?.ToString(), out double val))
-                        return Math.Clamp((int)Math.Round(val), 0, 100);
+                    {
+                        _cachedDiskActive = Math.Clamp((int)Math.Round(val), 0, 100);
+                        _lastDiskPollUtc = DateTime.UtcNow;
+                        return _cachedDiskActive;
+                    }
                 }
             }
         }
@@ -252,6 +271,8 @@ public sealed class SystemStatusService
         {
             // Ignore
         }
+        _cachedDiskActive = null;
+        _lastDiskPollUtc = DateTime.UtcNow;
         return null;
     }
 
@@ -371,6 +392,13 @@ public sealed class SystemStatusService
 
     public static List<TopProcessEntry> GetTopProcesses(bool sortByCpu, int count = 5)
     {
+        if (_cachedTopProcsSortByCpu == sortByCpu &&
+            _cachedTopProcs.Count > 0 &&
+            (DateTime.UtcNow - _lastTopProcsPollUtc).TotalSeconds < 2.5)
+        {
+            return _cachedTopProcs;
+        }
+
         var list = new List<TopProcessEntry>();
         var seenPids = new HashSet<int>();
         var now = DateTime.UtcNow;
@@ -430,11 +458,15 @@ public sealed class SystemStatusService
         foreach (int stalePid in ProcCpuPrev.Keys.Where(pid => !seenPids.Contains(pid)).ToList())
             ProcCpuPrev.Remove(stalePid);
 
-        return (sortByCpu
+        var result = (sortByCpu
                 ? list.OrderByDescending(x => x.CpuPercent).ThenByDescending(x => x.MemoryMb)
                 : list.OrderByDescending(x => x.MemoryMb))
             .Take(count)
             .ToList();
+        _cachedTopProcs = result;
+        _cachedTopProcsSortByCpu = sortByCpu;
+        _lastTopProcsPollUtc = DateTime.UtcNow;
+        return result;
     }
 
     public static async Task<int?> PingAsync(string host = "1.1.1.1")

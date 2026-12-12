@@ -47,6 +47,9 @@ public partial class TopBarWindow : Window
     private IntPtr _lastFgHwnd = new(-1);
     private bool? _lastMediaPlaying;
     private bool _isRefreshing;
+    private static DateTime _lastInternalVolumeScrollUtc = DateTime.MinValue;
+    private VolumeOsdWindow? _volumeOsdWindow;
+    private DispatcherTimer? _volumeInlineTimer;
 
     private static readonly SolidColorBrush BrushGreen = CreateFrozenBrush(Color.FromRgb(0x34, 0xD3, 0x99));
     private static readonly SolidColorBrush BrushYellow = CreateFrozenBrush(Color.FromRgb(0xFA, 0xCC, 0x15));
@@ -93,8 +96,14 @@ public partial class TopBarWindow : Window
         {
             UninstallOutsideClickHook();
             FocusTimerService.StateChanged -= OnFocusTimerStateChanged;
+            TopBarDataHub.Updated -= OnSharedSnapshotUpdated;
+            TopBarDataHub.VolumeChanged -= OnExternalVolumeChanged;
+            TopBarDataHub.Unsubscribe(this);
             _backdropWindow?.Close();
             _backdropWindow = null;
+            _volumeInlineTimer?.Stop();
+            _volumeOsdWindow?.Close();
+            _volumeOsdWindow = null;
         };
 
         _rightWidgetsByKey = new Dictionary<string, FrameworkElement>(StringComparer.OrdinalIgnoreCase)
@@ -151,7 +160,7 @@ public partial class TopBarWindow : Window
         FrameworkElement[] hoverPopupPills =
         [
             MediaPill, TimerPill, StatsPill, BatteryPill, WifiPill,
-            TrayBtn, ControlCenterBtn, ClockPill, ProfileBtn
+            TrayBtn, ControlCenterBtn, MergedStatusPill, ClockPill, ProfileBtn
         ];
         foreach (var pill in hoverPopupPills)
         {
@@ -170,6 +179,9 @@ public partial class TopBarWindow : Window
         Win32.SetWindowLong(_hwnd, Win32.GWL_EXSTYLE, exStyle | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE);
 
         PositionOnScreen();
+        TopBarDataHub.Updated += OnSharedSnapshotUpdated;
+        TopBarDataHub.VolumeChanged += OnExternalVolumeChanged;
+        TopBarDataHub.Subscribe(this);
         _tickTimer.Start();
         await RefreshAsync();
     }
@@ -193,6 +205,7 @@ public partial class TopBarWindow : Window
         NetSpeedStatsText.FontSize = Math.Max(9, fs - 2.0);
         _mainDockHwnd = mainDockHwnd;
         _targetScreen = targetScreen;
+        TopBarDataHub.SetPowerSavingEnabled(config.EnablePowerSavingMode);
 
         ApplyTheme(config, animateTransition: styleChanged);
         ApplyRightWidgetVisibility(config);
@@ -240,23 +253,47 @@ public partial class TopBarWindow : Window
     }
 
     private bool IsWidgetHidden(string key)
-        => _config.TopBarHiddenWidgets?.Any(w => string.Equals(w, key, StringComparison.OrdinalIgnoreCase)) == true;
+    {
+        if (_config.TopBarHiddenWidgets?.Any(w => string.Equals(w, key, StringComparison.OrdinalIgnoreCase)) == true)
+            return true;
+
+        bool isPrimaryScreen = Screen.PrimaryScreen is null ||
+            string.Equals(_targetScreen.DeviceName, Screen.PrimaryScreen.DeviceName, StringComparison.OrdinalIgnoreCase);
+        if (isPrimaryScreen)
+            return false;
+
+        if (_config.TopBarWidgetDisplayOverrides is not null &&
+            _config.TopBarWidgetDisplayOverrides.TryGetValue(key, out var ov) &&
+            ov != WidgetDisplayOverride.UseGlobal)
+        {
+            return ov == WidgetDisplayOverride.PrimaryOnly;
+        }
+
+        return _config.TopBarWidgetsDisplayMode switch
+        {
+            TopBarWidgetsDisplayMode.PrimaryOnlyStrict => true,
+            TopBarWidgetsDisplayMode.PrimaryOnlyKeepClock => !string.Equals(key, "Clock", StringComparison.OrdinalIgnoreCase),
+            _ => false
+        };
+    }
 
     private void ApplyRightWidgetVisibility(DockConfig config)
     {
+        bool merged = config.TopBarStatusPillMode == StatusPillMode.Merged;
         if (IsWidgetHidden("Media"))
             MediaPill.Visibility = Visibility.Collapsed;
         TimerPill.Visibility = IsWidgetHidden("Timer") ? Visibility.Collapsed : Visibility.Visible;
         StatsPill.Visibility = IsWidgetHidden("SystemStats") ? Visibility.Collapsed : Visibility.Visible;
-        WifiPill.Visibility = IsWidgetHidden("Wifi") ? Visibility.Collapsed : Visibility.Visible;
+        WifiPill.Visibility = (merged || IsWidgetHidden("Wifi")) ? Visibility.Collapsed : Visibility.Visible;
         SpotlightBtn.Visibility = IsWidgetHidden("Spotlight") ? Visibility.Collapsed : Visibility.Visible;
         TrayBtn.Visibility = IsWidgetHidden("SystemTray")
             ? Visibility.Collapsed
             : Visibility.Visible;
-        ControlCenterBtn.Visibility = IsWidgetHidden("ControlCenter") ? Visibility.Collapsed : Visibility.Visible;
+        ControlCenterBtn.Visibility = (merged || IsWidgetHidden("ControlCenter")) ? Visibility.Collapsed : Visibility.Visible;
+        MergedStatusPill.Visibility = (merged && !IsWidgetHidden("ControlCenter")) ? Visibility.Visible : Visibility.Collapsed;
         ClockPill.Visibility = IsWidgetHidden("Clock") ? Visibility.Collapsed : Visibility.Visible;
         ProfileBtn.Visibility = IsWidgetHidden("Profile") ? Visibility.Collapsed : Visibility.Visible;
-        if (IsWidgetHidden("Battery"))
+        if (merged || IsWidgetHidden("Battery"))
             BatteryPill.Visibility = Visibility.Collapsed;
     }
 
@@ -421,6 +458,9 @@ public partial class TopBarWindow : Window
         SpotlightBtn.Foreground = primary;
         TrayBtn.Foreground = primary;
         ControlCenterBtn.Foreground = primary;
+        MergedVolBody.Fill = primary;
+        MergedVolWave1.Stroke = primary;
+        MergedVolWave2.Stroke = primary;
         SyncBackdrop();
     }
 
@@ -663,6 +703,47 @@ public partial class TopBarWindow : Window
         }
     }
 
+    private void OnSharedSnapshotUpdated(TopBarSnapshot snap)
+    {
+        ApplySharedSnapshot(snap);
+    }
+
+    private void OnExternalVolumeChanged(int percent, bool isMuted, bool isExternal)
+    {
+        UpdateVolumeBadge(percent, isMuted);
+
+        if (_activePopup is QuickSettingsPopupWindow qs)
+        {
+            qs.SyncVolumeFromExternal(percent, isMuted);
+            return;
+        }
+        if (_activePopup is ControlCenterWindow cc)
+        {
+            cc.SyncVolumeFromExternal(percent, isMuted);
+            return;
+        }
+
+        if (System.Windows.Application.Current?.Windows.OfType<Window>().Any(w => w is QuickSettingsPopupWindow or ControlCenterWindow) == true)
+            return;
+        if (!isExternal || !_config.ShowVolumeOsdOnExternalChange)
+            return;
+        if ((DateTime.UtcNow - _lastInternalVolumeScrollUtc).TotalMilliseconds < 450)
+            return;
+
+        bool isPrimaryScreen = Screen.PrimaryScreen is null ||
+            string.Equals(_targetScreen.DeviceName, Screen.PrimaryScreen.DeviceName, StringComparison.OrdinalIgnoreCase);
+        if (!isPrimaryScreen || !IsVisible)
+            return;
+
+        var volAnchor = _config.TopBarStatusPillMode == StatusPillMode.Merged
+            ? (FrameworkElement)MergedStatusPill
+            : ControlCenterBtn;
+        if (volAnchor.Visibility != Visibility.Visible)
+            return;
+
+        ShowVolumeFeedback(percent, isMuted, volAnchor);
+    }
+
     private async Task RefreshAsync()
     {
         if (_isRefreshing) return;
@@ -672,44 +753,59 @@ public partial class TopBarWindow : Window
             if (!_config.ShowTopBar)
             {
                 if (IsVisible) Hide();
+                SetEqualizerAnimating(false);
                 return;
             }
 
             UpdateClockText();
-            UpdateVolumeBadge();
 
-            var (shouldHide, appInfo, stats, media, network) = await Task.Run(async () =>
+            bool shouldHide = await Task.Run(() =>
+                _config.AutoHideMode is AutoHideMode.FullscreenOnly or AutoHideMode.FullscreenOrMaximized &&
+                WindowTracker.ShouldAutoHide(_mainDockHwnd, AutoHideMode.FullscreenOnly, DockPosition.Top, _targetScreen));
+
+            if (shouldHide)
             {
-                bool hide = _config.AutoHideMode is AutoHideMode.FullscreenOnly or AutoHideMode.FullscreenOrMaximized &&
-                            WindowTracker.ShouldAutoHide(_mainDockHwnd, AutoHideMode.FullscreenOnly, DockPosition.Top, _targetScreen);
-                var app = SystemStatusService.GetForegroundAppInfo(_mainDockHwnd, _hwnd);
-                var snapshot = _statusService.Sample();
+                if (Visibility == Visibility.Visible)
+                    Visibility = Visibility.Hidden;
+                SetEqualizerAnimating(false);
+                return;
+            }
 
-                var mediaTask = MediaSessionService.GetNowPlayingAsync();
-                var completedMedia = await Task.WhenAny(mediaTask, Task.Delay(1200));
-                var nowPlaying = completedMedia == mediaTask
-                    ? await mediaTask
-                    : new MediaNowPlaying(false, false, string.Empty, string.Empty);
+            if (Visibility != Visibility.Visible)
+            {
+                Visibility = Visibility.Visible;
+                PositionOnScreen();
+            }
 
-                var net = (!IsWidgetHidden("Wifi") || !IsWidgetHidden("SystemStats")) ? NetworkStatusService.GetStatus() : null;
-                return (hide, app, snapshot, nowPlaying, net);
-            });
+            ApplySharedSnapshot(TopBarDataHub.Latest);
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("TopBarWindow", "RefreshAsync failed", ex);
+        }
+        finally
+        {
+            _isRefreshing = false;
+        }
+    }
+
+    private void ApplySharedSnapshot(TopBarSnapshot snap)
+    {
+        if (!_config.ShowTopBar || Visibility != Visibility.Visible)
+            return;
+
+        var stats = snap.Stats;
+        var media = snap.Media;
+        var network = snap.Network;
+        var appInfo = snap.Foreground;
+
+        UpdateVolumeBadge(snap.VolumePercent, snap.IsMuted);
 
         if (network is not null)
             _cachedNetwork = network;
 
-        if (shouldHide)
-        {
-            if (Visibility == Visibility.Visible)
-                Visibility = Visibility.Hidden;
-            return;
-        }
-
-        if (Visibility != Visibility.Visible)
-        {
-            Visibility = Visibility.Visible;
-            PositionOnScreen();
-        }
+        if (appInfo.Hwnd == _mainDockHwnd || appInfo.Hwnd == _hwnd)
+            appInfo = ("Desktop", string.Empty, IntPtr.Zero);
 
         ActiveAppText.Text = appInfo.AppName;
         if (appInfo.Hwnd != _lastFgHwnd)
@@ -789,7 +885,20 @@ public partial class TopBarWindow : Window
             SetEqualizerAnimating(false);
         }
 
-        if (stats.BatteryPercent.HasValue && !IsWidgetHidden("Battery"))
+        if (stats.BatteryPercent.HasValue && _config.TopBarStatusPillMode == StatusPillMode.Merged)
+        {
+            MergedBatteryGroup.Visibility = Visibility.Visible;
+            MergedBatteryText.Text = stats.IsCharging ? $"⚡{stats.BatteryPercent.Value}%" : $"{stats.BatteryPercent.Value}%";
+            MergedBatteryText.Foreground = stats.BatteryPercent.Value <= 20 ? BrushRed
+                : stats.BatteryPercent.Value <= 45 ? BrushYellow
+                : BrushGreen;
+        }
+        else if (!stats.BatteryPercent.HasValue)
+        {
+            MergedBatteryGroup.Visibility = Visibility.Collapsed;
+        }
+
+        if (stats.BatteryPercent.HasValue && !IsWidgetHidden("Battery") && _config.TopBarStatusPillMode != StatusPillMode.Merged)
         {
             int pct = Math.Clamp(stats.BatteryPercent.Value, 0, 100);
             BatteryFillRect.Width = Math.Max(1.0, 9.0 * pct / 100.0);
@@ -808,15 +917,6 @@ public partial class TopBarWindow : Window
         }
 
         UpdateWifiWidget(_cachedNetwork);
-        }
-        catch (Exception ex)
-        {
-            LogService.Warn("TopBarWindow", "RefreshAsync failed", ex);
-        }
-        finally
-        {
-            _isRefreshing = false;
-        }
     }
 
     private void UpdateWifiWidget(NetworkSnapshot net)
@@ -844,6 +944,7 @@ public partial class TopBarWindow : Window
             WifiArc3.Opacity = 0.35;
             WifiDot.Opacity = 0.35;
             WifiOffSlash.Visibility = Visibility.Visible;
+            MergedWifiIcon.Stroke = BrushWifiDim;
             return;
         }
 
@@ -872,6 +973,7 @@ public partial class TopBarWindow : Window
         WifiArc2.Stroke = brush;
         WifiArc3.Stroke = brush;
         WifiDot.Fill = brush;
+        MergedWifiIcon.Stroke = brush;
 
         WifiDot.Opacity = 1.0;
         WifiArc1.Opacity = activeArcs >= 1 ? 1.0 : 0.22;
@@ -894,17 +996,22 @@ public partial class TopBarWindow : Window
             if (!_rightWidgetsByKey.TryGetValue(key, out var widget))
                 continue;
 
-            (widget.Parent as System.Windows.Controls.Panel)?.Children.Remove(widget);
+            var targetEl = (key.Equals("ControlCenter", StringComparison.OrdinalIgnoreCase) &&
+                            config.TopBarStatusPillMode == StatusPillMode.Merged)
+                ? (FrameworkElement)MergedStatusPill
+                : widget;
+
+            (targetEl.Parent as System.Windows.Controls.Panel)?.Children.Remove(targetEl);
             switch (GetWidgetZone(config, key))
             {
                 case TopBarWidgetZone.Left:
-                    LeftPanel.Children.Add(widget);
+                    LeftPanel.Children.Add(targetEl);
                     break;
                 case TopBarWidgetZone.Center:
-                    CenterPanel.Children.Add(widget);
+                    CenterPanel.Children.Add(targetEl);
                     break;
                 default:
-                    RightWidgetsPanel.Children.Add(widget);
+                    RightWidgetsPanel.Children.Add(targetEl);
                     break;
             }
         }
@@ -1132,30 +1239,65 @@ public partial class TopBarWindow : Window
 
     private void UpdateVolumeBadge()
     {
-        bool muted = AudioService.IsMuted();
-        int vol = AudioService.GetVolumePercent();
+        var (vol, muted) = AudioService.GetVolumeState();
+        UpdateVolumeBadge(vol, muted);
+    }
+
+    private void UpdateVolumeBadge(int vol, bool muted)
+    {
         bool silent = muted || vol == 0;
         VolMuteSlash.Visibility = silent ? Visibility.Visible : Visibility.Collapsed;
         VolWave1.Visibility = !silent ? Visibility.Visible : Visibility.Collapsed;
         VolWave2.Visibility = (!silent && vol >= 45) ? Visibility.Visible : Visibility.Collapsed;
+        MergedVolMuteSlash.Visibility = silent ? Visibility.Visible : Visibility.Collapsed;
+        MergedVolWave1.Visibility = !silent ? Visibility.Visible : Visibility.Collapsed;
+        MergedVolWave2.Visibility = (!silent && vol >= 45) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShowVolumeFeedback(int vol, bool muted, FrameworkElement anchor)
+    {
+        bool silent = muted || vol <= 0;
+
+        // 1. Inline volume % inside ControlCenterBtn (when visible in Separate mode)
+        if (ControlCenterBtn.Visibility == Visibility.Visible)
+        {
+            VolumeInlineText.Text = silent ? "0%" : $"{vol}%";
+            VolumeInlineText.Visibility = Visibility.Visible;
+            if (_volumeInlineTimer is null)
+            {
+                _volumeInlineTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1450) };
+                _volumeInlineTimer.Tick += (_, _) =>
+                {
+                    _volumeInlineTimer.Stop();
+                    VolumeInlineText.Visibility = Visibility.Collapsed;
+                };
+            }
+            _volumeInlineTimer.Stop();
+            _volumeInlineTimer.Start();
+        }
+
+        // 2. Floating Mini OSD Pill strictly below the scrolled anchor pill
+        _volumeOsdWindow ??= new VolumeOsdWindow();
+        _volumeOsdWindow.ShowVolume(vol, silent, anchor, _targetScreen, Height, GetEffectivePopupTheme());
     }
 
     private void PopupPill_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
         if (sender is not FrameworkElement anchor || _isDraggingWidget) return;
+        if (_config.TopBarPopupTriggerMode == TopBarPopupTriggerMode.ClickOnly) return;
         if (_suppressedHoverAnchor == anchor) return;
         if (_activePopup is SystemStatsPopupWindow { IsPinned: true }) return;
         if (_activePopup is not null && _activePopupAnchor == anchor) return;
 
-        _pendingHoverAnchor = anchor;
         if (_activePopup is not null)
         {
             _hoverOpenTimer.Stop();
             _pendingHoverAnchor = null;
             OpenPopupForAnchor(anchor);
         }
-        else
+        else if (_config.TopBarPopupTriggerMode == TopBarPopupTriggerMode.AlwaysHover)
         {
+            _pendingHoverAnchor = anchor;
             _hoverOpenTimer.Stop();
             _hoverOpenTimer.Start();
         }
@@ -1233,6 +1375,38 @@ public partial class TopBarWindow : Window
             cc.ShowBelowAnchor(ControlCenterBtn, _targetScreen, Height);
             popup = cc;
         }
+        else if (anchor == MergedStatusPill)
+        {
+            var qs = new QuickSettingsPopupWindow(theme);
+            qs.AudioStateChanged += UpdateVolumeBadge;
+            qs.OpenWifiSubmenuRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () =>
+            {
+                var np = new NetworkPopupWindow(GetEffectivePopupTheme());
+                np.BackToControlCenterRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () => CreateAndShowQuickSettings());
+                np.ShowBelowAnchor(MergedStatusPill, _targetScreen, Height);
+                np.OpenWifiSubmenu();
+                return np;
+            });
+            qs.OpenBluetoothSubmenuRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () =>
+            {
+                var np = new NetworkPopupWindow(GetEffectivePopupTheme());
+                np.BackToControlCenterRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () => CreateAndShowQuickSettings());
+                np.ShowBelowAnchor(MergedStatusPill, _targetScreen, Height);
+                np.OpenBluetoothSubmenu();
+                return np;
+            });
+            qs.OpenSoundSubmenuRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () =>
+            {
+                var cc = new ControlCenterWindow(GetEffectivePopupTheme());
+                cc.EnableBackButton();
+                cc.BackToControlCenterRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () => CreateAndShowQuickSettings());
+                cc.AudioStateChanged += UpdateVolumeBadge;
+                cc.ShowBelowAnchor(MergedStatusPill, _targetScreen, Height);
+                return cc;
+            });
+            qs.ShowBelowAnchor(MergedStatusPill, _targetScreen, Height);
+            popup = qs;
+        }
         else if (anchor == ProfileBtn)
         {
             var up = new UserProfilePopupWindow(theme);
@@ -1260,9 +1434,10 @@ public partial class TopBarWindow : Window
         }
         else if (anchor == MediaPill)
         {
-            var mp = new MediaPopupWindow(theme);
+            var mp = new MediaPopupWindow(theme, _config.MusicWidgetStyle, _config.MusicVisualizerMode);
             mp.AudioStateChanged += UpdateVolumeBadge;
-            mp.ShowBelowAnchor(MediaPill, _targetScreen, Height);
+            mp.ShowBelowAnchor(MediaPill, _targetScreen, Height,
+                _config.TopBarStyle is TopBarStyle.Notch or TopBarStyle.CornerWings ? CenterIsland : null);
             popup = mp;
         }
         else if (anchor == TimerPill)
@@ -1274,6 +1449,7 @@ public partial class TopBarWindow : Window
 
         if (popup is null) return;
 
+        DockSkinService.ApplyPopupSkin(popup, _config);
         _activePopup = popup;
         _activePopupAnchor = anchor;
         InstallOutsideClickHook(anchor);
@@ -1389,6 +1565,12 @@ public partial class TopBarWindow : Window
         ToggleOrOpenPopup(ControlCenterBtn);
     }
 
+    private void MergedStatusPill_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_suppressClickAfterDrag) return;
+        ToggleOrOpenPopup(MergedStatusPill);
+    }
+
     private void LoadProfileBadge()
     {
         var profile = UserProfileService.GetProfile();
@@ -1454,15 +1636,89 @@ public partial class TopBarWindow : Window
             : ActiveAppText.Foreground;
     }
 
+    private QuickSettingsPopupWindow CreateAndShowQuickSettings()
+    {
+        var qs = new QuickSettingsPopupWindow(GetEffectivePopupTheme());
+        qs.AudioStateChanged += UpdateVolumeBadge;
+        qs.OpenWifiSubmenuRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () =>
+        {
+            var np = new NetworkPopupWindow(GetEffectivePopupTheme());
+            np.BackToControlCenterRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () => CreateAndShowQuickSettings());
+            np.ShowBelowAnchor(MergedStatusPill, _targetScreen, Height);
+            np.OpenWifiSubmenu();
+            return np;
+        });
+        qs.OpenBluetoothSubmenuRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () =>
+        {
+            var np = new NetworkPopupWindow(GetEffectivePopupTheme());
+            np.BackToControlCenterRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () => CreateAndShowQuickSettings());
+            np.ShowBelowAnchor(MergedStatusPill, _targetScreen, Height);
+            np.OpenBluetoothSubmenu();
+            return np;
+        });
+        qs.OpenSoundSubmenuRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () =>
+        {
+            var cc = new ControlCenterWindow(GetEffectivePopupTheme());
+            cc.EnableBackButton();
+            cc.BackToControlCenterRequested += () => OpenSubPopupFromMerged(MergedStatusPill, () => CreateAndShowQuickSettings());
+            cc.AudioStateChanged += UpdateVolumeBadge;
+            cc.ShowBelowAnchor(MergedStatusPill, _targetScreen, Height);
+            return cc;
+        });
+        qs.ShowBelowAnchor(MergedStatusPill, _targetScreen, Height);
+        return qs;
+    }
+
+    private void OpenSubPopupFromMerged(FrameworkElement anchor, Func<Window> createAndShow)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            CloseActivePopup();
+            var sub = createAndShow();
+            DockSkinService.ApplyPopupSkin(sub, _config);
+            _activePopup = sub;
+            _activePopupAnchor = anchor;
+            sub.Closed += (_, _) =>
+            {
+                if (_activePopup == sub)
+                {
+                    UninstallOutsideClickHook();
+                    _activePopup = null;
+                    _activePopupAnchor = null;
+                    _lastClosedAnchor = anchor;
+                    _lastClosedUtc = DateTime.UtcNow;
+                }
+            };
+            InstallOutsideClickHook(anchor);
+        }, DispatcherPriority.Input);
+    }
+
     private void ControlCenter_MouseWheel(object sender, MouseWheelEventArgs e)
     {
+        _lastInternalVolumeScrollUtc = DateTime.UtcNow;
         int current = AudioService.GetVolumePercent();
         int delta = e.Delta > 0 ? 4 : -4;
         int next = Math.Clamp(current + delta, 0, 100);
         if (next > 0 && AudioService.IsMuted())
             AudioService.SetMuted(false);
         AudioService.SetVolumePercent(next);
-        UpdateVolumeBadge();
+        bool muted = AudioService.IsMuted() || next <= 0;
+        UpdateVolumeBadge(next, muted);
+
+        if (_activePopup is QuickSettingsPopupWindow qs)
+        {
+            qs.SyncVolumeFromExternal(next, muted);
+            return;
+        }
+        if (_activePopup is ControlCenterWindow cc)
+        {
+            cc.SyncVolumeFromExternal(next, muted);
+            return;
+        }
+
+        var anchor = sender as FrameworkElement ??
+                     (_config.TopBarStatusPillMode == StatusPillMode.Merged ? (FrameworkElement)MergedStatusPill : ControlCenterBtn);
+        ShowVolumeFeedback(next, muted, anchor);
     }
 
     private void MediaPrev_Click(object sender, RoutedEventArgs e)
@@ -1485,6 +1741,9 @@ public partial class TopBarWindow : Window
 
     private void SetEqualizerAnimating(bool active)
     {
+        if (TopBarDataHub.IsPowerSavingActive())
+            active = false;
+
         if (active == _isEqAnimating) return;
         _isEqAnimating = active;
 
@@ -1497,22 +1756,29 @@ public partial class TopBarWindow : Window
         if (_eqStoryboard is null)
         {
             _eqStoryboard = new Storyboard { RepeatBehavior = RepeatBehavior.Forever };
+            Timeline.SetDesiredFrameRate(_eqStoryboard, 30);
 
-            var a1 = new DoubleAnimation(3, 10, TimeSpan.FromMilliseconds(380)) { AutoReverse = true };
-            Storyboard.SetTarget(a1, EqBar1);
-            Storyboard.SetTargetProperty(a1, new PropertyPath(HeightProperty));
+            var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+            (FrameworkElement Target, double From, double To, int Ms)[] specs =
+            [
+                (EqBar1, 0.22, 0.68, 420),
+                (EqBar2, 0.85, 0.28, 310),
+                (EqBar3, 0.35, 1.00, 360),
+                (EqBar4, 0.78, 0.25, 450),
+                (EqBar5, 0.24, 0.62, 390)
+            ];
 
-            var a2 = new DoubleAnimation(10, 3, TimeSpan.FromMilliseconds(290)) { AutoReverse = true };
-            Storyboard.SetTarget(a2, EqBar2);
-            Storyboard.SetTargetProperty(a2, new PropertyPath(HeightProperty));
-
-            var a3 = new DoubleAnimation(4, 9, TimeSpan.FromMilliseconds(450)) { AutoReverse = true };
-            Storyboard.SetTarget(a3, EqBar3);
-            Storyboard.SetTargetProperty(a3, new PropertyPath(HeightProperty));
-
-            _eqStoryboard.Children.Add(a1);
-            _eqStoryboard.Children.Add(a2);
-            _eqStoryboard.Children.Add(a3);
+            foreach (var (target, from, to, ms) in specs)
+            {
+                var anim = new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms))
+                {
+                    AutoReverse = true,
+                    EasingFunction = ease
+                };
+                Storyboard.SetTarget(anim, target);
+                Storyboard.SetTargetProperty(anim, new PropertyPath("(UIElement.RenderTransform).(ScaleTransform.ScaleY)"));
+                _eqStoryboard.Children.Add(anim);
+            }
         }
 
         _eqStoryboard.Begin();
