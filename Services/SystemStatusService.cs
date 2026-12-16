@@ -388,85 +388,95 @@ public sealed class SystemStatusService
 
     public sealed record TopProcessEntry(string Name, int CpuPercent, double MemoryMb);
 
+    private static readonly object TopProcsLock = new();
     private static readonly Dictionary<int, (TimeSpan Cpu, DateTime Stamp)> ProcCpuPrev = [];
 
     public static List<TopProcessEntry> GetTopProcesses(bool sortByCpu, int count = 5)
     {
-        if (_cachedTopProcsSortByCpu == sortByCpu &&
-            _cachedTopProcs.Count > 0 &&
-            (DateTime.UtcNow - _lastTopProcsPollUtc).TotalSeconds < 2.5)
+        lock (TopProcsLock)
         {
-            return _cachedTopProcs;
-        }
-
-        var list = new List<TopProcessEntry>();
-        var seenPids = new HashSet<int>();
-        var now = DateTime.UtcNow;
-        int cores = Math.Max(1, Environment.ProcessorCount);
-
-        try
-        {
-            foreach (var p in System.Diagnostics.Process.GetProcesses())
+            if (_cachedTopProcsSortByCpu == sortByCpu &&
+                _cachedTopProcs.Count > 0 &&
+                (DateTime.UtcNow - _lastTopProcsPollUtc).TotalSeconds < 2.5)
             {
-                try
-                {
-                    if (p.Id <= 4) continue;
-                    if (string.Equals(p.ProcessName, "Memory Compression", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(p.ProcessName, "Registry", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(p.ProcessName, "Secure System", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    seenPids.Add(p.Id);
-                    double memMb = p.WorkingSet64 / (1024.0 * 1024.0);
-                    int cpuPct = 0;
+                return _cachedTopProcs;
+            }
 
+            var list = new List<TopProcessEntry>();
+            var seenPids = new HashSet<int>();
+            var now = DateTime.UtcNow;
+            int cores = Math.Max(1, Environment.ProcessorCount);
+
+            try
+            {
+                foreach (var p in System.Diagnostics.Process.GetProcesses())
+                {
                     try
                     {
-                        var totalCpu = p.TotalProcessorTime;
-                        if (ProcCpuPrev.TryGetValue(p.Id, out var prev))
+                        if (p.Id <= 4) continue;
+                        if (string.Equals(p.ProcessName, "Memory Compression", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(p.ProcessName, "Registry", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(p.ProcessName, "Secure System", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        seenPids.Add(p.Id);
+                        double memMb = p.WorkingSet64 / (1024.0 * 1024.0);
+                        int cpuPct = 0;
+
+                        try
                         {
-                            double elapsedMs = (now - prev.Stamp).TotalMilliseconds;
-                            if (elapsedMs > 50)
+                            var totalCpu = p.TotalProcessorTime;
+                            if (ProcCpuPrev.TryGetValue(p.Id, out var prev))
                             {
-                                double cpuMs = (totalCpu - prev.Cpu).TotalMilliseconds;
-                                cpuPct = Math.Clamp((int)Math.Round((cpuMs / (elapsedMs * cores)) * 100.0), 0, 100);
+                                double elapsedMs = (now - prev.Stamp).TotalMilliseconds;
+                                if (elapsedMs > 50)
+                                {
+                                    double cpuMs = (totalCpu - prev.Cpu).TotalMilliseconds;
+                                    cpuPct = Math.Clamp((int)Math.Round((cpuMs / (elapsedMs * cores)) * 100.0), 0, 100);
+                                }
                             }
+                            ProcCpuPrev[p.Id] = (totalCpu, now);
                         }
-                        ProcCpuPrev[p.Id] = (totalCpu, now);
+                        catch
+                        {
+                            // Protected process CPU time unavailable
+                        }
+
+                        list.Add(new TopProcessEntry(p.ProcessName, cpuPct, memMb));
                     }
                     catch
                     {
-                        // Protected process CPU time unavailable
+                        // Ignore exited processes
                     }
-
-                    list.Add(new TopProcessEntry(p.ProcessName, cpuPct, memMb));
-                }
-                catch
-                {
-                    // Ignore exited processes
-                }
-                finally
-                {
-                    p.Dispose();
+                    finally
+                    {
+                        p.Dispose();
+                    }
                 }
             }
-        }
-        catch
-        {
-            // Ignore enumeration errors
-        }
+            catch
+            {
+                // Ignore enumeration errors
+            }
 
-        foreach (int stalePid in ProcCpuPrev.Keys.Where(pid => !seenPids.Contains(pid)).ToList())
-            ProcCpuPrev.Remove(stalePid);
+            var stalePids = new List<int>();
+            foreach (int pid in ProcCpuPrev.Keys)
+            {
+                if (!seenPids.Contains(pid))
+                    stalePids.Add(pid);
+            }
+            foreach (int stalePid in stalePids)
+                ProcCpuPrev.Remove(stalePid);
 
-        var result = (sortByCpu
-                ? list.OrderByDescending(x => x.CpuPercent).ThenByDescending(x => x.MemoryMb)
-                : list.OrderByDescending(x => x.MemoryMb))
-            .Take(count)
-            .ToList();
-        _cachedTopProcs = result;
-        _cachedTopProcsSortByCpu = sortByCpu;
-        _lastTopProcsPollUtc = DateTime.UtcNow;
-        return result;
+            var result = (sortByCpu
+                    ? list.OrderByDescending(x => x.CpuPercent).ThenByDescending(x => x.MemoryMb)
+                    : list.OrderByDescending(x => x.MemoryMb))
+                .Take(count)
+                .ToList();
+            _cachedTopProcs = result;
+            _cachedTopProcsSortByCpu = sortByCpu;
+            _lastTopProcsPollUtc = DateTime.UtcNow;
+            return result;
+        }
     }
 
     public static async Task<int?> PingAsync(string host = "1.1.1.1")

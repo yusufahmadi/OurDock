@@ -32,22 +32,34 @@ public partial class MediaPopupWindow : Window
     private bool _isBgEqRunning;
     private bool _isClosing;
     private bool _isUpdatingVolume;
+    private bool _isLightTheme;
+    private bool _showLyrics;
     private string _sourceAppId = string.Empty;
+    private string _lastLyricsTrackKey = string.Empty;
+    private LyricsResult? _currentLyrics;
+    private int _activeLyricIndex = -1;
+    private readonly List<System.Windows.Controls.TextBlock> _lyricLineBlocks = [];
+    private CancellationTokenSource? _lyricsCts;
+    private MediaNowPlaying? _lastMedia;
 
     public event Action? AudioStateChanged;
+    public event Action<bool>? LyricsToggled;
 
     public MediaPopupWindow(
         TopBarTheme theme,
         MusicWidgetStyle style = MusicWidgetStyle.Compact,
-        MusicVisualizerMode vizMode = MusicVisualizerMode.BeatSyncBars)
+        MusicVisualizerMode vizMode = MusicVisualizerMode.BeatSyncBars,
+        bool showLyrics = false)
     {
         InitializeComponent();
         _style = style;
         _vizMode = vizMode;
+        _showLyrics = showLyrics;
         _albumDominantColor = AccentService.PrimaryColor;
         InitBgEqualizerBars();
         ApplyStyle();
         ApplyTheme(theme);
+        UpdateLyricsVisibilityUi();
         SyncVolumeUi();
 
         _vizTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(45) };
@@ -64,7 +76,7 @@ public partial class MediaPopupWindow : Window
 
     private void ApplyStyle()
     {
-        bool isMac = _style == MusicWidgetStyle.MacNowPlaying;
+        bool isMac = _style == MusicWidgetStyle.NotchExpand;
         PopupRoot.Width = isMac ? 360 : 276;
         PopupRoot.CornerRadius = isMac ? new CornerRadius(0, 0, 14, 14) : new CornerRadius(12);
         AmbientGlowBorder.CornerRadius = PopupRoot.CornerRadius;
@@ -85,7 +97,7 @@ public partial class MediaPopupWindow : Window
 
     private void UpdateNotchWingGeometry(double? explicitWidth = null)
     {
-        if (_style != MusicWidgetStyle.MacNowPlaying) return;
+        if (_style != MusicWidgetStyle.NotchExpand) return;
         double w = explicitWidth ?? PopupRoot.Width;
         double h = PopupRoot.ActualHeight > 40 ? PopupRoot.ActualHeight : 230;
         if (double.IsNaN(w) || w <= 40 || h <= 40) return;
@@ -166,7 +178,8 @@ public partial class MediaPopupWindow : Window
     private void ApplyTheme(TopBarTheme theme)
     {
         bool isLight = theme == TopBarTheme.Light;
-        bool isMac = _style == MusicWidgetStyle.MacNowPlaying;
+        _isLightTheme = isLight;
+        bool isMac = _style == MusicWidgetStyle.NotchExpand;
         var bgBrush = isLight
             ? new SolidColorBrush(Color.FromArgb(0xF2, 0xF4, 0xF6, 0xFA))
             : new SolidColorBrush(isMac ? Color.FromArgb(0xF2, 0x0A, 0x0C, 0x10) : Color.FromArgb(0xF2, 0x19, 0x1C, 0x24));
@@ -202,10 +215,14 @@ public partial class MediaPopupWindow : Window
         PrevBtn.Foreground = primary;
         NextBtn.Foreground = primary;
         OpenAppBtn.Foreground = secondary;
+        LyricsBtn.Foreground = _showLyrics ? AccentService.PrimaryBrush : secondary;
+        LyricsStatusText.Foreground = secondary;
 
-        VolumeBox.Background = new SolidColorBrush(isLight
+        var boxBg = new SolidColorBrush(isLight
             ? Color.FromArgb(0x10, 0x00, 0x00, 0x00)
             : Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF));
+        VolumeBox.Background = boxBg;
+        LyricsBox.Background = boxBg;
     }
 
     private async Task RefreshMediaAsync()
@@ -213,6 +230,7 @@ public partial class MediaPopupWindow : Window
         var media = await Task.Run(MediaSessionService.GetNowPlayingAsync);
         if (_isClosing) return;
 
+        _lastMedia = media;
         _sourceAppId = media.SourceAppId;
         OpenAppBtn.Visibility = string.IsNullOrWhiteSpace(_sourceAppId) ? Visibility.Collapsed : Visibility.Visible;
 
@@ -227,6 +245,14 @@ public partial class MediaPopupWindow : Window
             DurationText.Text = "0:00";
             PlayPausePath.Data = Geometry.Parse("M 2.5,1.5 L 9.5,5.5 L 2.5,9.5 Z");
             SetBgEqualizerAnimating(false);
+            if (_showLyrics)
+            {
+                _lastLyricsTrackKey = string.Empty;
+                _currentLyrics = null;
+                _lyricLineBlocks.Clear();
+                LyricsLinesPanel.Children.Clear();
+                LyricsStatusText.Text = "No active media";
+            }
             return;
         }
 
@@ -254,7 +280,7 @@ public partial class MediaPopupWindow : Window
             UpdateVisualizerColor(_albumDominantColor);
         }
 
-        if (_style == MusicWidgetStyle.MacNowPlaying)
+        if (_style == MusicWidgetStyle.NotchExpand)
         {
             double trackW = ProgressTrack.ActualWidth > 0 ? ProgressTrack.ActualWidth : 306;
             double ratio = media.Duration.TotalSeconds > 0
@@ -269,6 +295,15 @@ public partial class MediaPopupWindow : Window
             ? "M 2,1.5 L 4.2,1.5 L 4.2,9.5 L 2,9.5 Z M 6.8,1.5 L 9,1.5 L 9,9.5 L 6.8,9.5 Z"
             : "M 2.5,1.5 L 9.5,5.5 L 2.5,9.5 Z");
         SetBgEqualizerAnimating(media.IsPlaying);
+
+        if (_showLyrics)
+        {
+            string trackKey = $"{media.Artist}|{media.Title}";
+            if (!string.Equals(trackKey, _lastLyricsTrackKey, StringComparison.Ordinal))
+                _ = LoadLyricsForTrackAsync(media);
+            else
+                UpdateActiveLyricLine(media.Position);
+        }
     }
 
     private void InitBgEqualizerBars()
@@ -682,7 +717,7 @@ public partial class MediaPopupWindow : Window
         double dpiX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
         double dpiY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
 
-        bool isMac = _style == MusicWidgetStyle.MacNowPlaying;
+        bool isMac = _style == MusicWidgetStyle.NotchExpand;
         FrameworkElement alignTarget = (isMac && notchContainer is { ActualWidth: > 100 })
             ? notchContainer
             : anchor;
@@ -715,7 +750,7 @@ public partial class MediaPopupWindow : Window
         Activate();
         Dispatcher.BeginInvoke(() => UpdateNotchWingGeometry(isMac ? Width : null), DispatcherPriority.Loaded);
 
-        if (_style == MusicWidgetStyle.MacNowPlaying)
+        if (_style == MusicWidgetStyle.NotchExpand)
         {
             var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
             PopupScale.BeginAnimation(ScaleTransform.ScaleYProperty,
@@ -752,6 +787,154 @@ public partial class MediaPopupWindow : Window
         CloseSafely();
     }
 
+    private void LyricsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _showLyrics = !_showLyrics;
+        UpdateLyricsVisibilityUi();
+        LyricsToggled?.Invoke(_showLyrics);
+
+        if (_showLyrics && _lastMedia is { HasSession: true })
+        {
+            string trackKey = $"{_lastMedia.Artist}|{_lastMedia.Title}";
+            if (!string.Equals(trackKey, _lastLyricsTrackKey, StringComparison.Ordinal))
+                _ = LoadLyricsForTrackAsync(_lastMedia);
+            else
+                UpdateActiveLyricLine(_lastMedia.Position);
+        }
+
+        if (_style == MusicWidgetStyle.NotchExpand)
+            Dispatcher.BeginInvoke(() => UpdateNotchWingGeometry(Width), DispatcherPriority.Loaded);
+    }
+
+    private void UpdateLyricsVisibilityUi()
+    {
+        LyricsBox.Visibility = _showLyrics ? Visibility.Visible : Visibility.Collapsed;
+        LyricsBtn.Foreground = _showLyrics
+            ? AccentService.PrimaryBrush
+            : new SolidColorBrush(_isLightTheme ? Color.FromRgb(0x4A, 0x51, 0x62) : Color.FromRgb(0x9A, 0xA2, 0xB2));
+    }
+
+    private async Task LoadLyricsForTrackAsync(MediaNowPlaying media)
+    {
+        string trackKey = $"{media.Artist}|{media.Title}";
+        _lastLyricsTrackKey = trackKey;
+        _currentLyrics = null;
+        _activeLyricIndex = -1;
+        _lyricLineBlocks.Clear();
+        LyricsLinesPanel.Children.Clear();
+        LyricsStatusText.Text = "Searching lyrics...";
+
+        _lyricsCts?.Cancel();
+        _lyricsCts?.Dispose();
+        _lyricsCts = new CancellationTokenSource();
+        var ct = _lyricsCts.Token;
+
+        try
+        {
+            var result = await LyricsService.GetLyricsAsync(media.Artist, media.Title, media.Album, media.Duration, ct);
+            if (_isClosing || ct.IsCancellationRequested) return;
+            if (!string.Equals(trackKey, _lastLyricsTrackKey, StringComparison.Ordinal)) return;
+
+            _currentLyrics = result;
+            RenderLyricsLines(result);
+            if (result.IsSynced)
+                UpdateActiveLyricLine(_lastMedia?.Position ?? media.Position);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by track change or window close
+        }
+    }
+
+    private void RenderLyricsLines(LyricsResult result)
+    {
+        _lyricLineBlocks.Clear();
+        LyricsLinesPanel.Children.Clear();
+        _activeLyricIndex = -1;
+
+        if (!result.Found)
+        {
+            LyricsStatusText.Text = "No lyrics found";
+            return;
+        }
+
+        LyricsStatusText.Text = result.IsSynced ? "Synced Lyrics" : "Lyrics";
+        var normalBrush = new SolidColorBrush(_isLightTheme
+            ? Color.FromArgb(0xB8, 0x26, 0x29, 0x33)
+            : Color.FromArgb(0xB0, 0xE2, 0xE6, 0xF0));
+        var mutedBrush = new SolidColorBrush(_isLightTheme
+            ? Color.FromArgb(0x88, 0x4A, 0x51, 0x62)
+            : Color.FromArgb(0x78, 0x9A, 0xA2, 0xB2));
+
+        if (result.IsSynced)
+        {
+            LyricsScrollViewer.VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Disabled;
+            UpdateActiveLyricLine(_lastMedia?.Position ?? TimeSpan.Zero, forceRender: true);
+            return;
+        }
+
+        LyricsScrollViewer.VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto;
+        foreach (string line in result.PlainLines)
+        {
+            var tb = new System.Windows.Controls.TextBlock
+            {
+                Text = line,
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 11.5,
+                Margin = new Thickness(0, 2.5, 4, 2.5),
+                Foreground = normalBrush
+            };
+            _lyricLineBlocks.Add(tb);
+            LyricsLinesPanel.Children.Add(tb);
+        }
+
+        LyricsScrollViewer.ScrollToTop();
+        if (_style == MusicWidgetStyle.NotchExpand)
+            Dispatcher.BeginInvoke(() => UpdateNotchWingGeometry(Width), DispatcherPriority.Loaded);
+    }
+
+    private void UpdateActiveLyricLine(TimeSpan position, bool forceRender = false)
+    {
+        if (_currentLyrics is not { Found: true, IsSynced: true }) return;
+        int idx = LyricsService.GetActiveLineIndex(_currentLyrics.SyncedLines, position);
+        if (!forceRender && idx == _activeLyricIndex) return;
+
+        _activeLyricIndex = idx;
+        var lines = _currentLyrics.SyncedLines;
+        int total = lines.Count;
+        const int windowSize = 5;
+        int start = total <= windowSize
+            ? 0
+            : Math.Clamp((idx < 0 ? 0 : idx) - 2, 0, total - windowSize);
+        int end = Math.Min(total, start + windowSize);
+
+        var activeBrush = new SolidColorBrush(_isLightTheme ? Color.FromRgb(0x14, 0x16, 0x1C) : Colors.White);
+        var mutedBrush = new SolidColorBrush(_isLightTheme
+            ? Color.FromArgb(0x88, 0x4A, 0x51, 0x62)
+            : Color.FromArgb(0x78, 0x9A, 0xA2, 0xB2));
+
+        _lyricLineBlocks.Clear();
+        LyricsLinesPanel.Children.Clear();
+        for (int i = start; i < end; i++)
+        {
+            bool isActive = i == idx;
+            var tb = new System.Windows.Controls.TextBlock
+            {
+                Text = lines[i].Text,
+                TextWrapping = TextWrapping.Wrap,
+                FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
+                FontSize = isActive ? 12.2 : 11.2,
+                Margin = new Thickness(0, 2, 0, 2),
+                Foreground = isActive ? activeBrush : mutedBrush
+            };
+            _lyricLineBlocks.Add(tb);
+            LyricsLinesPanel.Children.Add(tb);
+        }
+
+        if (_style == MusicWidgetStyle.NotchExpand)
+            Dispatcher.BeginInvoke(() => UpdateNotchWingGeometry(Width), DispatcherPriority.Loaded);
+    }
+
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_isUpdatingVolume) return;
@@ -774,6 +957,8 @@ public partial class MediaPopupWindow : Window
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         _isClosing = true;
+        _lyricsCts?.Cancel();
+        _lyricsCts?.Dispose();
         SetBgEqualizerAnimating(false);
         _refreshTimer.Stop();
         base.OnClosing(e);
@@ -783,6 +968,8 @@ public partial class MediaPopupWindow : Window
     {
         if (_isClosing) return;
         _isClosing = true;
+        _lyricsCts?.Cancel();
+        _lyricsCts?.Dispose();
         SetBgEqualizerAnimating(false);
         _refreshTimer.Stop();
         try { Close(); } catch (InvalidOperationException) { }

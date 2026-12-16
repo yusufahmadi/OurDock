@@ -136,6 +136,18 @@ public static class TopBarDataHub
     {
         _lastMediaPollUtc = DateTime.MinValue;
         _ = SampleOnceAsync(forceMedia: true);
+        _ = RefreshDelayedThumbnailAsync();
+    }
+
+    private static async Task RefreshDelayedThumbnailAsync()
+    {
+        try
+        {
+            await Task.Delay(750);
+            _lastMediaPollUtc = DateTime.MinValue;
+            await SampleOnceAsync(forceMedia: true);
+        }
+        catch { }
     }
 
     private static async Task RunLoopAsync(CancellationToken ct)
@@ -184,6 +196,17 @@ public static class TopBarDataHub
                         nowPlaying = await mediaTask;
                     _cachedMedia = nowPlaying;
                     _lastMediaPollUtc = DateTime.UtcNow;
+                }
+                else if (nowPlaying.HasSession && nowPlaying.IsPlaying)
+                {
+                    var elapsedSincePoll = DateTime.UtcNow - _lastMediaPollUtc;
+                    if (elapsedSincePoll > TimeSpan.Zero)
+                    {
+                        var nextPos = nowPlaying.Position + elapsedSincePoll;
+                        if (nowPlaying.Duration > TimeSpan.Zero && nextPos > nowPlaying.Duration)
+                            nextPos = nowPlaying.Duration;
+                        nowPlaying = nowPlaying with { Position = nextPos };
+                    }
                 }
 
                 var netSnap = NetworkStatusService.GetStatus();

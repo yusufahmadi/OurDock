@@ -11,6 +11,7 @@ public static class TopBarWidgetOrderHelper
         "Battery",
         "Clock",
         "ControlCenter",
+        "Wallpaper",
         "Profile",
         "Spotlight",
         "Media"

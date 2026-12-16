@@ -28,6 +28,8 @@ public partial class TopBarWindow : Window
     private bool _wasWidgetReordered;
     private bool _suppressClickAfterDrag;
     private string _lastMediaAppId = string.Empty;
+    private string _lastMediaPillText = string.Empty;
+    private string _lastMediaLyricsFetchKey = string.Empty;
     private TopBarStyle? _lastAppliedStyle;
     private NetworkSnapshot _cachedNetwork = new(false, "Wi-Fi", true);
     private Storyboard? _eqStoryboard;
@@ -83,6 +85,7 @@ public partial class TopBarWindow : Window
     public event Action? RestartRequested;
     public event Action? HideTopBarRequested;
     public event Action? SpotlightRequested;
+    public event Action<FrameworkElement, double>? WallpaperSwitcherRequested;
     public event Action? QuitRequested;
     public event Action<List<string>>? RightWidgetOrderChanged;
 
@@ -114,6 +117,7 @@ public partial class TopBarWindow : Window
             ["Battery"] = BatteryPill,
             ["Wifi"] = WifiPill,
             ["Spotlight"] = SpotlightBtn,
+            ["Wallpaper"] = WallpaperBtn,
             ["SystemTray"] = TrayBtn,
             ["ControlCenter"] = ControlCenterBtn,
             ["Clock"] = ClockPill,
@@ -286,6 +290,7 @@ public partial class TopBarWindow : Window
         StatsPill.Visibility = IsWidgetHidden("SystemStats") ? Visibility.Collapsed : Visibility.Visible;
         WifiPill.Visibility = (merged || IsWidgetHidden("Wifi")) ? Visibility.Collapsed : Visibility.Visible;
         SpotlightBtn.Visibility = IsWidgetHidden("Spotlight") ? Visibility.Collapsed : Visibility.Visible;
+        WallpaperBtn.Visibility = IsWidgetHidden("Wallpaper") ? Visibility.Collapsed : Visibility.Visible;
         TrayBtn.Visibility = IsWidgetHidden("SystemTray")
             ? Visibility.Collapsed
             : Visibility.Visible;
@@ -456,12 +461,48 @@ public partial class TopBarWindow : Window
         MediaPlayBtn.Foreground = primary;
         MediaNextBtn.Foreground = primary;
         SpotlightBtn.Foreground = primary;
+        WallpaperBtn.Foreground = primary;
         TrayBtn.Foreground = primary;
         ControlCenterBtn.Foreground = primary;
         MergedVolBody.Fill = primary;
         MergedVolWave1.Stroke = primary;
         MergedVolWave2.Stroke = primary;
+
+        var eqBrush = GetContrastAccentBrush(primary.Color.R < 0x80);
+        EqBar1.Background = eqBrush;
+        EqBar2.Background = eqBrush;
+        EqBar3.Background = eqBrush;
+        EqBar4.Background = eqBrush;
+        EqBar5.Background = eqBrush;
+
         SyncBackdrop();
+    }
+
+    private static SolidColorBrush GetContrastAccentBrush(bool isLight)
+    {
+        var c = AccentService.PrimaryColor;
+        double lum = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0;
+
+        if (!isLight && lum < 0.58)
+        {
+            double t = Math.Clamp((0.62 - lum) / Math.Max(0.05, 1.0 - lum), 0.25, 0.72);
+            c = Color.FromRgb(
+                (byte)Math.Round(c.R + (255 - c.R) * t),
+                (byte)Math.Round(c.G + (255 - c.G) * t),
+                (byte)Math.Round(c.B + (255 - c.B) * t));
+        }
+        else if (isLight && lum > 0.45)
+        {
+            double t = Math.Clamp((lum - 0.38) / Math.Max(0.05, lum), 0.20, 0.65);
+            c = Color.FromRgb(
+                (byte)Math.Round(c.R * (1.0 - t)),
+                (byte)Math.Round(c.G * (1.0 - t)),
+                (byte)Math.Round(c.B * (1.0 - t)));
+        }
+
+        var brush = new SolidColorBrush(c);
+        brush.Freeze();
+        return brush;
     }
 
     private void SyncBackdrop()
@@ -860,8 +901,9 @@ public partial class TopBarWindow : Window
 
         if (showMedia && !string.IsNullOrWhiteSpace(media.DisplayText))
         {
-            MediaTrackText.Text = media.DisplayText;
-            MediaTrackText.Visibility = Visibility.Visible;
+            string pillText = ResolveMediaPillText(media);
+            UpdateMediaPillMarquee(pillText);
+            MediaTextViewport.Visibility = Visibility.Visible;
             MediaArtBadge.Visibility = Visibility.Visible;
             if (media.Thumbnail is not null)
             {
@@ -879,7 +921,10 @@ public partial class TopBarWindow : Window
         }
         else
         {
-            MediaTrackText.Visibility = Visibility.Collapsed;
+            _lastMediaPillText = string.Empty;
+            MediaTrackTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+            MediaTrackTranslate.X = 0;
+            MediaTextViewport.Visibility = Visibility.Collapsed;
             MediaArtBadge.Visibility = Visibility.Collapsed;
             MediaEqBars.Visibility = Visibility.Collapsed;
             SetEqualizerAnimating(false);
@@ -1020,7 +1065,7 @@ public partial class TopBarWindow : Window
     }
 
     private static bool IsCompactIconButton(FrameworkElement el)
-        => el.Tag is string key && key is "Spotlight" or "SystemTray" or "ControlCenter" or "Profile";
+        => el.Tag is string key && key is "Spotlight" or "Wallpaper" or "SystemTray" or "ControlCenter" or "Profile";
 
     private void UpdateRightWidgetMargins()
     {
@@ -1237,6 +1282,77 @@ public partial class TopBarWindow : Window
         e.Handled = true;
     }
 
+    private string ResolveMediaPillText(MediaNowPlaying media)
+    {
+        bool popupClosed = _activePopup is not MediaPopupWindow;
+        if (_config.ShowMusicLyrics && popupClosed && media.IsPlaying && !string.IsNullOrWhiteSpace(media.Title))
+        {
+            if (LyricsService.TryGetCached(media.Artist, media.Title, out var lyrics))
+            {
+                if (lyrics.Found && lyrics.IsSynced)
+                {
+                    int idx = LyricsService.GetActiveLineIndex(lyrics.SyncedLines, media.Position);
+                    if (idx >= 0 && idx < lyrics.SyncedLines.Count)
+                    {
+                        string line = lyrics.SyncedLines[idx].Text.Trim();
+                        if (!string.IsNullOrEmpty(line) && line != "♪")
+                            return line;
+                    }
+                }
+            }
+            else
+            {
+                string fetchKey = $"{media.Artist}|{media.Title}";
+                if (!string.Equals(fetchKey, _lastMediaLyricsFetchKey, StringComparison.Ordinal))
+                {
+                    _lastMediaLyricsFetchKey = fetchKey;
+                    _ = LyricsService.GetLyricsSharedAsync(media.Artist, media.Title, media.Album, media.Duration);
+                }
+            }
+        }
+        return media.DisplayText;
+    }
+
+    private void UpdateMediaPillMarquee(string text)
+    {
+        if (string.Equals(text, _lastMediaPillText, StringComparison.Ordinal))
+            return;
+        _lastMediaPillText = text;
+
+        MediaTrackTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        MediaTrackTranslate.X = 0;
+        MediaTrackText.Text = text;
+        MediaTrackText.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+
+        double textW = Math.Ceiling(MediaTrackText.DesiredSize.Width);
+        double textH = Math.Max(15, Math.Ceiling(MediaTrackText.DesiredSize.Height));
+        const double maxViewportW = 175.0;
+        double viewportW = Math.Min(maxViewportW, Math.Max(20, textW));
+
+        MediaTextViewport.Width = viewportW;
+        MediaTextViewport.Height = textH;
+        MediaTextCanvas.Width = viewportW;
+        MediaTextCanvas.Height = textH;
+
+        if (textW <= maxViewportW)
+            return;
+
+        double overflow = textW - maxViewportW + 8.0;
+        double scrollSeconds = Math.Clamp(overflow / 38.0, 1.4, 8.0);
+        const double pauseStart = 0.65;
+        const double pauseEnd = 1.0;
+
+        var anim = new DoubleAnimationUsingKeyFrames
+        {
+            RepeatBehavior = RepeatBehavior.Forever
+        };
+        anim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(pauseStart))));
+        anim.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(pauseStart + scrollSeconds))));
+        anim.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(pauseStart + scrollSeconds + pauseEnd))));
+
+        MediaTrackTranslate.BeginAnimation(TranslateTransform.XProperty, anim);
+    }
+
     private void UpdateVolumeBadge()
     {
         var (vol, muted) = AudioService.GetVolumeState();
@@ -1434,8 +1550,13 @@ public partial class TopBarWindow : Window
         }
         else if (anchor == MediaPill)
         {
-            var mp = new MediaPopupWindow(theme, _config.MusicWidgetStyle, _config.MusicVisualizerMode);
+            var mp = new MediaPopupWindow(theme, _config.MusicWidgetStyle, _config.MusicVisualizerMode, _config.ShowMusicLyrics);
             mp.AudioStateChanged += UpdateVolumeBadge;
+            mp.LyricsToggled += enabled =>
+            {
+                _config.ShowMusicLyrics = enabled;
+                ConfigManager.Save(_config);
+            };
             mp.ShowBelowAnchor(MediaPill, _targetScreen, Height,
                 _config.TopBarStyle is TopBarStyle.Notch or TopBarStyle.CornerWings ? CenterIsland : null);
             popup = mp;
@@ -1551,6 +1672,12 @@ public partial class TopBarWindow : Window
     {
         if (_suppressClickAfterDrag) return;
         SpotlightRequested?.Invoke();
+    }
+
+    private void WallpaperBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_suppressClickAfterDrag) return;
+        WallpaperSwitcherRequested?.Invoke(WallpaperBtn, Height);
     }
 
     private void TrayBtn_Click(object sender, RoutedEventArgs e)

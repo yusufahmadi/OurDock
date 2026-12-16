@@ -42,6 +42,7 @@ public partial class SystemStatsPopupWindow : Window
     private Brush _tabInactiveBrush = new SolidColorBrush(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF));
 
     public bool IsPinned { get; private set; }
+    private bool _isRefreshing;
 
     public SystemStatsPopupWindow(TopBarTheme theme, SystemStatusService sharedService)
     {
@@ -112,18 +113,31 @@ public partial class SystemStatsPopupWindow : Window
 
     private async Task RefreshAsync()
     {
-        var snapTask = Task.Run(_statusService.SampleDetailed);
-        var procTask = Task.Run(() => SystemStatusService.GetTopProcesses(_sortProcByCpu, 6));
-        var pingTask = SystemStatusService.PingAsync();
-        var batTask = Task.Run(() => PowerService.GetBatteryDetail(forceRefreshPlans: false));
+        if (_isRefreshing) return;
+        _isRefreshing = true;
+        DetailedSystemSnapshot snap;
+        List<SystemStatusService.TopProcessEntry> procs;
+        int? pingMs;
+        BatteryDetailSnapshot bat;
+        try
+        {
+            var snapTask = Task.Run(_statusService.SampleDetailed);
+            var procTask = Task.Run(() => SystemStatusService.GetTopProcesses(_sortProcByCpu, 6));
+            var pingTask = SystemStatusService.PingAsync();
+            var batTask = Task.Run(() => PowerService.GetBatteryDetail(forceRefreshPlans: false));
 
-        await Task.WhenAll(snapTask, procTask, pingTask, batTask);
-        if (_isClosing) return;
+            await Task.WhenAll(snapTask, procTask, pingTask, batTask);
+            if (_isClosing) return;
 
-        var snap = snapTask.Result;
-        var procs = procTask.Result;
-        var pingMs = pingTask.Result;
-        var bat = batTask.Result;
+            snap = snapTask.Result;
+            procs = procTask.Result;
+            pingMs = pingTask.Result;
+            bat = batTask.Result;
+        }
+        finally
+        {
+            _isRefreshing = false;
+        }
 
         // CPU
         CpuArc.Stroke = GetUsageBrush(snap.CpuPercent);

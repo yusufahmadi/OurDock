@@ -47,8 +47,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private WindowPreviewPopup? _previewPopup;
     private BlurBackdropWindow? _backdropWindow;
     private SpotlightWindow? _spotlightWindow;
+    private WallpaperSwitcherWindow? _wallpaperSwitcherWindow;
     private uint _shellHookMsg;
     private const int SpotlightHotkeyId = 9001;
+    private const int WallpaperHotkeyId = 9002;
     private readonly List<TopBarWindow> _topBarWindows = [];
     private readonly DispatcherTimer _previewShowTimer;
     private readonly DispatcherTimer _previewHideTimer;
@@ -414,6 +416,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var rbVis = _config.ShowRecycleBin ? Visibility.Visible : Visibility.Collapsed;
         RecycleBinSeparator.Visibility = rbVis;
         RecycleBinContainer.Visibility = rbVis;
+
+        var prefVis = _config.ShowPreferencesInDock ? Visibility.Visible : Visibility.Collapsed;
+        PreferencesContainer.Visibility = prefVis;
+        PreferencesSeparator.Visibility = (_config.ShowPreferencesInDock && !_config.ShowRecycleBin)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         if (_config.ShowRecycleBin && RecycleBinImage.Source is null)
         {
             bool empty = RecycleBinService.IsEmpty();
@@ -486,6 +494,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 bar.PreferencesRequested += OpenSettings;
                 bar.RestartRequested += async () => await RestartDockAsync();
                 bar.SpotlightRequested += OpenSpotlight;
+                bar.WallpaperSwitcherRequested += OpenWallpaperSwitcher;
                 bar.RightWidgetOrderChanged += order =>
                 {
                     _config.TopBarRightOrder = [.. order];
@@ -1032,6 +1041,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         double fixedUsed = 64
             + (_config.ShowStartButton ? slotSize + 13 : 0)
             + (_config.ShowRecycleBin ? slotSize + 13 : 0)
+            + (_config.ShowPreferencesInDock ? slotSize + (_config.ShowRecycleBin ? 0 : 13) : 0)
             + (pinnedAppCount * slotSize)
             + (sepCount * 13)
             + (_pinnedItems.Count > 0 && _allRunningItems.Count > 0 ? 13 : 0);
@@ -1657,6 +1667,30 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         e.Handled = true;
     }
 
+    private void PreferencesDockItem_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        OpenSettings();
+    }
+
+    private void PreferencesDockItem_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        var menu = new DockMenuWindow();
+        menu.AddItem("Open Preferences", OpenSettings);
+        menu.AddItem("Hide Preferences from Dock", () =>
+        {
+            _config.ShowPreferencesInDock = false;
+            ConfigManager.Save(_config);
+            ApplyVisualConfig();
+            foreach (var sec in _secondaryDocks)
+                sec.ApplyExternalConfig(_config);
+        });
+        menu.AddSeparator();
+        menu.AddItem("Quit", ExitApp, isDestructive: true);
+        ShowDockMenuWindow(menu);
+    }
+
     private void OpenWindowsStartMenu(Screen? targetScreen = null)
     {
         if (targetScreen is not null && TryInvokeTaskbarStartButton(targetScreen))
@@ -2013,7 +2047,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         menu.ShowAtCursor();
     }
 
-    private void OpenSettings()
+    public void OpenSettings()
     {
         if (!_isPrimaryInstance && Application.Current.MainWindow is MainWindow primary)
         {
@@ -2023,6 +2057,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (_settingsWindow is { IsLoaded: true })
         {
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+                _settingsWindow.WindowState = WindowState.Normal;
+            _settingsWindow.Topmost = true;
+            _settingsWindow.Topmost = false;
             _settingsWindow.Activate();
             return;
         }
@@ -2248,11 +2286,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Icon = LoadAppIcon(),
             Visible = true
         };
-        _trayIcon.DoubleClick += (_, _) => OpenSettings();
+        _trayIcon.MouseClick += (_, args) =>
+        {
+            if (args.Button == MouseButtons.Left)
+                Dispatcher.BeginInvoke(OpenSettings);
+        };
         _trayIcon.MouseUp += (_, args) =>
         {
-            if (args.Button != MouseButtons.Right) return;
-            Dispatcher.Invoke(ShowTrayContextMenu);
+            if (args.Button == MouseButtons.Right)
+                Dispatcher.BeginInvoke(ShowTrayContextMenu);
         };
     }
 
@@ -2288,6 +2330,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         source?.AddHook(WndProc);
 
         Win32.RegisterHotKey(_hwnd, SpotlightHotkeyId, Win32.MOD_ALT | Win32.MOD_NOREPEAT, Win32.VK_SPACE);
+        Win32.RegisterHotKey(_hwnd, WallpaperHotkeyId, Win32.MOD_ALT | Win32.MOD_NOREPEAT, Win32.VK_W);
 
         _shellHookMsg = Win32.RegisterWindowMessage("SHELLHOOK");
         Win32.RegisterShellHookWindow(_hwnd);
@@ -2297,6 +2340,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_hwnd == IntPtr.Zero) return;
         Win32.UnregisterHotKey(_hwnd, SpotlightHotkeyId);
+        Win32.UnregisterHotKey(_hwnd, WallpaperHotkeyId);
         Win32.DeregisterShellHookWindow(_hwnd);
     }
 
@@ -2305,6 +2349,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == SpotlightHotkeyId)
         {
             OpenSpotlight();
+            handled = true;
+        }
+        else if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == WallpaperHotkeyId)
+        {
+            if (_config.EnableWallpaperSwitcherHotkey)
+                OpenWallpaperSwitcher();
             handled = true;
         }
         else if (_shellHookMsg != 0 && msg == (int)_shellHookMsg)
@@ -2340,6 +2390,30 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _spotlightWindow = new SpotlightWindow(_config, OpenSettings, async () => await RestartDockAsync());
         _spotlightWindow.Closed += (_, _) => _spotlightWindow = null;
         _spotlightWindow.ShowCenteredOnActiveScreen();
+    }
+
+    public void OpenWallpaperSwitcher(FrameworkElement? anchor = null, double topBarHeight = 0)
+    {
+        if (!_isPrimaryInstance && Application.Current.MainWindow is MainWindow primary)
+        {
+            primary.OpenWallpaperSwitcher(anchor, topBarHeight);
+            return;
+        }
+
+        if (_wallpaperSwitcherWindow is { IsVisible: true })
+        {
+            _wallpaperSwitcherWindow.Close();
+            _wallpaperSwitcherWindow = null;
+            return;
+        }
+
+        _wallpaperSwitcherWindow = new WallpaperSwitcherWindow(_config, () =>
+        {
+            if (_config.TintFromWallpaper)
+                ApplyVisualConfig();
+        });
+        _wallpaperSwitcherWindow.Closed += (_, _) => _wallpaperSwitcherWindow = null;
+        _wallpaperSwitcherWindow.ShowSwitcher(anchor, topBarHeight);
     }
 
     private void PlayAttentionBounce(DockItem item)

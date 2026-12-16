@@ -96,7 +96,7 @@
         </Style>
 
         <!-- macOS-style Toggle Switch (CheckBox) -->
-        <Style x:Key="MacToggleSwitch" TargetType="CheckBox">
+        <Style x:Key="ModernToggleSwitch" TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -389,12 +389,12 @@
                                 <TextBlock Text="Control how OurDock integrates with Windows startup and the native taskbar." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
                                 <DockPanel Margin="0,0,0,12">
                                     <TextBlock Text="Run OurDock at Windows startup" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="RunAtStartupCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="RunAtStartupCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="RunAtStartupCheckBox_Changed" Unchecked="RunAtStartupCheckBox_Changed" />
                                 </DockPanel>
                                 <DockPanel>
                                     <TextBlock Text="Hide default Windows taskbar" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="HideTaskbarCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="HideTaskbarCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="HideTaskbarCheckBox_Changed" Unchecked="HideTaskbarCheckBox_Changed" />
                                 </DockPanel>
                             </StackPanel>
@@ -494,11 +494,11 @@
                                         ValueChanged="Slider_ValueChanged" Margin="0,0,0,14" />
 
                                 <DockPanel>
-                                    <CheckBox x:Name="CleanIconStyleCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="CleanIconStyleCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="CleanIconStyleCheckBox_Changed" Unchecked="CleanIconStyleCheckBox_Changed" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="Clean icon style (hide icon boxes)" FontSize="13" />
-                                        <TextBlock Text="Remove tile boxes behind icons and fill icons like macOS Dock" FontSize="11" Foreground="#FF8C93A4" Margin="0,2,0,0" />
+                                        <TextBlock Text="Remove tile boxes behind icons for a clean full-icon look" FontSize="11" Foreground="#FF8C93A4" Margin="0,2,0,0" />
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>
@@ -523,18 +523,18 @@
                                     <ComboBoxItem Content="Scale Up (Smooth Zoom)" Tag="0" />
                                     <ComboBoxItem Content="Bounce (Spring Jump)" Tag="1" />
                                     <ComboBoxItem Content="Glow &amp; Lift" Tag="2" />
-                                    <ComboBoxItem Content="Neighbor Wave (macOS Style)" Tag="3" />
+                                    <ComboBoxItem Content="Neighbor Wave (Fluid Scale)" Tag="3" />
                                 </ComboBox>
 
                                 <DockPanel Margin="0,0,0,12">
                                     <TextBlock Text="Lock icon dragging (prevent accidental reorder)" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="LockDraggingCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="LockDraggingCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="LockDraggingCheckBox_Changed" Unchecked="LockDraggingCheckBox_Changed" />
                                 </DockPanel>
 
                                 <DockPanel>
                                     <TextBlock Text="Bounce icon when app requests attention" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="BounceAttentionCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="BounceAttentionCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="BounceAttentionCheckBox_Changed" Unchecked="BounceAttentionCheckBox_Changed" />
                                 </DockPanel>
                             </StackPanel>
@@ -548,22 +548,27 @@
 
                                 <DockPanel Margin="0,0,0,12">
                                     <TextBlock Text="Show Windows Start button on left side" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="ShowStartButtonCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="ShowStartButtonCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="ShowStartButtonCheckBox_Changed" Unchecked="ShowStartButtonCheckBox_Changed" />
                                 </DockPanel>
                                 <DockPanel Margin="0,0,0,12">
                                     <TextBlock Text="Show Recycle Bin on right side of Dock" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="ShowRecycleBinCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="ShowRecycleBinCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="ShowRecycleBinCheckBox_Changed" Unchecked="ShowRecycleBinCheckBox_Changed" />
                                 </DockPanel>
                                 <DockPanel Margin="0,0,0,12">
+                                    <TextBlock Text="Show Preferences button on right side of Dock" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="ShowPreferencesCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ShowPreferencesCheckBox_Changed" Unchecked="ShowPreferencesCheckBox_Changed" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,12">
                                     <TextBlock Text="Show notification badges on Dock icons" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="ShowBadgesCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="ShowBadgesCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="ShowBadgesCheckBox_Changed" Unchecked="ShowBadgesCheckBox_Changed" />
                                 </DockPanel>
                                 <DockPanel>
                                     <TextBlock Text="Show 'End task' in Dock right-click menu" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="ShowEndTaskCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="ShowEndTaskCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="ShowEndTaskCheckBox_Changed" Unchecked="ShowEndTaskCheckBox_Changed" />
                                 </DockPanel>
                             </StackPanel>
@@ -577,7 +582,7 @@
 
                                 <DockPanel Margin="0,0,0,14">
                                     <TextBlock Text="Show Top Menu Bar (Clock, Media &amp; Status)" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="ShowTopBarCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="ShowTopBarCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="ShowTopBarCheckBox_Changed" Unchecked="ShowTopBarCheckBox_Changed" />
                                 </DockPanel>
 
@@ -607,7 +612,7 @@
                                 <TextBlock Text="Music Widget Style" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="MusicWidgetStyleCombo" SelectionChanged="MusicWidgetStyleCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Compact (Default)" Tag="0" />
-                                    <ComboBoxItem Content="macOS Notch Expand (Attached + Progress Bar)" Tag="1" />
+                                    <ComboBoxItem Content="Notch Expand (Attached + Progress Bar)" Tag="1" />
                                 </ComboBox>
 
                                 <TextBlock Text="Music Visualizer (Background)" FontSize="13" Margin="0,0,0,8" />
@@ -623,6 +628,12 @@
                                     <ComboBoxItem Content="Floating Particles (Real-Time Beat)" Tag="10" />
                                 </ComboBox>
 
+                                <CheckBox x:Name="ShowMusicLyricsCheckBox"
+                                          Content="Show Lyrics in Music Popup (Synced via LRCLIB)"
+                                          Margin="0,0,0,14"
+                                          Checked="ShowMusicLyricsCheckBox_Changed"
+                                          Unchecked="ShowMusicLyricsCheckBox_Changed" />
+
                                 <TextBlock Text="Status Pill Mode (Wi-Fi, Volume &amp; Battery)" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="StatusPillModeCombo" SelectionChanged="StatusPillModeCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Separate Pills (Default)" Tag="0" />
@@ -631,13 +642,13 @@
 
                                 <DockPanel Margin="0,0,0,10">
                                     <TextBlock Text="Show Volume OSD on keyboard/external changes" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="ExternalVolumeOsdCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="ExternalVolumeOsdCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="ExternalVolumeOsdCheckBox_Changed" Unchecked="ExternalVolumeOsdCheckBox_Changed" />
                                 </DockPanel>
 
                                 <DockPanel>
                                     <TextBlock Text="Power Saving Mode (slower refresh &amp; pause EQ on battery)" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="PowerSavingCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="PowerSavingCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="PowerSavingCheckBox_Changed" Unchecked="PowerSavingCheckBox_Changed" />
                                 </DockPanel>
                             </StackPanel>
@@ -772,7 +783,7 @@
                                 <WrapPanel x:Name="SkinCardsPanel" Margin="0,0,0,10" />
                                 <DockPanel Margin="0,0,0,12">
                                     <TextBlock Text="Popup widgets match Top Bar / Dock skin" FontSize="12.5" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="PopupsMatchSkinCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource MacToggleSwitch}"
+                                    <CheckBox x:Name="PopupsMatchSkinCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="PopupsMatchSkinCheckBox_Changed" Unchecked="PopupsMatchSkinCheckBox_Changed" />
                                 </DockPanel>
                                 <ComboBox x:Name="DockSkinCombo" Visibility="Collapsed" SelectionChanged="DockSkinCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
@@ -839,7 +850,7 @@
                                     <CheckBox x:Name="TintFromWallpaperCheckBox"
                                               DockPanel.Dock="Right"
                                               HorizontalAlignment="Right"
-                                              Style="{StaticResource MacToggleSwitch}"
+                                              Style="{StaticResource ModernToggleSwitch}"
                                               Checked="TintFromWallpaper_Changed"
                                               Unchecked="TintFromWallpaper_Changed" />
                                     <StackPanel VerticalAlignment="Center">
@@ -1009,6 +1020,131 @@
                                         <TextBlock Text="Set the same wallpaper across every connected monitor" FontSize="11" Foreground="#FF8C93A4" />
                                     </StackPanel>
                                 </DockPanel>
+
+                                <Border Height="1" Background="#20FFFFFF" Margin="0,0,0,10" />
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <Button DockPanel.Dock="Right"
+                                            Content="Open Fast Switcher"
+                                            Click="OpenFastWallpaperSwitcher_Click" />
+                                    <TextBlock Text="Fast Wallpaper Switcher" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <ComboBox x:Name="WallpaperSwitcherStyleCombo"
+                                              DockPanel.Dock="Right"
+                                              Width="170"
+                                              SelectionChanged="WallpaperSwitcherStyleCombo_SelectionChanged">
+                                        <ComboBoxItem Content="Slant" Tag="0" />
+                                        <ComboBoxItem Content="Coverflow" Tag="1" />
+                                        <ComboBoxItem Content="Deck" Tag="2" />
+                                        <ComboBoxItem Content="Liquid" Tag="3" />
+                                        <ComboBoxItem Content="Orbit" Tag="4" />
+                                        <ComboBoxItem Content="Strip" Tag="5" />
+                                    </ComboBox>
+                                    <TextBlock Text="Switcher Style (S key)" FontSize="12.5" VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <ComboBox x:Name="WallpaperTransitionCombo"
+                                                  Width="140"
+                                                  Margin="0,0,6,0"
+                                                  SelectionChanged="WallpaperTransitionCombo_SelectionChanged">
+                                            <ComboBoxItem Content="Whip" Tag="0" />
+                                            <ComboBoxItem Content="Glitch" Tag="1" />
+                                            <ComboBoxItem Content="Wrap" Tag="2" />
+                                            <ComboBoxItem Content="Burn" Tag="3" />
+                                            <ComboBoxItem Content="Freeze" Tag="4" />
+                                            <ComboBoxItem Content="Dust" Tag="5" />
+                                            <ComboBoxItem Content="Flow" Tag="6" />
+                                            <ComboBoxItem Content="Anime" Tag="7" />
+                                            <ComboBoxItem Content="Breathe" Tag="8" />
+                                            <ComboBoxItem Content="Random" Tag="9" />
+                                            <ComboBoxItem Content="Fade" Tag="10" />
+                                            <ComboBoxItem Content="Circle" Tag="11" />
+                                            <ComboBoxItem Content="Slide" Tag="12" />
+                                            <ComboBoxItem Content="Zoom" Tag="13" />
+                                            <ComboBoxItem Content="Ink" Tag="14" />
+                                            <ComboBoxItem Content="Slash" Tag="15" />
+                                        </ComboBox>
+                                        <Button Content="▶ Preview" Click="PreviewTransition_Click" />
+                                    </StackPanel>
+                                    <TextBlock Text="Transition Effect (T key)" FontSize="12.5" VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <!-- Live Transition Preview Box -->
+                                <Border Width="320"
+                                        Height="180"
+                                        HorizontalAlignment="Left"
+                                        CornerRadius="10"
+                                        ClipToBounds="True"
+                                        BorderBrush="#2EFFFFFF"
+                                        BorderThickness="1"
+                                        Margin="0,0,0,12"
+                                        Cursor="Hand"
+                                        ToolTip="Click to replay transition preview"
+                                        MouseLeftButtonUp="PreviewTransitionBox_MouseLeftButtonUp">
+                                    <Grid ClipToBounds="True">
+                                        <Border>
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                    <GradientStop Color="#FF1E293B" Offset="0" />
+                                                    <GradientStop Color="#FF4C1D95" Offset="1" />
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                            <Image x:Name="PreviewOldImage" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
+                                        <Grid x:Name="PreviewNewLayer" RenderTransformOrigin="0.5,0.5">
+                                            <Grid.RenderTransform>
+                                                <TransformGroup>
+                                                    <ScaleTransform x:Name="PreviewNewScale" ScaleX="1" ScaleY="1" />
+                                                    <SkewTransform x:Name="PreviewNewSkew" AngleX="0" AngleY="0" />
+                                                    <TranslateTransform x:Name="PreviewNewTranslate" X="0" Y="0" />
+                                                </TransformGroup>
+                                            </Grid.RenderTransform>
+                                            <Border>
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="0,1" EndPoint="1,0">
+                                                        <GradientStop Color="#FF0F172A" Offset="0" />
+                                                        <GradientStop Color="#FFBE185D" Offset="1" />
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                                <Image x:Name="PreviewNewImage" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                        </Grid>
+                                        <Canvas x:Name="PreviewEffectCanvas" IsHitTestVisible="False" />
+                                        <Border HorizontalAlignment="Right"
+                                                VerticalAlignment="Bottom"
+                                                Margin="8"
+                                                Background="#A8101218"
+                                                CornerRadius="8"
+                                                Padding="8,3">
+                                            <TextBlock x:Name="PreviewTransitionLabel" Text="▶ Glitch" FontSize="10.5" Foreground="#FFF4F6FA" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="Browse..." Margin="0,0,6,0" Click="BrowseWallpaperFolder_Click" />
+                                        <Button Content="Clear" Click="ClearWallpaperFolder_Click" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                        <TextBlock Text="Wallpaper Collection Folder" FontSize="12.5" />
+                                        <TextBlock x:Name="WallpaperFolderPathText"
+                                                   Text="Not set (using Recent Wallpapers)"
+                                                   FontSize="11"
+                                                   Foreground="#FF8C93A4"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <CheckBox x:Name="WallpaperHotkeyCheckBox"
+                                          Content="Enable Global Hotkey (Alt + W)"
+                                          Margin="0,0,0,12"
+                                          Checked="WallpaperHotkeyCheckBox_Changed"
+                                          Unchecked="WallpaperHotkeyCheckBox_Changed" />
 
                                 <Border Height="1" Background="#20FFFFFF" Margin="0,0,0,10" />
 

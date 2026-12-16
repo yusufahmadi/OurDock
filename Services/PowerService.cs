@@ -163,41 +163,44 @@ public static class PowerService
 
     public static void SignOut()
     {
-        var result = System.Windows.MessageBox.Show(
-            "Are you sure you want to sign out of Windows now?",
+        if (ModernDialogWindow.Confirm(
             "Sign Out",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
-
-        if (result == MessageBoxResult.Yes)
+            "Are you sure you want to sign out of Windows now?",
+            confirmText: "Sign Out",
+            cancelText: "Cancel",
+            isDestructive: true,
+            glyph: "\uE7E8"))
+        {
             RunShutdown("/l");
+        }
     }
 
     public static void RestartWindows()
     {
-        var result = System.Windows.MessageBox.Show(
-            "Are you sure you want to restart your computer now?",
+        if (ModernDialogWindow.Confirm(
             "Restart Computer",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
-
-        if (result == MessageBoxResult.Yes)
+            "Are you sure you want to restart your computer now?",
+            confirmText: "Restart",
+            cancelText: "Cancel",
+            isDestructive: true,
+            glyph: "\uE777"))
+        {
             RunShutdown("/r /t 0");
+        }
     }
 
     public static void ShutDownWindows()
     {
-        var result = System.Windows.MessageBox.Show(
-            "Are you sure you want to shut down your computer now?",
+        if (ModernDialogWindow.Confirm(
             "Shut Down",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
-
-        if (result == MessageBoxResult.Yes)
+            "Are you sure you want to shut down your computer now?",
+            confirmText: "Shut Down",
+            cancelText: "Cancel",
+            isDestructive: true,
+            glyph: "\uE7E8"))
+        {
             RunShutdown("/s /t 0");
+        }
     }
 
     private static void RunShutdown(string args)

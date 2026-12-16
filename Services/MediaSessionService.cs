@@ -24,6 +24,9 @@ public static class MediaSessionService
     private static bool _managerHooked;
     private static string _lastThumbKey = string.Empty;
     private static ImageSource? _lastThumbImage;
+    private static DateTime _lastThumbSetUtc = DateTime.MinValue;
+    private static DateTime _lastTrackKeyChangeUtc = DateTime.MinValue;
+    private static string _lastTrackKey = string.Empty;
 
     public static event Action? SessionChanged;
 
@@ -35,6 +38,8 @@ public static class MediaSessionService
         {
             manager.CurrentSessionChanged += (_, _) =>
             {
+                _lastThumbKey = string.Empty;
+                _lastThumbImage = null;
                 try { HookSession(manager.GetCurrentSession()); } catch { }
                 SessionChanged?.Invoke();
             };
@@ -70,7 +75,10 @@ public static class MediaSessionService
         => SessionChanged?.Invoke();
 
     private static void OnSessionMediaPropsChanged(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e)
-        => SessionChanged?.Invoke();
+    {
+        _lastThumbKey = string.Empty;
+        SessionChanged?.Invoke();
+    }
 
     public static async Task<MediaNowPlaying> GetNowPlayingAsync()
     {
@@ -116,15 +124,32 @@ public static class MediaSessionService
 
             ImageSource? thumb = null;
             string thumbKey = $"{sourceAppId}|{title}|{artist}";
-            if (string.Equals(thumbKey, _lastThumbKey, StringComparison.Ordinal) && _lastThumbImage is not null)
+            if (!string.Equals(thumbKey, _lastTrackKey, StringComparison.Ordinal))
+            {
+                _lastTrackKey = thumbKey;
+                _lastTrackKeyChangeUtc = DateTime.UtcNow;
+                _lastThumbKey = string.Empty;
+            }
+
+            // Re-read thumbnail briefly after track change in case browser updates cover art after title
+            bool withinLateArtWindow = (DateTime.UtcNow - _lastTrackKeyChangeUtc).TotalSeconds < 3.0
+                                       && (DateTime.UtcNow - _lastThumbSetUtc).TotalMilliseconds > 450;
+
+            if (!withinLateArtWindow &&
+                string.Equals(thumbKey, _lastThumbKey, StringComparison.Ordinal) &&
+                _lastThumbImage is not null)
             {
                 thumb = _lastThumbImage;
             }
             else if (props?.Thumbnail is not null)
             {
                 thumb = await LoadThumbnailAsync(props.Thumbnail);
-                _lastThumbKey = thumbKey;
-                _lastThumbImage = thumb;
+                if (thumb is not null)
+                {
+                    _lastThumbKey = thumbKey;
+                    _lastThumbImage = thumb;
+                    _lastThumbSetUtc = DateTime.UtcNow;
+                }
             }
             else
             {

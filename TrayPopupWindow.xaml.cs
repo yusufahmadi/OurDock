@@ -199,15 +199,33 @@ public partial class TrayPopupWindow : Window
         card.MouseLeftButtonUp += (_, _) =>
         {
             CloseSafely();
+            if (entry.ProcessId == Environment.ProcessId ||
+                string.Equals(entry.Name, "OurDock", StringComparison.OrdinalIgnoreCase))
+            {
+                (System.Windows.Application.Current.MainWindow as MainWindow)?.OpenSettings();
+                return;
+            }
             if (!SystemTrayService.TryOpenApp(entry))
                 TaskbarService.ToggleTrayPeek();
         };
 
         var ctx = new ContextMenu();
-        var openItem = new MenuItem { Header = $"Open {entry.Name}" };
+        var openItem = new MenuItem
+        {
+            Header = (entry.ProcessId == Environment.ProcessId ||
+                      string.Equals(entry.Name, "OurDock", StringComparison.OrdinalIgnoreCase))
+                ? "Open OurDock Settings"
+                : $"Open {entry.Name}"
+        };
         openItem.Click += (_, _) =>
         {
             CloseSafely();
+            if (entry.ProcessId == Environment.ProcessId ||
+                string.Equals(entry.Name, "OurDock", StringComparison.OrdinalIgnoreCase))
+            {
+                (System.Windows.Application.Current.MainWindow as MainWindow)?.OpenSettings();
+                return;
+            }
             if (!SystemTrayService.TryOpenApp(entry))
                 TaskbarService.ToggleTrayPeek();
         };

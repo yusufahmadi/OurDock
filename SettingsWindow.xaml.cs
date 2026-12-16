@@ -66,6 +66,7 @@ public partial class SettingsWindow : Window
         PopupTriggerModeCombo.SelectedIndex = Math.Clamp((int)_config.TopBarPopupTriggerMode, 0, Math.Max(0, PopupTriggerModeCombo.Items.Count - 1));
         MusicWidgetStyleCombo.SelectedIndex = Math.Clamp((int)_config.MusicWidgetStyle, 0, Math.Max(0, MusicWidgetStyleCombo.Items.Count - 1));
         SelectComboByTag(MusicVisualizerModeCombo, ((int)_config.MusicVisualizerMode).ToString());
+        ShowMusicLyricsCheckBox.IsChecked = _config.ShowMusicLyrics;
         StatusPillModeCombo.SelectedIndex = Math.Clamp((int)_config.TopBarStatusPillMode, 0, Math.Max(0, StatusPillModeCombo.Items.Count - 1));
         SpotlightPinSourceCombo.SelectedIndex = Math.Clamp((int)_config.SpotlightPinSource, 0, Math.Max(0, SpotlightPinSourceCombo.Items.Count - 1));
         BuildSpotlightPinsList();
@@ -89,6 +90,7 @@ public partial class SettingsWindow : Window
         ShowTopBarCheckBox.IsChecked = _config.ShowTopBar;
         ShowBadgesCheckBox.IsChecked = _config.ShowNotificationBadges;
         ShowRecycleBinCheckBox.IsChecked = _config.ShowRecycleBin;
+        ShowPreferencesCheckBox.IsChecked = _config.ShowPreferencesInDock;
         CleanIconStyleCheckBox.IsChecked = _config.CleanIconStyle;
         HideTaskbarCheckBox.IsChecked = _config.HideWindowsTaskbar;
         LockDraggingCheckBox.IsChecked = _config.LockIconDragging;
@@ -360,6 +362,7 @@ public partial class SettingsWindow : Window
         "Battery" => "Battery",
         "Wifi" => "Wi-Fi & Network",
         "Spotlight" => "Spotlight Search",
+        "Wallpaper" => "Wallpaper Switcher",
         "SystemTray" => "System Tray",
         "ControlCenter" => "Control Center",
         "Clock" => "Clock",
@@ -554,6 +557,13 @@ public partial class SettingsWindow : Window
             _config.MusicVisualizerMode = (MusicVisualizerMode)val;
             SaveAndNotify();
         }
+    }
+
+    private void ShowMusicLyricsCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.ShowMusicLyrics = ShowMusicLyricsCheckBox.IsChecked == true;
+        SaveAndNotify();
     }
 
     private void StatusPillModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -928,24 +938,21 @@ public partial class SettingsWindow : Window
         var taskbarApps = TaskbarService.GetTaskbarPinnedApps();
         if (taskbarApps.Count == 0)
         {
-            System.Windows.MessageBox.Show(
-                this,
-                "No pinned applications were found in your Windows Taskbar folder.",
+            ModernDialogWindow.Alert(
                 "Import from Taskbar",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+                "No pinned applications were found in your Windows Taskbar folder.",
+                okText: "OK",
+                owner: this);
             return;
         }
 
-        var choice = System.Windows.MessageBox.Show(
-            this,
-            $"Found {taskbarApps.Count} pinned app(s) on your Windows Taskbar.\n\n" +
-            "Yes = Replace current Dock pinned apps\n" +
-            "No = Add only missing apps\n" +
-            "Cancel = Do nothing",
+        var choice = ModernDialogWindow.AskThreeWay(
             "Import from Taskbar",
-            MessageBoxButton.YesNoCancel,
-            MessageBoxImage.Question);
+            $"Found {taskbarApps.Count} pinned app(s) on your Windows Taskbar.\nChoose how you want to import them:",
+            primaryText: "Replace All",
+            secondaryText: "Add Missing",
+            cancelText: "Cancel",
+            owner: this);
 
         if (choice == MessageBoxResult.Cancel)
             return;
@@ -1074,6 +1081,13 @@ public partial class SettingsWindow : Window
     {
         if (_isInitializing) return;
         _config.ShowRecycleBin = ShowRecycleBinCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void ShowPreferencesCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.ShowPreferencesInDock = ShowPreferencesCheckBox.IsChecked == true;
         SaveAndNotify();
     }
 
@@ -1238,7 +1252,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             LogService.Error("Settings", "Import configuration failed", ex);
-            System.Windows.MessageBox.Show("Invalid OurDock configuration file.", "Import Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ModernDialogWindow.Alert("Import Failed", "Invalid OurDock configuration file.", okText: "OK", glyph: "\uE7BA", owner: this);
         }
     }
 
@@ -1351,6 +1365,16 @@ public partial class SettingsWindow : Window
                 break;
             }
         }
+        WallpaperSwitcherStyleCombo.SelectedIndex = Math.Clamp((int)_config.WallpaperSwitcherStyle, 0, Math.Max(0, WallpaperSwitcherStyleCombo.Items.Count - 1));
+        WallpaperTransitionCombo.SelectedIndex = Math.Clamp((int)_config.WallpaperTransitionEffect, 0, Math.Max(0, WallpaperTransitionCombo.Items.Count - 1));
+        WallpaperHotkeyCheckBox.IsChecked = _config.EnableWallpaperSwitcherHotkey;
+        WallpaperFolderPathText.Text = string.IsNullOrWhiteSpace(_config.WallpaperFolderPath)
+            ? "Not set (using Recent Wallpapers)"
+            : _config.WallpaperFolderPath;
+        PreviewTransitionLabel.Text = $"▶ {_config.WallpaperTransitionEffect}";
+        var previewCol = WallpaperService.GetCollection(_config, 2);
+        PreviewNewImage.Source = previewCol.Count > 0 ? WallpaperService.LoadThumbnail(previewCol[0], 400) : null;
+        PreviewOldImage.Source = previewCol.Count > 1 ? WallpaperService.LoadThumbnail(previewCol[1], 400) : null;
         _isInitializing = false;
 
         MonitorWallpapersPanel.Children.Clear();
@@ -1610,6 +1634,98 @@ public partial class SettingsWindow : Window
 
     private void RefreshWallpapers_Click(object sender, RoutedEventArgs e) => LoadWallpaperSection();
 
+    private void WallpaperSwitcherStyleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (WallpaperSwitcherStyleCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.WallpaperSwitcherStyle = (WallpaperSwitcherStyle)val;
+            SaveAndNotify();
+        }
+    }
+
+    private bool _previewToggle;
+
+    private void WallpaperTransitionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (WallpaperTransitionCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.WallpaperTransitionEffect = (WallpaperTransitionEffect)val;
+            SaveAndNotify();
+            RunSettingsTransitionPreview();
+        }
+    }
+
+    private void PreviewTransition_Click(object sender, RoutedEventArgs e)
+        => RunSettingsTransitionPreview();
+
+    private void PreviewTransitionBox_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        => RunSettingsTransitionPreview();
+
+    private void RunSettingsTransitionPreview()
+    {
+        var collection = WallpaperService.GetCollection(_config, 10);
+        if (collection.Count >= 2)
+        {
+            _previewToggle = !_previewToggle;
+            PreviewOldImage.Source = WallpaperService.LoadThumbnail(collection[_previewToggle ? 0 : 1], 400);
+            PreviewNewImage.Source = WallpaperService.LoadThumbnail(collection[_previewToggle ? 1 : 0], 400);
+        }
+        else if (collection.Count == 1)
+        {
+            PreviewOldImage.Source = null;
+            PreviewNewImage.Source = WallpaperService.LoadThumbnail(collection[0], 400);
+        }
+
+        PreviewTransitionLabel.Text = $"▶ {_config.WallpaperTransitionEffect}";
+        WallpaperTransitionAnimator.Run(
+            PreviewNewLayer,
+            PreviewNewScale,
+            PreviewNewSkew,
+            PreviewNewTranslate,
+            PreviewEffectCanvas,
+            320,
+            180,
+            _config.WallpaperTransitionEffect);
+    }
+
+    private void WallpaperHotkeyCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.EnableWallpaperSwitcherHotkey = WallpaperHotkeyCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void BrowseWallpaperFolder_Click(object sender, RoutedEventArgs e)
+    {
+        using var dlg = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = "Select Wallpaper Collection Folder",
+            SelectedPath = System.IO.Directory.Exists(_config.WallpaperFolderPath) ? _config.WallpaperFolderPath : string.Empty,
+            UseDescriptionForTitle = true
+        };
+        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK && System.IO.Directory.Exists(dlg.SelectedPath))
+        {
+            _config.WallpaperFolderPath = dlg.SelectedPath;
+            LoadWallpaperSection();
+            SaveAndNotify();
+        }
+    }
+
+    private void ClearWallpaperFolder_Click(object sender, RoutedEventArgs e)
+    {
+        _config.WallpaperFolderPath = string.Empty;
+        LoadWallpaperSection();
+        SaveAndNotify();
+    }
+
+    private void OpenFastWallpaperSwitcher_Click(object sender, RoutedEventArgs e)
+    {
+        if (System.Windows.Application.Current.MainWindow is MainWindow main)
+            main.OpenWallpaperSwitcher();
+    }
+
     private void NewPresetNameBox_TextChanged(object sender, TextChangedEventArgs e)
         => NewPresetPlaceholder.Visibility = string.IsNullOrEmpty(NewPresetNameBox.Text) ? Visibility.Visible : Visibility.Collapsed;
 
@@ -1639,6 +1755,7 @@ public partial class SettingsWindow : Window
         ShowNotificationBadges = _config.ShowNotificationBadges,
         BounceIconOnAttention = _config.BounceIconOnAttention,
         ShowRecycleBin = _config.ShowRecycleBin,
+        ShowPreferencesInDock = _config.ShowPreferencesInDock,
         CleanIconStyle = _config.CleanIconStyle,
         AnimationStyle = _config.AnimationStyle,
         MultiDisplayMode = _config.MultiDisplayMode,
@@ -1656,6 +1773,7 @@ public partial class SettingsWindow : Window
         TopBarWidgetDisplayOverrides = new Dictionary<string, WidgetDisplayOverride>(_config.TopBarWidgetDisplayOverrides, StringComparer.OrdinalIgnoreCase),
         MusicWidgetStyle = _config.MusicWidgetStyle,
         MusicVisualizerMode = _config.MusicVisualizerMode,
+        ShowMusicLyrics = _config.ShowMusicLyrics,
         TopBarStatusPillMode = _config.TopBarStatusPillMode,
         SpotlightPinSource = _config.SpotlightPinSource,
         TopBarRightOrder = [.. _config.TopBarRightOrder],
@@ -1691,6 +1809,7 @@ public partial class SettingsWindow : Window
         if (preset.ShowNotificationBadges.HasValue) _config.ShowNotificationBadges = preset.ShowNotificationBadges.Value;
         if (preset.BounceIconOnAttention.HasValue) _config.BounceIconOnAttention = preset.BounceIconOnAttention.Value;
         if (preset.ShowRecycleBin.HasValue) _config.ShowRecycleBin = preset.ShowRecycleBin.Value;
+        if (preset.ShowPreferencesInDock.HasValue) _config.ShowPreferencesInDock = preset.ShowPreferencesInDock.Value;
         if (preset.CleanIconStyle.HasValue) _config.CleanIconStyle = preset.CleanIconStyle.Value;
         if (preset.AnimationStyle.HasValue) _config.AnimationStyle = preset.AnimationStyle.Value;
         if (preset.MultiDisplayMode.HasValue) _config.MultiDisplayMode = preset.MultiDisplayMode.Value;
@@ -1709,6 +1828,7 @@ public partial class SettingsWindow : Window
             _config.TopBarWidgetDisplayOverrides = new Dictionary<string, WidgetDisplayOverride>(preset.TopBarWidgetDisplayOverrides, StringComparer.OrdinalIgnoreCase);
         if (preset.MusicWidgetStyle.HasValue) _config.MusicWidgetStyle = preset.MusicWidgetStyle.Value;
         if (preset.MusicVisualizerMode.HasValue) _config.MusicVisualizerMode = preset.MusicVisualizerMode.Value;
+        if (preset.ShowMusicLyrics.HasValue) _config.ShowMusicLyrics = preset.ShowMusicLyrics.Value;
         if (preset.TopBarStatusPillMode.HasValue) _config.TopBarStatusPillMode = preset.TopBarStatusPillMode.Value;
         if (preset.SpotlightPinSource.HasValue) _config.SpotlightPinSource = preset.SpotlightPinSource.Value;
         if (preset.TopBarRightOrder is { Count: > 0 })
@@ -1773,7 +1893,7 @@ public partial class SettingsWindow : Window
                 ["SystemStats"] = WidgetDisplayOverride.PrimaryOnly,
                 ["Timer"] = WidgetDisplayOverride.PrimaryOnly
             },
-            MusicWidgetStyle = MusicWidgetStyle.MacNowPlaying,
+            MusicWidgetStyle = MusicWidgetStyle.NotchExpand,
             MusicVisualizerMode = MusicVisualizerMode.PulsingRings,
             TopBarStatusPillMode = StatusPillMode.Merged,
             SpotlightPinSource = SpotlightPinSource.DockPinned,

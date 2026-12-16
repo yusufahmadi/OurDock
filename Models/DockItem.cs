@@ -99,7 +99,7 @@ public enum WidgetDisplayOverride
 public enum MusicWidgetStyle
 {
     Compact = 0,
-    MacNowPlaying = 1
+    NotchExpand = 1
 }
 
 public enum MusicVisualizerMode
@@ -128,6 +128,42 @@ public enum StatusPillMode
 {
     Separate = 0,
     Merged = 1
+}
+
+public enum WallpaperSwitcherStyle
+{
+    Slant = 0,
+    Coverflow = 1,
+    Deck = 2,
+    Liquid = 3,
+    Orbit = 4,
+    Strip = 5
+}
+
+public enum WallpaperTransitionEffect
+{
+    Whip = 0,
+    Glitch = 1,
+    Wrap = 2,
+    Burn = 3,
+    Freeze = 4,
+    Dust = 5,
+    Flow = 6,
+    Anime = 7,
+    Breathe = 8,
+    Random = 9,
+    Fade = 10,
+    Circle = 11,
+    Slide = 12,
+    Zoom = 13,
+    Ink = 14,
+    Slash = 15
+}
+
+public enum WallpaperTargetMode
+{
+    CursorMonitor = 0,
+    AllDisplays = 1
 }
 
 public sealed class SpotlightPinItem
@@ -247,6 +283,7 @@ public sealed class LayoutPreset
     public bool? ShowNotificationBadges { get; set; }
     public bool? BounceIconOnAttention { get; set; }
     public bool? ShowRecycleBin { get; set; }
+    public bool? ShowPreferencesInDock { get; set; }
     public bool? CleanIconStyle { get; set; }
     public DockAnimationStyle? AnimationStyle { get; set; }
     public MultiDisplayMode? MultiDisplayMode { get; set; }
@@ -264,7 +301,11 @@ public sealed class LayoutPreset
     public Dictionary<string, WidgetDisplayOverride>? TopBarWidgetDisplayOverrides { get; set; }
     public MusicWidgetStyle? MusicWidgetStyle { get; set; }
     public MusicVisualizerMode? MusicVisualizerMode { get; set; }
+    public bool? ShowMusicLyrics { get; set; }
     public StatusPillMode? TopBarStatusPillMode { get; set; }
+    public WallpaperSwitcherStyle? WallpaperSwitcherStyle { get; set; }
+    public WallpaperTransitionEffect? WallpaperTransitionEffect { get; set; }
+    public WallpaperTargetMode? WallpaperTargetMode { get; set; }
     public SpotlightPinSource? SpotlightPinSource { get; set; }
     public List<string> TopBarRightOrder { get; set; } = [];
     public List<string> TopBarHiddenWidgets { get; set; } = [];
@@ -289,6 +330,7 @@ public sealed class DockConfig
     public bool ShowNotificationBadges { get; set; } = false;
     public bool BounceIconOnAttention { get; set; } = true;
     public bool ShowRecycleBin { get; set; } = true;
+    public bool ShowPreferencesInDock { get; set; } = true;
     public bool CleanIconStyle { get; set; } = true;
     public string CustomAppLogoPath { get; set; } = string.Empty;
     public string CustomStartLogoPath { get; set; } = string.Empty;
@@ -321,8 +363,9 @@ public sealed class DockConfig
         ["SystemStats"] = WidgetDisplayOverride.PrimaryOnly,
         ["Timer"] = WidgetDisplayOverride.PrimaryOnly
     };
-    public MusicWidgetStyle MusicWidgetStyle { get; set; } = MusicWidgetStyle.MacNowPlaying;
+    public MusicWidgetStyle MusicWidgetStyle { get; set; } = MusicWidgetStyle.NotchExpand;
     public MusicVisualizerMode MusicVisualizerMode { get; set; } = MusicVisualizerMode.PulsingRings;
+    public bool ShowMusicLyrics { get; set; } = false;
     public StatusPillMode TopBarStatusPillMode { get; set; } = StatusPillMode.Merged;
     public SpotlightPinSource SpotlightPinSource { get; set; } = SpotlightPinSource.DockPinned;
     public List<SpotlightPinItem> SpotlightCustomPins { get; set; } = [];
@@ -340,6 +383,12 @@ public sealed class DockConfig
         "Media"
     ];
     public List<string> TopBarHiddenWidgets { get; set; } = [];
+    public string WallpaperFolderPath { get; set; } = string.Empty;
+    public WallpaperSwitcherStyle WallpaperSwitcherStyle { get; set; } = WallpaperSwitcherStyle.Slant;
+    public WallpaperTransitionEffect WallpaperTransitionEffect { get; set; } = WallpaperTransitionEffect.Glitch;
+    public WallpaperTargetMode WallpaperTargetMode { get; set; } = WallpaperTargetMode.CursorMonitor;
+    public bool EnableWallpaperSwitcherHotkey { get; set; } = true;
+    public List<string> FavoriteWallpapers { get; set; } = [];
     public List<string> RecentWallpapers { get; set; } = [];
     public List<LayoutPreset> LayoutPresets { get; set; } = [];
     public Dictionary<string, TopBarWidgetZone> TopBarWidgetZones { get; set; } = new(StringComparer.OrdinalIgnoreCase)

@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using OurDock.Models;
 using OurDock.Native;
 
 namespace OurDock.Services;
@@ -22,7 +24,8 @@ public sealed record MonitorWallpaperInfo(
     string MonitorId,
     string DisplayName,
     string Resolution,
-    string WallpaperPath);
+    string WallpaperPath,
+    System.Drawing.Rectangle Bounds = default);
 
 public static class WallpaperService
 {
@@ -73,13 +76,17 @@ public static class WallpaperService
 
                     string res = string.Empty;
                     bool isPrimary = false;
+                    var bounds = System.Drawing.Rectangle.Empty;
                     try
                     {
                         dw.GetMonitorRECT(monitorId, out var rect);
                         int w = rect.Right - rect.Left;
                         int h = rect.Bottom - rect.Top;
                         if (w > 0 && h > 0)
+                        {
                             res = $"{w}×{h}";
+                            bounds = new System.Drawing.Rectangle(rect.Left, rect.Top, w, h);
+                        }
 
                         var matchedScreen = screens.FirstOrDefault(s =>
                             s.Bounds.Left == rect.Left && s.Bounds.Top == rect.Top);
@@ -97,7 +104,7 @@ public static class WallpaperService
                     try { dw.GetWallpaper(monitorId, out wp); } catch { }
 
                     string label = isPrimary ? $"Display {list.Count + 1} (Primary)" : $"Display {list.Count + 1}";
-                    list.Add(new MonitorWallpaperInfo(i, monitorId, label, res, wp ?? string.Empty));
+                    list.Add(new MonitorWallpaperInfo(i, monitorId, label, res, wp ?? string.Empty, bounds));
                 }
                 catch (Exception ex)
                 {
@@ -160,10 +167,101 @@ public static class WallpaperService
         }
     }
 
+    private static readonly ConcurrentDictionary<string, ImageSource> ThumbCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".png", ".webp", ".bmp"
+    };
+
+    public static MonitorWallpaperInfo? GetMonitorAtCursor(List<MonitorWallpaperInfo>? monitors = null)
+    {
+        monitors ??= GetMonitors();
+        if (monitors.Count == 0) return null;
+
+        var pt = Cursor.Position;
+        var matched = monitors.FirstOrDefault(m => !m.Bounds.IsEmpty && m.Bounds.Contains(pt));
+        return matched
+               ?? monitors.FirstOrDefault(m => m.DisplayName.Contains("Primary", StringComparison.OrdinalIgnoreCase))
+               ?? monitors[0];
+    }
+
+    public static Screen GetScreenAtCursor()
+    {
+        var pt = Cursor.Position;
+        return Screen.FromPoint(pt);
+    }
+
+    public static List<string> ScanFolder(string? folderPath, int limit = 80)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+            return [];
+
+        try
+        {
+            return Directory.EnumerateFiles(folderPath, "*.*", SearchOption.TopDirectoryOnly)
+                .Where(f => ImageExtensions.Contains(Path.GetExtension(f)))
+                .Select(f => new FileInfo(f))
+                .OrderByDescending(fi => fi.LastWriteTimeUtc)
+                .Take(limit)
+                .Select(fi => fi.FullName)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("WallpaperService", $"ScanFolder failed for '{folderPath}'", ex);
+            return [];
+        }
+    }
+
+    public static List<string> GetCollection(DockConfig config, int limit = 100)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>();
+
+        foreach (var f in ScanFolder(config.WallpaperFolderPath, limit))
+        {
+            if (seen.Add(f))
+                result.Add(f);
+        }
+
+        foreach (var r in config.RecentWallpapers)
+        {
+            if (!string.IsNullOrWhiteSpace(r) && File.Exists(r) && seen.Add(r))
+                result.Add(r);
+        }
+
+        return result.Take(limit).ToList();
+    }
+
+    public static void RecordRecent(DockConfig config, string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        config.RecentWallpapers.RemoveAll(r => string.Equals(r, path, StringComparison.OrdinalIgnoreCase));
+        config.RecentWallpapers.Insert(0, path);
+        if (config.RecentWallpapers.Count > 12)
+            config.RecentWallpapers.RemoveRange(12, config.RecentWallpapers.Count - 12);
+    }
+
+    public static bool ApplyAndSync(DockConfig config, string? monitorId, string imagePath)
+    {
+        if (!SetWallpaper(monitorId, imagePath))
+            return false;
+
+        RecordRecent(config, imagePath);
+        ConfigManager.Save(config);
+        if (config.TintFromWallpaper)
+            AccentService.ApplyFromConfig(config);
+        return true;
+    }
+
     public static ImageSource? LoadThumbnail(string? imagePath, int decodeWidth = 160)
     {
         if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
             return null;
+
+        string cacheKey = $"{imagePath}|{decodeWidth}";
+        if (ThumbCache.TryGetValue(cacheKey, out var cached))
+            return cached;
 
         try
         {
@@ -174,6 +272,10 @@ public static class WallpaperService
             bmp.UriSource = new Uri(imagePath, UriKind.Absolute);
             bmp.EndInit();
             bmp.Freeze();
+
+            if (ThumbCache.Count > 120)
+                ThumbCache.Clear();
+            ThumbCache[cacheKey] = bmp;
             return bmp;
         }
         catch
@@ -181,6 +283,9 @@ public static class WallpaperService
             return null;
         }
     }
+
+    public static Task<ImageSource?> LoadThumbnailAsync(string? imagePath, int decodeWidth = 420)
+        => Task.Run(() => LoadThumbnail(imagePath, decodeWidth));
 
     public static System.Windows.Media.Color? GetDominantColorFromPrimaryWallpaper()
     {
