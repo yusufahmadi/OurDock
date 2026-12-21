@@ -271,6 +271,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _ = Task.Run(LauncherService.WarmUpCache);
             NotificationCenterService.NewNotificationArrived += OnNewNotificationArrived;
             _ = NotificationCenterService.StartListeningAsync();
+            _ = CheckForUpdatesOnStartupAsync();
         }
 
         PositionDock();
@@ -1136,6 +1137,68 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             UpdateLayout();
             PositionDock(screen);
             SyncBackdrop();
+        }
+    }
+
+    private async Task CheckForUpdatesOnStartupAsync()
+    {
+        try
+        {
+            await Task.Delay(8000);
+            if (!_config.AutoCheckForUpdates) return;
+            if (_config.LastUpdateCheckUtc is not null &&
+                (DateTime.UtcNow - _config.LastUpdateCheckUtc.Value).TotalHours < 12)
+            {
+                return;
+            }
+
+            var res = await UpdateCheckerService.CheckForUpdatesAsync();
+            if (!res.Success) return;
+
+            _config.LastUpdateCheckUtc = DateTime.UtcNow;
+            ConfigManager.Save(_config);
+
+            if (!res.UpdateAvailable) return;
+
+            await Dispatcher.InvokeAsync(async () =>
+            {
+                bool hasDirectAsset = !string.IsNullOrWhiteSpace(res.DownloadUrl);
+                string body = hasDirectAsset
+                    ? $"OurDock v{res.LatestVersion} is available (current: v{res.CurrentVersion}).\n\nDownload and install now? OurDock will replace itself and restart automatically."
+                    : $"OurDock v{res.LatestVersion} is available (current: v{res.CurrentVersion}).\n\nOpen the GitHub Releases page to download?";
+
+                if (!ModernDialogWindow.Confirm(
+                    "Update Available",
+                    body,
+                    confirmText: hasDirectAsset ? "Update Now" : "Open Releases",
+                    cancelText: "Later",
+                    glyph: "\uE896"))
+                {
+                    return;
+                }
+
+                if (!hasDirectAsset)
+                {
+                    UpdateCheckerService.OpenUrl(res.ReleaseUrl);
+                    return;
+                }
+
+                var (ok, stagedExe, err) = await UpdateCheckerService.DownloadUpdateAsync(res);
+                if (!ok)
+                {
+                    ModernDialogWindow.Alert("Update Failed", $"Could not download update:\n{err}", okText: "OK", glyph: "\uE7BA");
+                    return;
+                }
+
+                if (!UpdateCheckerService.ApplyUpdateAndRestart(stagedExe, out string applyErr))
+                {
+                    ModernDialogWindow.Alert("Update Failed", $"Could not apply update:\n{applyErr}", okText: "OK", glyph: "\uE7BA");
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("Updater", "Startup update check failed", ex);
         }
     }
 

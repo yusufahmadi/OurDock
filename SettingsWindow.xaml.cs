@@ -27,6 +27,7 @@ public partial class SettingsWindow : Window
     private bool _isSavingFromSelf;
     private string _activeCategory = "General";
     private string _latestReleaseUrl = UpdateCheckerService.RepoUrl + "/releases";
+    private UpdateCheckResult? _latestUpdateResult;
 
     public SettingsWindow(DockConfig config, Action onConfigChanged, Action? onAppearanceChanged = null)
     {
@@ -142,6 +143,7 @@ public partial class SettingsWindow : Window
         DebugLogCheck.IsChecked = _config.EnableDebugLogging;
         LogPathText.Text = $"Log file: {LogService.LogFilePath}";
         AboutVersionText.Text = $"OurDock v{UpdateCheckerService.CurrentVersion}";
+        AutoCheckUpdatesCheckBox.IsChecked = _config.AutoCheckForUpdates;
         TintFromWallpaperCheckBox.IsChecked = _config.TintFromWallpaper;
         PopupsMatchSkinCheckBox.IsChecked = _config.PopupsMatchSkin;
         if (!string.IsNullOrWhiteSpace(_config.UiFontFamily))
@@ -2690,17 +2692,81 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void AutoCheckUpdatesCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.AutoCheckForUpdates = AutoCheckUpdatesCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
         CheckUpdatesBtn.IsEnabled = false;
         UpdateStatusText.Text = "Checking GitHub Releases...";
+        UpdateNowBtn.Visibility = Visibility.Collapsed;
         OpenReleaseBtn.Visibility = Visibility.Collapsed;
+        UpdateProgressBar.Visibility = Visibility.Collapsed;
 
         var res = await UpdateCheckerService.CheckForUpdatesAsync();
+        _latestUpdateResult = res;
         _latestReleaseUrl = res.ReleaseUrl;
+        _config.LastUpdateCheckUtc = DateTime.UtcNow;
+        SaveSelfConfig();
+
         UpdateStatusText.Text = res.Message;
-        OpenReleaseBtn.Visibility = res.UpdateAvailable ? Visibility.Visible : Visibility.Collapsed;
+        if (res.UpdateAvailable)
+        {
+            if (!string.IsNullOrWhiteSpace(res.DownloadUrl))
+            {
+                UpdateNowBtn.Content = $"Update to v{res.LatestVersion}";
+                UpdateNowBtn.Visibility = Visibility.Visible;
+                OpenReleaseBtn.Content = "Release Page";
+            }
+            else
+            {
+                OpenReleaseBtn.Content = "Download Update";
+            }
+            OpenReleaseBtn.Visibility = Visibility.Visible;
+        }
         CheckUpdatesBtn.IsEnabled = true;
+    }
+
+    private async void UpdateNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestUpdateResult is null || string.IsNullOrWhiteSpace(_latestUpdateResult.DownloadUrl))
+            return;
+
+        UpdateNowBtn.IsEnabled = false;
+        CheckUpdatesBtn.IsEnabled = false;
+        UpdateProgressBar.Value = 0;
+        UpdateProgressBar.Visibility = Visibility.Visible;
+        UpdateStatusText.Text = $"Downloading v{_latestUpdateResult.LatestVersion}...";
+
+        var progress = new Progress<double>(pct =>
+        {
+            UpdateProgressBar.Value = pct;
+            UpdateStatusText.Text = $"Downloading v{_latestUpdateResult.LatestVersion}... {pct:0}%";
+        });
+
+        var (ok, stagedExe, err) = await UpdateCheckerService.DownloadUpdateAsync(_latestUpdateResult, progress);
+        if (!ok)
+        {
+            UpdateProgressBar.Visibility = Visibility.Collapsed;
+            UpdateStatusText.Text = $"Download failed: {err}";
+            UpdateNowBtn.IsEnabled = true;
+            CheckUpdatesBtn.IsEnabled = true;
+            return;
+        }
+
+        UpdateStatusText.Text = "Applying update and restarting OurDock...";
+        if (!UpdateCheckerService.ApplyUpdateAndRestart(stagedExe, out string applyErr))
+        {
+            UpdateProgressBar.Visibility = Visibility.Collapsed;
+            UpdateStatusText.Text = $"Update failed: {applyErr}";
+            UpdateNowBtn.IsEnabled = true;
+            CheckUpdatesBtn.IsEnabled = true;
+            ModernDialogWindow.Alert("Update Failed", applyErr, okText: "OK", glyph: "\uE7BA", owner: this);
+        }
     }
 
     private void OpenRelease_Click(object sender, RoutedEventArgs e)

@@ -429,6 +429,10 @@ public sealed class DockConfig
     public bool TelegramNotifyOnStartup { get; set; } = false;
     public int TelegramLowBatteryAlertPercent { get; set; } = 20;
     public bool TelegramForwardNotifications { get; set; } = false;
+
+    // Auto-Updater
+    public bool AutoCheckForUpdates { get; set; } = true;
+    public DateTime? LastUpdateCheckUtc { get; set; }
 }
 
 public sealed class DockItem : INotifyPropertyChanged
