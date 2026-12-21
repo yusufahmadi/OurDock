@@ -81,10 +81,14 @@ public static class SystemTrayService
                     string rawTooltip = sub.GetValue("InitialTooltip") as string ?? string.Empty;
                     string displayName = CleanDisplayName(rawTooltip, resolvedExe);
 
-                    ImageSource? icon = IconHelper.GetIconForExecutable(resolvedExe);
+                    ImageSource? icon = null;
+                    if (IconHelper.HasEmbeddedIcon(resolvedExe))
+                        icon = IconHelper.GetIconForExecutable(resolvedExe);
+
                     if (icon is null && sub.GetValue("IconSnapshot") is byte[] pngBytes && pngBytes.Length > 0)
                         icon = DecodePngIcon(pngBytes);
 
+                    icon ??= IconHelper.GetIconForExecutable(resolvedExe);
                     icon ??= GetExeIcon(resolvedExe);
 
                     results.Add(new TrayIconEntry(

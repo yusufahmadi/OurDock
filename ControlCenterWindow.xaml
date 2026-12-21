@@ -73,6 +73,7 @@
                                 Minimum="0"
                                 Maximum="100"
                                 VerticalAlignment="Center"
+                                PreviewMouseWheel="VolumeSlider_PreviewMouseWheel"
                                 ValueChanged="VolumeSlider_ValueChanged" />
                     </DockPanel>
                 </StackPanel>

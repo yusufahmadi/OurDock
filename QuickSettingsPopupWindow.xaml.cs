@@ -255,6 +255,20 @@ public partial class QuickSettingsPopupWindow : Window
         BrightnessService.QueueBrightness(val);
     }
 
+    private void BrightnessCard_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        int step = e.Delta > 0 ? 5 : -5;
+        BrightnessSlider.Value = Math.Clamp(BrightnessSlider.Value + step, 0, 100);
+        e.Handled = true;
+    }
+
+    private void VolumeCard_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        int step = e.Delta > 0 ? 4 : -4;
+        VolumeSlider.Value = Math.Clamp(VolumeSlider.Value + step, 0, 100);
+        e.Handled = true;
+    }
+
     private void OpenWindowsSettings_Click(object sender, RoutedEventArgs e)
     {
         CloseSafely();

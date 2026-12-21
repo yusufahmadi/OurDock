@@ -274,7 +274,8 @@
             </Border>
 
             <!-- Brightness Card -->
-            <Border x:Name="BrightnessCard" Background="#16FFFFFF" CornerRadius="12" Padding="11,9" Margin="0,0,0,8">
+            <Border x:Name="BrightnessCard" Background="#16FFFFFF" CornerRadius="12" Padding="11,9" Margin="0,0,0,8"
+                    PreviewMouseWheel="BrightnessCard_PreviewMouseWheel">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,4">
                         <TextBlock x:Name="BrightnessTitle" Text="Display Brightness" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFE8ECF4" />
@@ -288,7 +289,8 @@
             </Border>
 
             <!-- Volume Card -->
-            <Border x:Name="VolumeCard" Background="#16FFFFFF" CornerRadius="12" Padding="11,9">
+            <Border x:Name="VolumeCard" Background="#16FFFFFF" CornerRadius="12" Padding="11,9"
+                    PreviewMouseWheel="VolumeCard_PreviewMouseWheel">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,4">
                         <TextBlock x:Name="VolumeTitle" Text="Sound" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFE8ECF4" />

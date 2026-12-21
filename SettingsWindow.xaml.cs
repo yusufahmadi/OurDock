@@ -24,6 +24,7 @@ public partial class SettingsWindow : Window
     private TimeSpan _lastPerfCpuTime;
     private DateTime _lastPerfSampleUtc;
     private bool _isInitializing = true;
+    private bool _isSavingFromSelf;
     private string _activeCategory = "General";
     private string _latestReleaseUrl = UpdateCheckerService.RepoUrl + "/releases";
 
@@ -41,14 +42,44 @@ public partial class SettingsWindow : Window
         _saveDebounceTimer.Tick += (_, _) =>
         {
             _saveDebounceTimer.Stop();
-            ConfigManager.Save(_config);
+            SaveSelfConfig();
         };
 
-        Closing += (_, _) => FlushPendingSave();
+        ConfigManager.Saved += OnExternalConfigSaved;
+        Closing += (_, _) =>
+        {
+            ConfigManager.Saved -= OnExternalConfigSaved;
+            FlushPendingSave();
+        };
 
         LoadValues();
         _isInitializing = false;
         ApplyCategoryAndSearch();
+    }
+
+    private void SaveSelfConfig()
+    {
+        _isSavingFromSelf = true;
+        try { ConfigManager.Save(_config); }
+        finally { _isSavingFromSelf = false; }
+    }
+
+    private void OnExternalConfigSaved(DockConfig savedConfig)
+    {
+        if (_isSavingFromSelf || !IsLoaded) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_isInitializing) return;
+            _isInitializing = true;
+            try
+            {
+                LoadValues();
+            }
+            finally
+            {
+                _isInitializing = false;
+            }
+        });
     }
 
     private void LoadValues()
@@ -65,12 +96,16 @@ public partial class SettingsWindow : Window
         TopBarStyleCombo.SelectedIndex = Math.Clamp((int)_config.TopBarStyle, 0, Math.Max(0, TopBarStyleCombo.Items.Count - 1));
         PopupTriggerModeCombo.SelectedIndex = Math.Clamp((int)_config.TopBarPopupTriggerMode, 0, Math.Max(0, PopupTriggerModeCombo.Items.Count - 1));
         MusicWidgetStyleCombo.SelectedIndex = Math.Clamp((int)_config.MusicWidgetStyle, 0, Math.Max(0, MusicWidgetStyleCombo.Items.Count - 1));
+        MusicMarqueeModeCombo.SelectedIndex = Math.Clamp((int)_config.MusicMarqueeMode, 0, Math.Max(0, MusicMarqueeModeCombo.Items.Count - 1));
         SelectComboByTag(MusicVisualizerModeCombo, ((int)_config.MusicVisualizerMode).ToString());
         ShowMusicLyricsCheckBox.IsChecked = _config.ShowMusicLyrics;
         StatusPillModeCombo.SelectedIndex = Math.Clamp((int)_config.TopBarStatusPillMode, 0, Math.Max(0, StatusPillModeCombo.Items.Count - 1));
         SpotlightPinSourceCombo.SelectedIndex = Math.Clamp((int)_config.SpotlightPinSource, 0, Math.Max(0, SpotlightPinSourceCombo.Items.Count - 1));
         BuildSpotlightPinsList();
         ExternalVolumeOsdCheckBox.IsChecked = _config.ShowVolumeOsdOnExternalChange;
+        ShowNotificationToastCheckBox.IsChecked = _config.ShowNotificationToastBanners;
+        NotificationDndCheckBox.IsChecked = _config.NotificationDoNotDisturb;
+        BuildMutedNotifAppsList();
         PowerSavingCheckBox.IsChecked = _config.EnablePowerSavingMode;
         TopBarWidgetsDisplayModeCombo.SelectedIndex = Math.Clamp((int)_config.TopBarWidgetsDisplayMode, 0, Math.Max(0, TopBarWidgetsDisplayModeCombo.Items.Count - 1));
         ClockFormatCombo.SelectedIndex = (int)_config.TopBarClockFormat;
@@ -134,21 +169,30 @@ public partial class SettingsWindow : Window
         RenderSkinCards();
         RefreshCustomPresets();
         LoadWallpaperSection();
+        LoadTelegramSettings();
         RefreshDiagnosticsView();
         _perfTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _perfTimer.Tick += (_, _) => UpdatePerfStats();
         UpdatePerfStats();
         _perfTimer.Start();
         LogService.LogWritten += OnLogWritten;
+        TelegramBotService.StatusChanged -= OnTelegramStatusChanged;
+        TelegramBotService.StatusChanged += OnTelegramStatusChanged;
         Closed += (_, _) =>
         {
             _perfTimer?.Stop();
             LogService.LogWritten -= OnLogWritten;
+            TelegramBotService.StatusChanged -= OnTelegramStatusChanged;
         };
     }
 
+    private readonly Dictionary<Border, string> _cardSearchIndex = [];
+    private readonly Dictionary<TextBlock, string> _originalTextBlocks = [];
+
     private void ApplyCategoryAndSearch()
     {
+        RestoreAllTextHighlights();
+
         string query = SearchBox.Text.Trim();
         bool isSearching = !string.IsNullOrEmpty(query);
 
@@ -160,17 +204,25 @@ public partial class SettingsWindow : Window
             : _activeCategory switch
             {
                 "General" => "General",
-                "Dock" => "Dock Settings",
-                "TopBar" => "Top Bar Settings",
+                "Dock" => "Dock",
+                "TopBar" => "Top Bar & Clock",
+                "Media" => "Media & Music",
+                "Notifications" => "Notifications & OSD",
+                "Spotlight" => "Spotlight",
                 "Theme" => "Theme & Style",
-                "Displays" => "Screen & Displays",
+                "Displays" => "Displays",
                 "Wallpaper" => "Wallpaper",
-                "PinnedApps" => "Pinned Apps & Logos",
+                "PinnedApps" => "Apps & Logos",
+                "Telegram" => "Telegram Remote",
                 "Diagnostics" => "Diagnostics & Logs",
                 _ => "Preferences"
             };
 
         UpdateSidebarHighlights(isSearching);
+
+        string[] tokens = isSearching
+            ? query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            : [];
 
         int visibleCount = 0;
         foreach (var child in CardsHost.Children)
@@ -179,15 +231,29 @@ public partial class SettingsWindow : Window
             string tag = card.Tag?.ToString() ?? string.Empty;
             var parts = tag.Split('|', 2);
             string cardCategory = parts.Length > 0 ? parts[0] : string.Empty;
-            string keywords = parts.Length > 1 ? parts[1] : string.Empty;
 
-            bool match = isSearching
-                ? (keywords.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                   cardCategory.Contains(query, StringComparison.OrdinalIgnoreCase))
-                : string.Equals(cardCategory, _activeCategory, StringComparison.OrdinalIgnoreCase);
+            bool match;
+            if (isSearching)
+            {
+                if (!_cardSearchIndex.TryGetValue(card, out string? indexed))
+                {
+                    indexed = BuildCardSearchText(card, tag);
+                    _cardSearchIndex[card] = indexed;
+                }
+                match = tokens.All(t => indexed.Contains(t, StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                match = string.Equals(cardCategory, _activeCategory, StringComparison.OrdinalIgnoreCase);
+            }
 
             card.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
-            if (match) visibleCount++;
+            if (match)
+            {
+                visibleCount++;
+                if (isSearching && tokens.Length > 0)
+                    HighlightCardTextMatches(card, tokens);
+            }
         }
 
         NoSearchResultsText.Visibility = (isSearching && visibleCount == 0)
@@ -195,12 +261,130 @@ public partial class SettingsWindow : Window
             : Visibility.Collapsed;
     }
 
+    private void RestoreAllTextHighlights()
+    {
+        foreach (var (tb, original) in _originalTextBlocks)
+        {
+            tb.Inlines.Clear();
+            tb.Text = original;
+        }
+        _originalTextBlocks.Clear();
+    }
+
+    private void HighlightCardTextMatches(DependencyObject obj, string[] tokens)
+    {
+        if (obj is TextBlock tb)
+        {
+            // Skip dynamic value labels (e.g. "33 px", "28 px")
+            if (!string.IsNullOrEmpty(tb.Name))
+                return;
+
+            string text = tb.Text;
+            if (!string.IsNullOrWhiteSpace(text) && tokens.Any(t => text.Contains(t, StringComparison.OrdinalIgnoreCase)))
+            {
+                _originalTextBlocks[tb] = text;
+                ApplyTextRunsWithHighlight(tb, text, tokens);
+            }
+            return;
+        }
+
+        foreach (object child in LogicalTreeHelper.GetChildren(obj))
+        {
+            if (child is DependencyObject dep)
+                HighlightCardTextMatches(dep, tokens);
+        }
+    }
+
+    private static void ApplyTextRunsWithHighlight(TextBlock tb, string text, string[] tokens)
+    {
+        var ranges = new List<(int Start, int Length)>();
+        foreach (string token in tokens)
+        {
+            int pos = 0;
+            while (pos < text.Length)
+            {
+                int found = text.IndexOf(token, pos, StringComparison.OrdinalIgnoreCase);
+                if (found < 0) break;
+                ranges.Add((found, token.Length));
+                pos = found + token.Length;
+            }
+        }
+        if (ranges.Count == 0) return;
+
+        // Merge overlapping ranges
+        ranges.Sort((a, b) => a.Start.CompareTo(b.Start));
+        var merged = new List<(int Start, int End)>();
+        foreach (var r in ranges)
+        {
+            int end = r.Start + r.Length;
+            if (merged.Count == 0 || r.Start > merged[^1].End)
+                merged.Add((r.Start, end));
+            else if (end > merged[^1].End)
+                merged[^1] = (merged[^1].Start, end);
+        }
+
+        var highlightBg = new SolidColorBrush(AccentService.GlowWithAlpha(0x70));
+        highlightBg.Freeze();
+
+        tb.Inlines.Clear();
+        int cursor = 0;
+        foreach (var (start, end) in merged)
+        {
+            if (start > cursor)
+                tb.Inlines.Add(new System.Windows.Documents.Run(text[cursor..start]));
+
+            tb.Inlines.Add(new System.Windows.Documents.Run(text[start..end])
+            {
+                Background = highlightBg,
+                Foreground = System.Windows.Media.Brushes.White,
+                FontWeight = FontWeights.SemiBold
+            });
+            cursor = end;
+        }
+        if (cursor < text.Length)
+            tb.Inlines.Add(new System.Windows.Documents.Run(text[cursor..]));
+    }
+
+    private static string BuildCardSearchText(Border card, string tag)
+    {
+        var sb = new System.Text.StringBuilder(tag);
+        CollectTextRecursive(card, sb);
+        return sb.ToString();
+    }
+
+    private static void CollectTextRecursive(DependencyObject obj, System.Text.StringBuilder sb)
+    {
+        if (obj is TextBlock tb && !string.IsNullOrWhiteSpace(tb.Text))
+            sb.Append(' ').Append(tb.Text);
+        else if (obj is System.Windows.Controls.ContentControl cc && cc.Content is string s && !string.IsNullOrWhiteSpace(s))
+            sb.Append(' ').Append(s);
+        else if (obj is System.Windows.Controls.ItemsControl ic)
+        {
+            foreach (var item in ic.Items)
+            {
+                if (item is ComboBoxItem cbi && cbi.Content is string cs && !string.IsNullOrWhiteSpace(cs))
+                    sb.Append(' ').Append(cs);
+            }
+        }
+
+        foreach (object child in LogicalTreeHelper.GetChildren(obj))
+        {
+            if (child is DependencyObject dep)
+                CollectTextRecursive(dep, sb);
+        }
+    }
+
     private void UpdateSidebarHighlights(bool isSearching)
     {
         var activeBg = OurDock.Services.AccentService.PrimaryBrush;
         var transparent = System.Windows.Media.Brushes.Transparent;
 
-        Button[] navButtons = [NavGeneral, NavDock, NavTopBar, NavTheme, NavDisplays, NavWallpaper, NavPinned, NavDiagnostics];
+        Button[] navButtons =
+        [
+            NavGeneral, NavTheme, NavDock, NavDisplays,
+            NavTopBar, NavMedia, NavNotifications, NavSpotlight,
+            NavWallpaper, NavPinned, NavTelegram, NavDiagnostics
+        ];
         foreach (var btn in navButtons)
         {
             bool active = !isSearching && string.Equals(btn.Tag?.ToString(), _activeCategory, StringComparison.OrdinalIgnoreCase);
@@ -362,6 +546,8 @@ public partial class SettingsWindow : Window
         "Battery" => "Battery",
         "Wifi" => "Wi-Fi & Network",
         "Spotlight" => "Spotlight Search",
+        "Notifications" => "Notifications",
+        "WindowManager" => "Window Manager",
         "Wallpaper" => "Wallpaper Switcher",
         "SystemTray" => "System Tray",
         "ControlCenter" => "Control Center",
@@ -377,103 +563,294 @@ public partial class SettingsWindow : Window
         _config.TopBarRightOrder = order;
         var hidden = new HashSet<string>(_config.TopBarHiddenWidgets ?? [], StringComparer.OrdinalIgnoreCase);
         _config.TopBarWidgetDisplayOverrides ??= new(StringComparer.OrdinalIgnoreCase);
+        bool isMerged = _config.TopBarStatusPillMode == StatusPillMode.Merged;
 
-        for (int i = 0; i < order.Count; i++)
+        // 1. Mini Live Top Bar Preview Strip
+        WidgetOrderListPanel.Children.Add(BuildMiniTopBarPreview(order, hidden, isMerged));
+
+        // 2. Group widgets by Zone (Left, Center, Right)
+        (TopBarWidgetZone Zone, string Title)[] zones =
+        [
+            (TopBarWidgetZone.Left, "Left Zone"),
+            (TopBarWidgetZone.Center, "Center Zone"),
+            (TopBarWidgetZone.Right, "Right Zone")
+        ];
+
+        foreach (var (zone, title) in zones)
         {
-            string key = order[i];
-            int idx = i;
-
-            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-
-            var rightControls = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-            DockPanel.SetDock(rightControls, Dock.Right);
-
-            var displayCombo = new System.Windows.Controls.ComboBox
+            var indices = new List<int>();
+            for (int i = 0; i < order.Count; i++)
             {
-                Width = 86,
-                Padding = new Thickness(6, 3, 6, 3),
-                Margin = new Thickness(0, 0, 6, 0),
-                ToolTip = "Display scope for this widget"
+                if (TopBarWindow.GetWidgetZone(_config, order[i]) == zone)
+                    indices.Add(i);
+            }
+
+            var groupBox = new Border
+            {
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x0E, 0xFF, 0xFF, 0xFF)),
+                BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(10, 8, 10, 6),
+                Margin = new Thickness(0, 0, 0, 10)
             };
-            displayCombo.Items.Add(new ComboBoxItem { Content = "Global", Tag = "0" });
-            displayCombo.Items.Add(new ComboBoxItem { Content = "All", Tag = "1" });
-            displayCombo.Items.Add(new ComboBoxItem { Content = "Primary", Tag = "2" });
-            var curOv = _config.TopBarWidgetDisplayOverrides.TryGetValue(key, out var ov) ? ov : WidgetDisplayOverride.UseGlobal;
-            displayCombo.SelectedIndex = Math.Clamp((int)curOv, 0, 2);
-            displayCombo.SelectionChanged += (_, _) =>
+
+            var groupStack = new StackPanel();
+            groupStack.Children.Add(new TextBlock
             {
-                if (_isInitializing) return;
-                if (displayCombo.SelectedItem is ComboBoxItem ci && int.TryParse(ci.Tag?.ToString(), out int v))
+                Text = $"{title} ({indices.Count})",
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9A, 0xA2, 0xB2)),
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+
+            if (indices.Count == 0)
+            {
+                groupStack.Children.Add(new TextBlock
                 {
-                    var selected = (WidgetDisplayOverride)v;
-                    if (selected == WidgetDisplayOverride.UseGlobal)
-                        _config.TopBarWidgetDisplayOverrides.Remove(key);
-                    else
-                        _config.TopBarWidgetDisplayOverrides[key] = selected;
-                    SaveAndNotify();
+                    Text = "No widgets assigned to this zone.",
+                    FontSize = 11.5,
+                    Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6E, 0x76, 0x87)),
+                    Margin = new Thickness(2, 0, 0, 4)
+                });
+            }
+            else
+            {
+                for (int pos = 0; pos < indices.Count; pos++)
+                {
+                    int globalIdx = indices[pos];
+                    string key = order[globalIdx];
+                    bool isHidden = hidden.Contains(key);
+                    int? prevZoneGlobalIdx = pos > 0 ? indices[pos - 1] : null;
+                    int? nextZoneGlobalIdx = pos < indices.Count - 1 ? indices[pos + 1] : null;
+
+                    var row = new DockPanel
+                    {
+                        Margin = new Thickness(0, 0, 0, 6),
+                        Opacity = isHidden ? 0.55 : 1.0
+                    };
+
+                    var rightControls = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+                    DockPanel.SetDock(rightControls, Dock.Right);
+
+                    var displayCombo = new System.Windows.Controls.ComboBox
+                    {
+                        Width = 86,
+                        Padding = new Thickness(6, 3, 6, 3),
+                        Margin = new Thickness(0, 0, 6, 0),
+                        ToolTip = "Display scope for this widget"
+                    };
+                    displayCombo.Items.Add(new ComboBoxItem { Content = "Global", Tag = "0" });
+                    displayCombo.Items.Add(new ComboBoxItem { Content = "All", Tag = "1" });
+                    displayCombo.Items.Add(new ComboBoxItem { Content = "Primary", Tag = "2" });
+                    var curOv = _config.TopBarWidgetDisplayOverrides.TryGetValue(key, out var ov) ? ov : WidgetDisplayOverride.UseGlobal;
+                    displayCombo.SelectedIndex = Math.Clamp((int)curOv, 0, 2);
+                    displayCombo.SelectionChanged += (_, _) =>
+                    {
+                        if (_isInitializing) return;
+                        if (displayCombo.SelectedItem is ComboBoxItem ci && int.TryParse(ci.Tag?.ToString(), out int v))
+                        {
+                            var selected = (WidgetDisplayOverride)v;
+                            if (selected == WidgetDisplayOverride.UseGlobal)
+                                _config.TopBarWidgetDisplayOverrides.Remove(key);
+                            else
+                                _config.TopBarWidgetDisplayOverrides[key] = selected;
+                            SaveAndNotify();
+                        }
+                    };
+
+                    var zoneCombo = new System.Windows.Controls.ComboBox
+                    {
+                        Width = 86,
+                        Padding = new Thickness(6, 3, 6, 3),
+                        Margin = new Thickness(0, 0, 6, 0),
+                        Tag = key
+                    };
+                    zoneCombo.Items.Add(new ComboBoxItem { Content = "Right", Tag = "0" });
+                    zoneCombo.Items.Add(new ComboBoxItem { Content = "Center", Tag = "1" });
+                    zoneCombo.Items.Add(new ComboBoxItem { Content = "Left", Tag = "2" });
+                    zoneCombo.SelectedIndex = Math.Clamp((int)TopBarWindow.GetWidgetZone(_config, key), 0, 2);
+                    zoneCombo.SelectionChanged += WidgetZoneCombo_SelectionChanged;
+
+                    var upBtn = new System.Windows.Controls.Button
+                    {
+                        Content = "▲",
+                        Width = 24,
+                        Height = 24,
+                        Padding = new Thickness(0),
+                        FontSize = 9,
+                        Margin = new Thickness(0, 0, 3, 0),
+                        IsEnabled = prevZoneGlobalIdx.HasValue,
+                        ToolTip = "Move earlier in this zone"
+                    };
+                    upBtn.Click += (_, _) =>
+                    {
+                        if (prevZoneGlobalIdx.HasValue)
+                            MoveWidgetOrder(globalIdx, prevZoneGlobalIdx.Value);
+                    };
+
+                    var downBtn = new System.Windows.Controls.Button
+                    {
+                        Content = "▼",
+                        Width = 24,
+                        Height = 24,
+                        Padding = new Thickness(0),
+                        FontSize = 9,
+                        IsEnabled = nextZoneGlobalIdx.HasValue,
+                        ToolTip = "Move later in this zone"
+                    };
+                    downBtn.Click += (_, _) =>
+                    {
+                        if (nextZoneGlobalIdx.HasValue)
+                            MoveWidgetOrder(globalIdx, nextZoneGlobalIdx.Value);
+                    };
+
+                    rightControls.Children.Add(displayCombo);
+                    rightControls.Children.Add(zoneCombo);
+                    rightControls.Children.Add(upBtn);
+                    rightControls.Children.Add(downBtn);
+
+                    var leftPanel = new StackPanel
+                    {
+                        Orientation = System.Windows.Controls.Orientation.Horizontal,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+
+                    var cb = new System.Windows.Controls.CheckBox
+                    {
+                        Tag = key,
+                        Content = GetWidgetDisplayName(key),
+                        IsChecked = !isHidden,
+                        Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF0, 0xF2, 0xF5)),
+                        FontSize = 12.5,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    cb.Checked += TopBarWidgetToggle_Changed;
+                    cb.Unchecked += TopBarWidgetToggle_Changed;
+                    leftPanel.Children.Add(cb);
+
+                    if (isMerged && (string.Equals(key, "Wifi", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(key, "Battery", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        leftPanel.Children.Add(new Border
+                        {
+                            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
+                            CornerRadius = new CornerRadius(5),
+                            Padding = new Thickness(5, 1, 5, 1),
+                            Margin = new Thickness(7, 0, 0, 0),
+                            VerticalAlignment = VerticalAlignment.Center,
+                            ToolTip = "Combined into Control Center when Status Pill Mode is Merged",
+                            Child = new TextBlock
+                            {
+                                Text = "Merged",
+                                FontSize = 9.5,
+                                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9A, 0xA2, 0xB2))
+                            }
+                        });
+                    }
+
+                    row.Children.Add(rightControls);
+                    row.Children.Add(leftPanel);
+                    groupStack.Children.Add(row);
+                }
+            }
+
+            groupBox.Child = groupStack;
+            WidgetOrderListPanel.Children.Add(groupBox);
+        }
+    }
+
+    private Border BuildMiniTopBarPreview(List<string> order, HashSet<string> hidden, bool isMerged)
+    {
+        var bar = new Border
+        {
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x20, 0x00, 0x00, 0x00)),
+            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(8, 5, 8, 5),
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        WrapPanel MakeZonePanel(System.Windows.HorizontalAlignment align) => new()
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = align,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var leftP = MakeZonePanel(System.Windows.HorizontalAlignment.Left);
+        var centerP = MakeZonePanel(System.Windows.HorizontalAlignment.Center);
+        var rightP = MakeZonePanel(System.Windows.HorizontalAlignment.Right);
+        Grid.SetColumn(leftP, 0);
+        Grid.SetColumn(centerP, 1);
+        Grid.SetColumn(rightP, 2);
+
+        foreach (string key in order)
+        {
+            if (hidden.Contains(key)) continue;
+            if (isMerged && (string.Equals(key, "Wifi", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(key, "Battery", StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            var pill = new Border
+            {
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(5, 2, 5, 2),
+                Margin = new Thickness(2, 1, 2, 1),
+                Child = new TextBlock
+                {
+                    Text = GetWidgetShortLabel(key),
+                    FontSize = 9.5,
+                    Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD8, 0xDE, 0xEA))
                 }
             };
 
-            var zoneCombo = new System.Windows.Controls.ComboBox
+            switch (TopBarWindow.GetWidgetZone(_config, key))
             {
-                Width = 86,
-                Padding = new Thickness(6, 3, 6, 3),
-                Margin = new Thickness(0, 0, 6, 0),
-                Tag = key
-            };
-            zoneCombo.Items.Add(new ComboBoxItem { Content = "Right", Tag = "0" });
-            zoneCombo.Items.Add(new ComboBoxItem { Content = "Center", Tag = "1" });
-            zoneCombo.Items.Add(new ComboBoxItem { Content = "Left", Tag = "2" });
-            zoneCombo.SelectedIndex = Math.Clamp((int)TopBarWindow.GetWidgetZone(_config, key), 0, 2);
-            zoneCombo.SelectionChanged += WidgetZoneCombo_SelectionChanged;
-
-            var upBtn = new System.Windows.Controls.Button
-            {
-                Content = "▲",
-                Width = 24,
-                Height = 24,
-                Padding = new Thickness(0),
-                FontSize = 9,
-                Margin = new Thickness(0, 0, 3, 0),
-                IsEnabled = idx > 0,
-                ToolTip = "Move up"
-            };
-            upBtn.Click += (_, _) => MoveWidgetOrder(idx, idx - 1);
-
-            var downBtn = new System.Windows.Controls.Button
-            {
-                Content = "▼",
-                Width = 24,
-                Height = 24,
-                Padding = new Thickness(0),
-                FontSize = 9,
-                IsEnabled = idx < order.Count - 1,
-                ToolTip = "Move down"
-            };
-            downBtn.Click += (_, _) => MoveWidgetOrder(idx, idx + 1);
-
-            rightControls.Children.Add(displayCombo);
-            rightControls.Children.Add(zoneCombo);
-            rightControls.Children.Add(upBtn);
-            rightControls.Children.Add(downBtn);
-
-            var cb = new System.Windows.Controls.CheckBox
-            {
-                Tag = key,
-                Content = GetWidgetDisplayName(key),
-                IsChecked = !hidden.Contains(key),
-                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF0, 0xF2, 0xF5)),
-                FontSize = 12.5,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            cb.Checked += TopBarWidgetToggle_Changed;
-            cb.Unchecked += TopBarWidgetToggle_Changed;
-
-            row.Children.Add(rightControls);
-            row.Children.Add(cb);
-            WidgetOrderListPanel.Children.Add(row);
+                case TopBarWidgetZone.Left:
+                    leftP.Children.Add(pill);
+                    break;
+                case TopBarWidgetZone.Center:
+                    centerP.Children.Add(pill);
+                    break;
+                default:
+                    rightP.Children.Add(pill);
+                    break;
+            }
         }
+
+        grid.Children.Add(leftP);
+        grid.Children.Add(centerP);
+        grid.Children.Add(rightP);
+        bar.Child = grid;
+        return bar;
     }
+
+    private static string GetWidgetShortLabel(string key) => key switch
+    {
+        "SystemStats" => "CPU",
+        "Spotlight" => "Search",
+        "Media" => "Media",
+        "SystemTray" => "Tray",
+        "Timer" => "Timer",
+        "Wifi" => "Wi-Fi",
+        "Battery" => "Bat",
+        "Clock" => "Clock",
+        "ControlCenter" => "CC",
+        "Wallpaper" => "Wall",
+        "Notifications" => "Notif",
+        "WindowManager" => "WM",
+        "Profile" => "User",
+        _ => key
+    };
 
     private void MoveWidgetOrder(int fromIndex, int toIndex)
     {
@@ -490,6 +867,22 @@ public partial class SettingsWindow : Window
     private void ResetWidgetOrder_Click(object sender, RoutedEventArgs e)
     {
         _config.TopBarRightOrder = [.. TopBarWidgetOrderHelper.DefaultOrder];
+        _config.TopBarHiddenWidgets = ["Wallpaper"];
+        _config.TopBarClockPosition = TopBarClockPosition.Right;
+        _config.TopBarMediaPosition = TopBarMediaPosition.Center;
+        _config.TopBarWidgetZones = new Dictionary<string, TopBarWidgetZone>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Clock"] = TopBarWidgetZone.Right,
+            ["Spotlight"] = TopBarWidgetZone.Center,
+            ["SystemStats"] = TopBarWidgetZone.Left,
+            ["Profile"] = TopBarWidgetZone.Right
+        };
+        _config.TopBarWidgetDisplayOverrides = new Dictionary<string, WidgetDisplayOverride>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Media"] = WidgetDisplayOverride.PrimaryOnly,
+            ["SystemStats"] = WidgetDisplayOverride.PrimaryOnly,
+            ["Timer"] = WidgetDisplayOverride.PrimaryOnly
+        };
         BuildWidgetOrderRows();
         SaveAndNotify();
     }
@@ -536,6 +929,16 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void MusicMarqueeModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (MusicMarqueeModeCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.MusicMarqueeMode = (MusicMarqueeMode)val;
+            SaveAndNotify();
+        }
+    }
+
     private static void SelectComboByTag(System.Windows.Controls.ComboBox combo, string tag)
     {
         for (int i = 0; i < combo.Items.Count; i++)
@@ -566,12 +969,72 @@ public partial class SettingsWindow : Window
         SaveAndNotify();
     }
 
+    private void ShowNotificationToastCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.ShowNotificationToastBanners = ShowNotificationToastCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void NotificationDndCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.NotificationDoNotDisturb = NotificationDndCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void BuildMutedNotifAppsList()
+    {
+        MutedNotifAppsPanel.Children.Clear();
+        var muted = _config.MutedNotificationApps ?? [];
+        MutedNotifAppsSection.Visibility = muted.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (string app in muted.ToList())
+        {
+            var pill = new Border
+            {
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF)),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(9, 4, 6, 4),
+                Margin = new Thickness(0, 0, 6, 6)
+            };
+            var sp = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            sp.Children.Add(new TextBlock
+            {
+                Text = app,
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF0, 0xF2, 0xF5)),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            });
+            var unmuteBtn = new System.Windows.Controls.Button
+            {
+                Content = "×",
+                Width = 18,
+                Height = 18,
+                Padding = new Thickness(0),
+                FontSize = 11,
+                ToolTip = $"Unmute {app}"
+            };
+            string captured = app;
+            unmuteBtn.Click += (_, _) =>
+            {
+                _config.MutedNotificationApps.RemoveAll(a => string.Equals(a, captured, StringComparison.OrdinalIgnoreCase));
+                BuildMutedNotifAppsList();
+                SaveAndNotify();
+            };
+            sp.Children.Add(unmuteBtn);
+            pill.Child = sp;
+            MutedNotifAppsPanel.Children.Add(pill);
+        }
+    }
+
     private void StatusPillModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_isInitializing) return;
         if (StatusPillModeCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int val))
         {
             _config.TopBarStatusPillMode = (StatusPillMode)val;
+            BuildWidgetOrderRows();
             SaveAndNotify();
         }
     }
@@ -736,6 +1199,7 @@ public partial class SettingsWindow : Window
         if (cb.IsChecked != true)
             _config.TopBarHiddenWidgets.Add(key);
 
+        BuildWidgetOrderRows();
         SaveAndNotify();
     }
 
@@ -768,6 +1232,7 @@ public partial class SettingsWindow : Window
                 };
             }
 
+            BuildWidgetOrderRows();
             SaveAndNotify();
         }
     }
@@ -1267,13 +1732,13 @@ public partial class SettingsWindow : Window
     {
         if (!_saveDebounceTimer.IsEnabled) return;
         _saveDebounceTimer.Stop();
-        ConfigManager.Save(_config);
+        SaveSelfConfig();
     }
 
     private void SaveAndNotify()
     {
         _saveDebounceTimer.Stop();
-        ConfigManager.Save(_config);
+        SaveSelfConfig();
         _onConfigChanged();
     }
 
@@ -1351,6 +1816,156 @@ public partial class SettingsWindow : Window
     {
         LogService.ClearLogs();
         RefreshDiagnosticsView();
+    }
+
+    private void LoadTelegramSettings()
+    {
+        EnableTelegramBotCheckBox.IsChecked = _config.EnableTelegramBot;
+        string plainToken = TelegramTokenProtection.Unprotect(_config.TelegramBotToken);
+        if (TelegramTokenBox.Password != plainToken)
+            TelegramTokenBox.Password = plainToken;
+        TelegramChatIdsBox.Text = string.Join(", ", _config.TelegramAllowedChatIds);
+        TelegramAllowMonitoringCheckBox.IsChecked = _config.TelegramAllowMonitoring;
+        TelegramAllowScreenshotCheckBox.IsChecked = _config.TelegramAllowScreenshot;
+        TelegramAllowPowerCheckBox.IsChecked = _config.TelegramAllowPowerControl;
+        TelegramAllowMediaCheckBox.IsChecked = _config.TelegramAllowMediaAndAudio;
+        TelegramAllowAppsCheckBox.IsChecked = _config.TelegramAllowAppControl;
+        TelegramConfirmPowerCheckBox.IsChecked = _config.TelegramConfirmPowerActions;
+        TelegramNotifyStartupCheckBox.IsChecked = _config.TelegramNotifyOnStartup;
+        TelegramForwardNotifCheckBox.IsChecked = _config.TelegramForwardNotifications;
+        SelectComboByTag(TelegramLowBatteryCombo, _config.TelegramLowBatteryAlertPercent.ToString());
+        UpdateTelegramStatusDisplay();
+    }
+
+    private void OnTelegramStatusChanged()
+    {
+        Dispatcher.BeginInvoke(UpdateTelegramStatusDisplay);
+    }
+
+    private void UpdateTelegramStatusDisplay()
+    {
+        TelegramStatusText.Text = TelegramBotService.StatusMessage;
+        TelegramStatusText.Foreground = TelegramBotService.IsConnected
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x34, 0xD3, 0x99))
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xE2, 0xEE));
+    }
+
+    private void TelegramSetting_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.EnableTelegramBot = EnableTelegramBotCheckBox.IsChecked == true;
+        _config.TelegramAllowMonitoring = TelegramAllowMonitoringCheckBox.IsChecked == true;
+        _config.TelegramAllowScreenshot = TelegramAllowScreenshotCheckBox.IsChecked == true;
+        _config.TelegramAllowPowerControl = TelegramAllowPowerCheckBox.IsChecked == true;
+        _config.TelegramAllowMediaAndAudio = TelegramAllowMediaCheckBox.IsChecked == true;
+        _config.TelegramAllowAppControl = TelegramAllowAppsCheckBox.IsChecked == true;
+        _config.TelegramConfirmPowerActions = TelegramConfirmPowerCheckBox.IsChecked == true;
+        _config.TelegramNotifyOnStartup = TelegramNotifyStartupCheckBox.IsChecked == true;
+        _config.TelegramForwardNotifications = TelegramForwardNotifCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void TelegramTokenBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.TelegramBotToken = TelegramTokenProtection.Protect(TelegramTokenBox.Password);
+        _saveDebounceTimer.Stop();
+        _saveDebounceTimer.Start();
+    }
+
+    private void TelegramChatIdsBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.TelegramAllowedChatIds = TelegramChatIdsBox.Text
+            .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => long.TryParse(s, out long id) ? (long?)id : null)
+            .Where(id => id is not null)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+        _saveDebounceTimer.Stop();
+        _saveDebounceTimer.Start();
+    }
+
+    private void TelegramLowBatteryCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (TelegramLowBatteryCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int pct))
+        {
+            _config.TelegramLowBatteryAlertPercent = pct;
+            SaveAndNotify();
+        }
+    }
+
+    private async void TelegramTestBtn_Click(object sender, RoutedEventArgs e)
+    {
+        TelegramTestBtn.IsEnabled = false;
+        TelegramFeedbackText.Text = "Testing Telegram Bot Token...";
+        try
+        {
+            var (ok, result) = await TelegramBotService.TestConnectionAsync(TelegramTokenBox.Password);
+            TelegramFeedbackText.Text = ok
+                ? $"✅ Valid bot token! Connected as {result}."
+                : $"❌ Token check failed: {result}";
+        }
+        finally
+        {
+            TelegramTestBtn.IsEnabled = true;
+        }
+    }
+
+    private async void TelegramDetectChatBtn_Click(object sender, RoutedEventArgs e)
+    {
+        TelegramDetectChatBtn.IsEnabled = false;
+        TelegramFeedbackText.Text = "Checking recent bot messages for Chat ID...";
+        try
+        {
+            var (ok, chatId, senderName, err) = await TelegramBotService.DetectLatestChatIdAsync(TelegramTokenBox.Password);
+            if (!ok)
+            {
+                TelegramFeedbackText.Text = $"⚠️ {err}";
+                return;
+            }
+
+            if (!_config.TelegramAllowedChatIds.Contains(chatId))
+                _config.TelegramAllowedChatIds.Add(chatId);
+
+            _isInitializing = true;
+            TelegramChatIdsBox.Text = string.Join(", ", _config.TelegramAllowedChatIds);
+            _isInitializing = false;
+            SaveAndNotify();
+
+            TelegramFeedbackText.Text = $"✅ Detected & added Chat ID {chatId} ({senderName}).";
+        }
+        finally
+        {
+            TelegramDetectChatBtn.IsEnabled = true;
+        }
+    }
+
+    private async void TelegramSendTestBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_config.TelegramAllowedChatIds.Count == 0)
+        {
+            TelegramFeedbackText.Text = "⚠️ Add at least one Allowed Chat ID first (or click Detect Chat ID).";
+            return;
+        }
+
+        TelegramSendTestBtn.IsEnabled = false;
+        TelegramFeedbackText.Text = "Sending test message with inline menu...";
+        try
+        {
+            var (ok, err) = await TelegramBotService.SendTestMessageAsync(
+                TelegramTokenBox.Password,
+                _config.TelegramAllowedChatIds[0]);
+            TelegramFeedbackText.Text = ok
+                ? $"✅ Test message sent to Chat ID {_config.TelegramAllowedChatIds[0]}."
+                : $"❌ Failed to send test message: {err}";
+        }
+        finally
+        {
+            TelegramSendTestBtn.IsEnabled = true;
+        }
     }
 
     private void LoadWallpaperSection()
@@ -1772,6 +2387,7 @@ public partial class SettingsWindow : Window
         TopBarWidgetsDisplayMode = _config.TopBarWidgetsDisplayMode,
         TopBarWidgetDisplayOverrides = new Dictionary<string, WidgetDisplayOverride>(_config.TopBarWidgetDisplayOverrides, StringComparer.OrdinalIgnoreCase),
         MusicWidgetStyle = _config.MusicWidgetStyle,
+        MusicMarqueeMode = _config.MusicMarqueeMode,
         MusicVisualizerMode = _config.MusicVisualizerMode,
         ShowMusicLyrics = _config.ShowMusicLyrics,
         TopBarStatusPillMode = _config.TopBarStatusPillMode,
@@ -1827,6 +2443,7 @@ public partial class SettingsWindow : Window
         if (preset.TopBarWidgetDisplayOverrides is not null)
             _config.TopBarWidgetDisplayOverrides = new Dictionary<string, WidgetDisplayOverride>(preset.TopBarWidgetDisplayOverrides, StringComparer.OrdinalIgnoreCase);
         if (preset.MusicWidgetStyle.HasValue) _config.MusicWidgetStyle = preset.MusicWidgetStyle.Value;
+        if (preset.MusicMarqueeMode.HasValue) _config.MusicMarqueeMode = preset.MusicMarqueeMode.Value;
         if (preset.MusicVisualizerMode.HasValue) _config.MusicVisualizerMode = preset.MusicVisualizerMode.Value;
         if (preset.ShowMusicLyrics.HasValue) _config.ShowMusicLyrics = preset.ShowMusicLyrics.Value;
         if (preset.TopBarStatusPillMode.HasValue) _config.TopBarStatusPillMode = preset.TopBarStatusPillMode.Value;
@@ -1866,13 +2483,14 @@ public partial class SettingsWindow : Window
             UiFontSize = 12.0,
             IconSize = 28,
             DockOpacity = 0.95,
-            BottomOffset = 18,
+            BottomOffset = 4,
             ShowEndTaskInMenu = true,
-            ShowStartButton = false,
+            ShowStartButton = true,
             LockIconDragging = true,
             ShowNotificationBadges = false,
             BounceIconOnAttention = true,
             ShowRecycleBin = true,
+            ShowPreferencesInDock = true,
             CleanIconStyle = true,
             AnimationStyle = DockAnimationStyle.ScaleUp,
             MultiDisplayMode = MultiDisplayMode.ActiveDisplayOnly,
@@ -1894,11 +2512,31 @@ public partial class SettingsWindow : Window
                 ["Timer"] = WidgetDisplayOverride.PrimaryOnly
             },
             MusicWidgetStyle = MusicWidgetStyle.NotchExpand,
-            MusicVisualizerMode = MusicVisualizerMode.PulsingRings,
+            MusicMarqueeMode = MusicMarqueeMode.ContinuousLoop,
+            MusicVisualizerMode = MusicVisualizerMode.FloatingParticles,
+            ShowMusicLyrics = true,
             TopBarStatusPillMode = StatusPillMode.Merged,
             SpotlightPinSource = SpotlightPinSource.DockPinned,
-            TopBarRightOrder = [.. TopBarWidgetOrderHelper.DefaultOrder],
-            TopBarHiddenWidgets = [],
+            TopBarRightOrder =
+            [
+                "SystemStats",
+                "Spotlight",
+                "Media",
+                "SystemTray",
+                "Timer",
+                "Wifi",
+                "Battery",
+                "Clock",
+                "ControlCenter",
+                "Wallpaper",
+                "WindowManager",
+                "Notifications",
+                "Profile"
+            ],
+            TopBarHiddenWidgets = ["Wallpaper"],
+            WallpaperSwitcherStyle = WallpaperSwitcherStyle.Slant,
+            WallpaperTransitionEffect = WallpaperTransitionEffect.Fade,
+            WallpaperTargetMode = WallpaperTargetMode.CursorMonitor,
             TopBarWidgetZones = new Dictionary<string, TopBarWidgetZone>(StringComparer.OrdinalIgnoreCase)
             {
                 ["Clock"] = TopBarWidgetZone.Right,
@@ -1953,7 +2591,7 @@ public partial class SettingsWindow : Window
             TopBarClockPosition = TopBarClockPosition.Right,
             TopBarMediaPosition = TopBarMediaPosition.Center,
             TopBarRightOrder = [.. TopBarWidgetOrderHelper.DefaultOrder],
-            TopBarHiddenWidgets = [],
+            TopBarHiddenWidgets = ["Wallpaper"],
             TopBarWidgetZones = new Dictionary<string, TopBarWidgetZone>(StringComparer.OrdinalIgnoreCase)
             {
                 ["Media"] = TopBarWidgetZone.Center,

@@ -204,7 +204,7 @@
                             </Button>
 
                             <Border x:Name="MediaTextViewport"
-                                    MaxWidth="175"
+                                    Width="175"
                                     Height="16"
                                     Margin="5,0,4,0"
                                     ClipToBounds="True"
@@ -220,6 +220,16 @@
                                                Canvas.Top="0">
                                         <TextBlock.RenderTransform>
                                             <TranslateTransform x:Name="MediaTrackTranslate" X="0" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                    <TextBlock x:Name="MediaTrackTextClone"
+                                               FontSize="11"
+                                               Foreground="#FFB8C0CE"
+                                               Canvas.Left="0"
+                                               Canvas.Top="0"
+                                               Visibility="Collapsed">
+                                        <TextBlock.RenderTransform>
+                                            <TranslateTransform x:Name="MediaTrackCloneTranslate" X="0" />
                                         </TextBlock.RenderTransform>
                                     </TextBlock>
                                 </Canvas>
@@ -414,6 +424,56 @@
                                        VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
+
+                    <!-- Notifications Bell Button -->
+                    <Button x:Name="NotificationsBtn"
+                            Tag="Notifications"
+                            Style="{StaticResource TopBarButtonStyle}"
+                            Click="NotificationsBtn_Click"
+                            ToolTip="Notifications"
+                            Padding="6,3">
+                        <Grid>
+                            <TextBlock Text="&#xEA8F;"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       FontSize="11.5"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Center" />
+                            <Border x:Name="NotificationsBadge"
+                                    Background="{DynamicResource AccentBrush}"
+                                    CornerRadius="6"
+                                    MinWidth="12"
+                                    Height="12"
+                                    Padding="3,0"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    Margin="6,-3,-4,0"
+                                    Visibility="Collapsed">
+                                <TextBlock x:Name="NotificationsBadgeText"
+                                           Text="1"
+                                           FontSize="8.5"
+                                           FontWeight="Bold"
+                                           Foreground="White"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                    </Button>
+
+                    <!-- Window Manager Button -->
+                    <Button x:Name="WindowManagerBtn"
+                            Tag="WindowManager"
+                            Style="{StaticResource TopBarButtonStyle}"
+                            Click="WindowManagerBtn_Click"
+                            ToolTip="Window Manager (Alt + M)"
+                            Padding="6,3">
+                        <TextBlock Text="&#xE737;"
+                                   FontFamily="Segoe MDL2 Assets"
+                                   FontSize="11.5"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Center" />
+                    </Button>
 
                     <!-- Fast Wallpaper Switcher Button -->
                     <Button x:Name="WallpaperBtn"

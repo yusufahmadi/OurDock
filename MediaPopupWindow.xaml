@@ -402,6 +402,7 @@
                             Minimum="0"
                             Maximum="100"
                             VerticalAlignment="Center"
+                            PreviewMouseWheel="VolumeSlider_PreviewMouseWheel"
                             ValueChanged="VolumeSlider_ValueChanged" />
                     <TextBlock x:Name="VolumeValueText"
                                Grid.Column="2"

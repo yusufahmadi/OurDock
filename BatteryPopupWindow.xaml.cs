@@ -170,6 +170,13 @@ public partial class BatteryPopupWindow : Window
         }
     }
 
+    private void BrightnessSlider_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        int step = e.Delta > 0 ? 4 : -4;
+        BrightnessSlider.Value = Math.Clamp(BrightnessSlider.Value + step, 0, 100);
+        e.Handled = true;
+    }
+
     private void BrightnessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_isInitializing) return;

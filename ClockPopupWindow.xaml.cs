@@ -255,10 +255,11 @@ public partial class ClockPopupWindow : Window
                 Margin = new Thickness(0, 0, 0, 5),
                 Cursor = System.Windows.Input.Cursors.Hand
             };
+            var capturedEntry = entry;
             card.MouseLeftButtonUp += (_, _) =>
             {
                 CloseSafely();
-                NetworkStatusService.OpenNotificationsCenter();
+                NotificationCenterService.OpenNotificationApp(capturedEntry);
             };
 
             var stack = new StackPanel();

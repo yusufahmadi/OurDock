@@ -33,6 +33,8 @@ public partial class App : System.Windows.Application
         var cfg = ConfigManager.Load();
         LogService.VerboseEnabled = cfg.EnableDebugLogging;
         LogService.Info("App", $"OurDock starting (OS={Environment.OSVersion}, Debug={cfg.EnableDebugLogging})");
+        ConfigManager.Saved += TelegramBotService.StartOrReload;
+        TelegramBotService.StartOrReload(cfg);
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
@@ -42,6 +44,8 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        ConfigManager.Saved -= TelegramBotService.StartOrReload;
+        TelegramBotService.Stop();
         LogService.Info("App", $"OurDock exiting (code={e.ApplicationExitCode})");
         if (_ownsMutex && _singleInstanceMutex is not null)
         {

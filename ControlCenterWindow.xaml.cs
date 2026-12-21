@@ -254,6 +254,13 @@ public partial class ControlCenterWindow : Window
         Activate();
     }
 
+    private void VolumeSlider_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        int step = e.Delta > 0 ? 4 : -4;
+        VolumeSlider.Value = Math.Clamp(VolumeSlider.Value + step, 0, 100);
+        e.Handled = true;
+    }
+
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_isInitializing) return;

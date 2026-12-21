@@ -203,6 +203,32 @@ public static class PowerService
         }
     }
 
+    public static void RestartWindowsDirect(int delaySeconds = 0)
+        => RunShutdown($"/r /t {Math.Max(0, delaySeconds)}");
+
+    public static void ShutDownWindowsDirect(int delaySeconds = 0)
+        => RunShutdown($"/s /t {Math.Max(0, delaySeconds)}");
+
+    public static void SignOutDirect()
+        => RunShutdown("/l");
+
+    public static void CancelScheduledShutdown()
+        => RunShutdown("/a");
+
+    public static void TurnOffMonitor()
+    {
+        try
+        {
+            const uint WM_SYSCOMMAND = 0x0112;
+            var HWND_BROADCAST = new IntPtr(0xFFFF);
+            Win32.PostMessage(HWND_BROADCAST, WM_SYSCOMMAND, new IntPtr(0xF170), new IntPtr(2));
+        }
+        catch
+        {
+            // Ignore display power errors
+        }
+    }
+
     private static void RunShutdown(string args)
     {
         try

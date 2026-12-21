@@ -102,6 +102,14 @@ public enum MusicWidgetStyle
     NotchExpand = 1
 }
 
+public enum MusicMarqueeMode
+{
+    ScrollAndPause = 0,
+    ContinuousLoop = 1,
+    PingPong = 2,
+    StaticEllipsis = 3
+}
+
 public enum MusicVisualizerMode
 {
     Off = 0,
@@ -300,6 +308,7 @@ public sealed class LayoutPreset
     public TopBarWidgetsDisplayMode? TopBarWidgetsDisplayMode { get; set; }
     public Dictionary<string, WidgetDisplayOverride>? TopBarWidgetDisplayOverrides { get; set; }
     public MusicWidgetStyle? MusicWidgetStyle { get; set; }
+    public MusicMarqueeMode? MusicMarqueeMode { get; set; }
     public MusicVisualizerMode? MusicVisualizerMode { get; set; }
     public bool? ShowMusicLyrics { get; set; }
     public StatusPillMode? TopBarStatusPillMode { get; set; }
@@ -317,16 +326,16 @@ public sealed class DockConfig
     public AutoHideMode AutoHideMode { get; set; } = AutoHideMode.FullscreenOrMaximized;
     public double IconSize { get; set; } = 28;
     public double DockOpacity { get; set; } = 0.95;
-    public double BottomOffset { get; set; } = 18;
+    public double BottomOffset { get; set; } = 4;
     public bool ShowEndTaskInMenu { get; set; } = true;
-    public bool ShowStartButton { get; set; } = false;
+    public bool ShowStartButton { get; set; } = true;
     public bool ShowTopBar { get; set; } = true;
     public TopBarStyle TopBarStyle { get; set; } = TopBarStyle.CornerWings;
     public double TopBarHeight { get; set; } = 33;
     public TopBarPopupTriggerMode TopBarPopupTriggerMode { get; set; } = TopBarPopupTriggerMode.HoverSwitch;
     public bool LockIconDragging { get; set; } = true;
-    public bool RunAtStartup { get; set; } = false;
-    public bool HideWindowsTaskbar { get; set; } = false;
+    public bool RunAtStartup { get; set; } = true;
+    public bool HideWindowsTaskbar { get; set; } = true;
     public bool ShowNotificationBadges { get; set; } = false;
     public bool BounceIconOnAttention { get; set; } = true;
     public bool ShowRecycleBin { get; set; } = true;
@@ -364,28 +373,35 @@ public sealed class DockConfig
         ["Timer"] = WidgetDisplayOverride.PrimaryOnly
     };
     public MusicWidgetStyle MusicWidgetStyle { get; set; } = MusicWidgetStyle.NotchExpand;
-    public MusicVisualizerMode MusicVisualizerMode { get; set; } = MusicVisualizerMode.PulsingRings;
-    public bool ShowMusicLyrics { get; set; } = false;
+    public MusicMarqueeMode MusicMarqueeMode { get; set; } = MusicMarqueeMode.ContinuousLoop;
+    public MusicVisualizerMode MusicVisualizerMode { get; set; } = MusicVisualizerMode.FloatingParticles;
+    public bool ShowMusicLyrics { get; set; } = true;
+    public bool ShowNotificationToastBanners { get; set; } = true;
+    public bool NotificationDoNotDisturb { get; set; } = false;
+    public List<string> MutedNotificationApps { get; set; } = [];
     public StatusPillMode TopBarStatusPillMode { get; set; } = StatusPillMode.Merged;
     public SpotlightPinSource SpotlightPinSource { get; set; } = SpotlightPinSource.DockPinned;
     public List<SpotlightPinItem> SpotlightCustomPins { get; set; } = [];
     public List<string> TopBarRightOrder { get; set; } =
     [
         "SystemStats",
+        "Spotlight",
+        "Media",
         "SystemTray",
         "Timer",
         "Wifi",
         "Battery",
         "Clock",
         "ControlCenter",
-        "Profile",
-        "Spotlight",
-        "Media"
+        "Wallpaper",
+        "WindowManager",
+        "Notifications",
+        "Profile"
     ];
-    public List<string> TopBarHiddenWidgets { get; set; } = [];
+    public List<string> TopBarHiddenWidgets { get; set; } = ["Wallpaper"];
     public string WallpaperFolderPath { get; set; } = string.Empty;
     public WallpaperSwitcherStyle WallpaperSwitcherStyle { get; set; } = WallpaperSwitcherStyle.Slant;
-    public WallpaperTransitionEffect WallpaperTransitionEffect { get; set; } = WallpaperTransitionEffect.Glitch;
+    public WallpaperTransitionEffect WallpaperTransitionEffect { get; set; } = WallpaperTransitionEffect.Fade;
     public WallpaperTargetMode WallpaperTargetMode { get; set; } = WallpaperTargetMode.CursorMonitor;
     public bool EnableWallpaperSwitcherHotkey { get; set; } = true;
     public List<string> FavoriteWallpapers { get; set; } = [];
@@ -399,6 +415,20 @@ public sealed class DockConfig
         ["Profile"] = TopBarWidgetZone.Right
     };
     public List<PinnedAppConfig> PinnedApps { get; set; } = [];
+
+    // Telegram Remote Control & Monitoring
+    public bool EnableTelegramBot { get; set; } = false;
+    public string TelegramBotToken { get; set; } = string.Empty;
+    public List<long> TelegramAllowedChatIds { get; set; } = [];
+    public bool TelegramAllowMonitoring { get; set; } = true;
+    public bool TelegramAllowScreenshot { get; set; } = true;
+    public bool TelegramAllowPowerControl { get; set; } = true;
+    public bool TelegramAllowMediaAndAudio { get; set; } = true;
+    public bool TelegramAllowAppControl { get; set; } = true;
+    public bool TelegramConfirmPowerActions { get; set; } = true;
+    public bool TelegramNotifyOnStartup { get; set; } = false;
+    public int TelegramLowBatteryAlertPercent { get; set; } = 20;
+    public bool TelegramForwardNotifications { get; set; } = false;
 }
 
 public sealed class DockItem : INotifyPropertyChanged

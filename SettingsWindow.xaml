@@ -243,8 +243,9 @@
                     </Border>
 
                     <!-- Category List -->
-                    <StackPanel DockPanel.Dock="Top">
-                        <TextBlock Text="CORE"
+                    <ScrollViewer DockPanel.Dock="Top" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="APPEARANCE &amp; DOCK"
                                    FontSize="10"
                                    FontWeight="SemiBold"
                                    Foreground="#FF6E7687"
@@ -258,12 +259,6 @@
                                 <TextBlock Text="General" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-
-                        <TextBlock Text="CUSTOMIZE"
-                                   FontSize="10"
-                                   FontWeight="SemiBold"
-                                   Foreground="#FF6E7687"
-                                   Margin="10,12,0,4" />
 
                         <Button x:Name="NavTheme" Tag="Theme" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
                             <StackPanel Orientation="Horizontal">
@@ -279,33 +274,66 @@
                                 <Border Width="22" Height="22" CornerRadius="5" Background="#FF5E5CE6" Margin="0,0,9,0">
                                     <TextBlock Text="▬" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock Text="Dock Settings" VerticalAlignment="Center" />
+                                <TextBlock Text="Dock" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-
-                        <Button x:Name="NavTopBar" Tag="TopBar" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <Border Width="22" Height="22" CornerRadius="5" Background="#FF30B0C7" Margin="0,0,9,0">
-                                    <TextBlock Text="◷" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Text="Top Bar Settings" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-
-                        <TextBlock Text="MANAGE"
-                                   FontSize="10"
-                                   FontWeight="SemiBold"
-                                   Foreground="#FF6E7687"
-                                   Margin="10,12,0,4" />
 
                         <Button x:Name="NavDisplays" Tag="Displays" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Border Width="22" Height="22" CornerRadius="5" Background="#FFAF52DE" Margin="0,0,9,0">
                                     <TextBlock Text="🖥" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock Text="Screen &amp; Displays" VerticalAlignment="Center" />
+                                <TextBlock Text="Displays" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+
+                        <TextBlock Text="TOP BAR &amp; WIDGETS"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FF6E7687"
+                                   Margin="10,12,0,4" />
+
+                        <Button x:Name="NavTopBar" Tag="TopBar" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FF30B0C7" Margin="0,0,9,0">
+                                    <TextBlock Text="◷" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Top Bar &amp; Clock" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavMedia" Tag="Media" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FFFB7185" Margin="0,0,9,0">
+                                    <TextBlock Text="♫" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Media &amp; Music" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavNotifications" Tag="Notifications" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FF38BDF8" Margin="0,0,9,0">
+                                    <TextBlock Text="&#xEA8F;" FontFamily="Segoe MDL2 Assets" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Notifications &amp; OSD" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavSpotlight" Tag="Spotlight" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FF6366F1" Margin="0,0,9,0">
+                                    <TextBlock Text="🔍" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Spotlight" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <TextBlock Text="PERSONALIZATION &amp; SYSTEM"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FF6E7687"
+                                   Margin="10,12,0,4" />
 
                         <Button x:Name="NavWallpaper" Tag="Wallpaper" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
                             <StackPanel Orientation="Horizontal">
@@ -321,7 +349,16 @@
                                 <Border Width="22" Height="22" CornerRadius="5" Background="#FFFF9F0A" Margin="0,0,9,0">
                                     <TextBlock Text="★" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock Text="Pinned Apps &amp; Logos" VerticalAlignment="Center" />
+                                <TextBlock Text="Apps &amp; Logos" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavTelegram" Tag="Telegram" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FF229ED9" Margin="0,0,9,0">
+                                    <TextBlock Text="✈" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Telegram Remote" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
@@ -334,6 +371,7 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
+                    </ScrollViewer>
                 </DockPanel>
             </Border>
 
@@ -609,10 +647,32 @@
                                     <ComboBoxItem Content="Always Hover" Tag="2" />
                                 </ComboBox>
 
+                                <DockPanel>
+                                    <TextBlock Text="Power Saving Mode (slower refresh &amp; pause EQ on battery)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="PowerSavingCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="PowerSavingCheckBox_Changed" Unchecked="PowerSavingCheckBox_Changed" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- MEDIA & MUSIC -->
+                        <Border x:Name="CardMediaMusic" Tag="Media|music media player notch expand running text marquee visualizer beat lyrics lrclib" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Music Player &amp; Visualizer" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Customize the music pill marquee, popup style, background beat visualizer, and synced lyrics." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
                                 <TextBlock Text="Music Widget Style" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="MusicWidgetStyleCombo" SelectionChanged="MusicWidgetStyleCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
                                     <ComboBoxItem Content="Compact (Default)" Tag="0" />
                                     <ComboBoxItem Content="Notch Expand (Attached + Progress Bar)" Tag="1" />
+                                </ComboBox>
+
+                                <TextBlock Text="Music Running Text (Marquee)" FontSize="13" Margin="0,0,0,8" />
+                                <ComboBox x:Name="MusicMarqueeModeCombo" SelectionChanged="MusicMarqueeModeCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
+                                    <ComboBoxItem Content="Scroll &amp; Pause" Tag="0" />
+                                    <ComboBoxItem Content="Continuous Loop (Seamless)" Tag="1" />
+                                    <ComboBoxItem Content="Ping-Pong (Bounce)" Tag="2" />
+                                    <ComboBoxItem Content="Static Ellipsis (Off)" Tag="3" />
                                 </ComboBox>
 
                                 <TextBlock Text="Music Visualizer (Background)" FontSize="13" Margin="0,0,0,8" />
@@ -630,9 +690,16 @@
 
                                 <CheckBox x:Name="ShowMusicLyricsCheckBox"
                                           Content="Show Lyrics in Music Popup (Synced via LRCLIB)"
-                                          Margin="0,0,0,14"
                                           Checked="ShowMusicLyricsCheckBox_Changed"
                                           Unchecked="ShowMusicLyricsCheckBox_Changed" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- NOTIFICATIONS & OSD -->
+                        <Border x:Name="CardNotificationsTray" Tag="Notifications|notification toast banner dnd do not disturb mute app volume osd status pill control center merged separate" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Status Pill, Volume OSD &amp; Notifications" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Configure status pill grouping, volume OSD, live toast banners, and muted notification apps." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
 
                                 <TextBlock Text="Status Pill Mode (Wi-Fi, Volume &amp; Battery)" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="StatusPillModeCombo" SelectionChanged="StatusPillModeCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
@@ -646,11 +713,22 @@
                                               Checked="ExternalVolumeOsdCheckBox_Changed" Unchecked="ExternalVolumeOsdCheckBox_Changed" />
                                 </DockPanel>
 
-                                <DockPanel>
-                                    <TextBlock Text="Power Saving Mode (slower refresh &amp; pause EQ on battery)" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="PowerSavingCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
-                                              Checked="PowerSavingCheckBox_Changed" Unchecked="PowerSavingCheckBox_Changed" />
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Show Live Notification Toast Banners" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="ShowNotificationToastCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ShowNotificationToastCheckBox_Changed" Unchecked="ShowNotificationToastCheckBox_Changed" />
                                 </DockPanel>
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Do Not Disturb (mute live toast banners)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="NotificationDndCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="NotificationDndCheckBox_Changed" Unchecked="NotificationDndCheckBox_Changed" />
+                                </DockPanel>
+
+                                <StackPanel x:Name="MutedNotifAppsSection" Margin="0,4,0,0" Visibility="Collapsed">
+                                    <TextBlock Text="Muted Notification Apps" FontSize="12" FontWeight="SemiBold" Foreground="#FFB8C0CE" Margin="0,0,0,6" />
+                                    <WrapPanel x:Name="MutedNotifAppsPanel" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
@@ -719,8 +797,8 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- TOP BAR SETTINGS: Spotlight Quick Pins -->
-                        <Border x:Name="CardSpotlight" Tag="TopBar|spotlight search pinned quick launch custom url shortcut apps" Style="{StaticResource SettingCard}">
+                        <!-- SPOTLIGHT: Quick Pins -->
+                        <Border x:Name="CardSpotlight" Tag="Spotlight|spotlight search pinned quick launch custom url shortcut apps alt space" Style="{StaticResource SettingCard}">
                             <StackPanel>
                                 <TextBlock Text="Spotlight Quick Pins" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
                                 <TextBlock Text="Show horizontal quick-launch icons inside Spotlight when the search box is empty."
@@ -1023,11 +1101,35 @@
 
                                 <Border Height="1" Background="#20FFFFFF" Margin="0,0,0,10" />
 
+                                <TextBlock Text="Per-Display Wallpapers" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                <StackPanel x:Name="MonitorWallpapersPanel" />
+
+                                <Border Height="1" Background="#20FFFFFF" Margin="0,6,0,10" />
+
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button x:Name="ClearRecentWallpapersBtn"
+                                            DockPanel.Dock="Right"
+                                            Content="Clear"
+                                            FontSize="11"
+                                            Padding="8,3"
+                                            Click="ClearRecentWallpapers_Click" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Recent Wallpapers" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Text="Click any thumbnail to apply it to a specific display or all displays" FontSize="11" Foreground="#FF8C93A4" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <WrapPanel x:Name="RecentWallpapersPanel" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- FAST WALLPAPER SWITCHER -->
+                        <Border x:Name="CardFastWallpaper" Tag="Wallpaper|fast wallpaper switcher style slant coverflow deck liquid orbit strip transition whip glitch wrap burn freeze dust flow anime breathe random fade circle slide zoom ink slash preview folder alt w" Style="{StaticResource SettingCard}">
+                            <StackPanel>
                                 <DockPanel Margin="0,0,0,10">
                                     <Button DockPanel.Dock="Right"
                                             Content="Open Fast Switcher"
                                             Click="OpenFastWallpaperSwitcher_Click" />
-                                    <TextBlock Text="Fast Wallpaper Switcher" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Text="Fast Wallpaper Switcher" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </DockPanel>
 
                                 <DockPanel Margin="0,0,0,10">
@@ -1142,30 +1244,8 @@
 
                                 <CheckBox x:Name="WallpaperHotkeyCheckBox"
                                           Content="Enable Global Hotkey (Alt + W)"
-                                          Margin="0,0,0,12"
                                           Checked="WallpaperHotkeyCheckBox_Changed"
                                           Unchecked="WallpaperHotkeyCheckBox_Changed" />
-
-                                <Border Height="1" Background="#20FFFFFF" Margin="0,0,0,10" />
-
-                                <TextBlock Text="Per-Display Wallpapers" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8" />
-                                <StackPanel x:Name="MonitorWallpapersPanel" />
-
-                                <Border Height="1" Background="#20FFFFFF" Margin="0,6,0,10" />
-
-                                <DockPanel Margin="0,0,0,8">
-                                    <Button x:Name="ClearRecentWallpapersBtn"
-                                            DockPanel.Dock="Right"
-                                            Content="Clear"
-                                            FontSize="11"
-                                            Padding="8,3"
-                                            Click="ClearRecentWallpapers_Click" />
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Recent Wallpapers" FontSize="12" FontWeight="SemiBold" />
-                                        <TextBlock Text="Click any thumbnail to apply it to a specific display or all displays" FontSize="11" Foreground="#FF8C93A4" />
-                                    </StackPanel>
-                                </DockPanel>
-                                <WrapPanel x:Name="RecentWallpapersPanel" />
                             </StackPanel>
                         </Border>
 
@@ -1265,6 +1345,135 @@
                                             Click="ClearLogs_Click"
                                             Background="#FF4A2328"
                                             BorderBrush="#FF6E333A" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- TELEGRAM REMOTE: Connection & Auth -->
+                        <Border x:Name="CardTelegramConnection" Tag="Telegram|telegram remote bot token chat id control shutdown status screenshot dpapi" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <TextBlock Text="Telegram Remote Control" FontSize="13.5" FontWeight="SemiBold" />
+                                        <TextBlock Text="Monitor PC status, capture screenshots, control media, and lock/sleep/shut down via Telegram." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <CheckBox x:Name="EnableTelegramBotCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                              Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="TelegramSetting_Changed" Unchecked="TelegramSetting_Changed" />
+                                </DockPanel>
+
+                                <Border Background="#FF171B24" CornerRadius="7" Padding="10,7" Margin="0,0,0,12">
+                                    <DockPanel>
+                                        <TextBlock Text="Bot Status:" FontSize="12" Foreground="#FF8C93A4" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock x:Name="TelegramStatusText" Text="Disabled" FontSize="12" FontWeight="SemiBold" Foreground="#FFDCE2EE" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Border>
+
+                                <TextBlock Text="Bot Token (encrypted per-user via Windows DPAPI)" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <DockPanel Margin="0,0,0,10">
+                                    <Button x:Name="TelegramTestBtn" DockPanel.Dock="Right" Content="Test Token" Margin="8,0,0,0" Click="TelegramTestBtn_Click" />
+                                    <PasswordBox x:Name="TelegramTokenBox"
+                                                 Padding="8,6"
+                                                 Background="#FF141820"
+                                                 Foreground="#FFF2F4F8"
+                                                 BorderBrush="#FF2E3442"
+                                                 VerticalContentAlignment="Center"
+                                                 PasswordChanged="TelegramTokenBox_PasswordChanged" />
+                                </DockPanel>
+
+                                <TextBlock Text="Allowed Chat IDs (comma-separated, only these chats can control your PC)" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,6" />
+                                <DockPanel Margin="0,0,0,8">
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="8,0,0,0">
+                                        <Button x:Name="TelegramDetectChatBtn" Content="Detect Chat ID" Margin="0,0,6,0" Click="TelegramDetectChatBtn_Click" />
+                                        <Button x:Name="TelegramSendTestBtn" Content="Send Test" Click="TelegramSendTestBtn_Click" />
+                                    </StackPanel>
+                                    <TextBox x:Name="TelegramChatIdsBox"
+                                             Padding="8,6"
+                                             VerticalContentAlignment="Center"
+                                             ToolTip="Example: 123456789"
+                                             TextChanged="TelegramChatIdsBox_TextChanged" />
+                                </DockPanel>
+                                <TextBlock x:Name="TelegramFeedbackText"
+                                           Text="Tip: Create a bot via @BotFather, paste the token, send /start to your bot, then click Detect Chat ID."
+                                           FontSize="11.5"
+                                           Foreground="#FF8C93A4"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- TELEGRAM REMOTE: Permissions -->
+                        <Border x:Name="CardTelegramPermissions" Tag="Telegram|telegram permission status screenshot power shutdown restart lock sleep media volume apps kill confirm" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Allowed Remote Commands" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Choose which categories of commands your Telegram bot is allowed to execute." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="System Monitoring (/status, /top)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="TelegramAllowMonitoringCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                              Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="TelegramSetting_Changed" Unchecked="TelegramSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Screen Capture (/screenshot)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="TelegramAllowScreenshotCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                              Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="TelegramSetting_Changed" Unchecked="TelegramSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Power Control (/lock, /screenoff, /sleep, /restart, /shutdown)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="TelegramAllowPowerCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                              Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="TelegramSetting_Changed" Unchecked="TelegramSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Media, Volume &amp; Brightness (/media, /vol, /mute, /brightness)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="TelegramAllowMediaCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                              Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="TelegramSetting_Changed" Unchecked="TelegramSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Open Apps &amp; Process Kill (/apps, /kill)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="TelegramAllowAppsCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                              Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="TelegramSetting_Changed" Unchecked="TelegramSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <TextBlock Text="Require Telegram Inline Confirmation for Shutdown / Restart / Sleep / Kill" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="TelegramConfirmPowerCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                              Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="TelegramSetting_Changed" Unchecked="TelegramSetting_Changed" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- TELEGRAM REMOTE: Proactive Alerts -->
+                        <Border x:Name="CardTelegramAlerts" Tag="Telegram|telegram alert notification startup online battery forward" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Proactive Alerts (PC → Telegram)" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Automatically send status alerts from your laptop to your allowed Telegram chats." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Notify when laptop turns on / OurDock starts" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="TelegramNotifyStartupCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                              Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="TelegramSetting_Changed" Unchecked="TelegramSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Forward Windows notifications to Telegram" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="TelegramForwardNotifCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                              Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="TelegramSetting_Changed" Unchecked="TelegramSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <TextBlock Text="Low battery alert threshold" FontSize="13" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="TelegramLowBatteryCombo" DockPanel.Dock="Right" HorizontalAlignment="Right" Width="160"
+                                              SelectionChanged="TelegramLowBatteryCombo_SelectionChanged">
+                                        <ComboBoxItem Content="Off" Tag="0" />
+                                        <ComboBoxItem Content="10%" Tag="10" />
+                                        <ComboBoxItem Content="15%" Tag="15" />
+                                        <ComboBoxItem Content="20%" Tag="20" />
+                                        <ComboBoxItem Content="30%" Tag="30" />
+                                    </ComboBox>
                                 </DockPanel>
                             </StackPanel>
                         </Border>

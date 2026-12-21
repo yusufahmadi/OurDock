@@ -281,13 +281,48 @@ public static class WindowTracker
         }
     }
 
-    public static void MoveWindowToScreen(IntPtr hWnd, Screen targetScreen, bool alignBottom = false)
+    public static void FocusWindow(IntPtr hWnd)
+    {
+        if (hWnd == IntPtr.Zero) return;
+        if (Win32.IsIconic(hWnd))
+            Win32.ShowWindow(hWnd, Win32.SW_RESTORE);
+        else
+            Win32.ShowWindow(hWnd, Win32.SW_SHOW);
+        Win32.SetForegroundWindow(hWnd);
+    }
+
+    public static int GetScreenIndex(IntPtr hWnd)
+    {
+        if (hWnd == IntPtr.Zero) return 0;
+        var screens = Screen.AllScreens;
+        var cur = Screen.FromHandle(hWnd);
+        for (int i = 0; i < screens.Length; i++)
+        {
+            if (string.Equals(screens[i].DeviceName, cur.DeviceName, StringComparison.OrdinalIgnoreCase))
+                return i;
+        }
+        return 0;
+    }
+
+    public static void MoveWindowToNextScreen(IntPtr hWnd, int direction = 1, bool focusAfterMove = true)
+    {
+        var screens = Screen.AllScreens;
+        if (screens.Length <= 1 || hWnd == IntPtr.Zero) return;
+        int curIdx = GetScreenIndex(hWnd);
+        int nextIdx = ((curIdx + direction) % screens.Length + screens.Length) % screens.Length;
+        MoveWindowToScreen(hWnd, screens[nextIdx], alignBottom: false, focusAfterMove: focusAfterMove);
+    }
+
+    public static void MoveWindowToScreen(IntPtr hWnd, Screen targetScreen, bool alignBottom = false, bool focusAfterMove = false)
     {
         if (hWnd == IntPtr.Zero) return;
 
         var currentScreen = Screen.FromHandle(hWnd);
         if (string.Equals(currentScreen.DeviceName, targetScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (focusAfterMove) FocusWindow(hWnd);
             return;
+        }
 
         bool wasMaximized = Win32.IsZoomed(hWnd);
         if (wasMaximized || Win32.IsIconic(hWnd))
@@ -308,6 +343,9 @@ public static class WindowTracker
 
         if (wasMaximized)
             Win32.ShowWindow(hWnd, Win32.SW_MAXIMIZE);
+
+        if (focusAfterMove)
+            FocusWindow(hWnd);
     }
 
     private static string GetProcessImagePath(uint pid)

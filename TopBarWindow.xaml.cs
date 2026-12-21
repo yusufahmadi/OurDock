@@ -28,8 +28,10 @@ public partial class TopBarWindow : Window
     private bool _wasWidgetReordered;
     private bool _suppressClickAfterDrag;
     private string _lastMediaAppId = string.Empty;
+    private IntPtr _lastForegroundHwnd;
     private string _lastMediaPillText = string.Empty;
     private string _lastMediaLyricsFetchKey = string.Empty;
+    private DateTime _lastMediaSessionUtc = DateTime.MinValue;
     private TopBarStyle? _lastAppliedStyle;
     private NetworkSnapshot _cachedNetwork = new(false, "Wi-Fi", true);
     private Storyboard? _eqStoryboard;
@@ -99,6 +101,7 @@ public partial class TopBarWindow : Window
         {
             UninstallOutsideClickHook();
             FocusTimerService.StateChanged -= OnFocusTimerStateChanged;
+            NotificationCenterService.NotificationCountChanged -= OnNotificationCountChanged;
             TopBarDataHub.Updated -= OnSharedSnapshotUpdated;
             TopBarDataHub.VolumeChanged -= OnExternalVolumeChanged;
             TopBarDataHub.Unsubscribe(this);
@@ -117,6 +120,8 @@ public partial class TopBarWindow : Window
             ["Battery"] = BatteryPill,
             ["Wifi"] = WifiPill,
             ["Spotlight"] = SpotlightBtn,
+            ["Notifications"] = NotificationsBtn,
+            ["WindowManager"] = WindowManagerBtn,
             ["Wallpaper"] = WallpaperBtn,
             ["SystemTray"] = TrayBtn,
             ["ControlCenter"] = ControlCenterBtn,
@@ -133,6 +138,8 @@ public partial class TopBarWindow : Window
         }
 
         LoadProfileBadge();
+        NotificationCenterService.NotificationCountChanged += OnNotificationCountChanged;
+        UpdateNotificationBadge(NotificationCenterService.CachedCount);
 
         BarGrid.SizeChanged += (_, _) => UpdateCornerWingsGeometry();
         LeftIsland.SizeChanged += (_, _) => UpdateCornerWingsGeometry();
@@ -201,6 +208,7 @@ public partial class TopBarWindow : Window
         ActiveAppText.FontSize = fs;
         RightClockText.FontSize = fs;
         MediaTrackText.FontSize = Math.Max(10, fs - 0.5);
+        MediaTrackTextClone.FontSize = MediaTrackText.FontSize;
         CpuStatsText.FontSize = Math.Max(10, fs - 0.5);
         RamStatsText.FontSize = Math.Max(10, fs - 0.5);
         WifiText.FontSize = Math.Max(10, fs - 0.5);
@@ -290,6 +298,8 @@ public partial class TopBarWindow : Window
         StatsPill.Visibility = IsWidgetHidden("SystemStats") ? Visibility.Collapsed : Visibility.Visible;
         WifiPill.Visibility = (merged || IsWidgetHidden("Wifi")) ? Visibility.Collapsed : Visibility.Visible;
         SpotlightBtn.Visibility = IsWidgetHidden("Spotlight") ? Visibility.Collapsed : Visibility.Visible;
+        NotificationsBtn.Visibility = IsWidgetHidden("Notifications") ? Visibility.Collapsed : Visibility.Visible;
+        WindowManagerBtn.Visibility = IsWidgetHidden("WindowManager") ? Visibility.Collapsed : Visibility.Visible;
         WallpaperBtn.Visibility = IsWidgetHidden("Wallpaper") ? Visibility.Collapsed : Visibility.Visible;
         TrayBtn.Visibility = IsWidgetHidden("SystemTray")
             ? Visibility.Collapsed
@@ -457,10 +467,13 @@ public partial class TopBarWindow : Window
         BatteryText.Foreground = secondary;
         WifiText.Foreground = secondary;
         MediaTrackText.Foreground = secondary;
+        MediaTrackTextClone.Foreground = secondary;
         MediaPrevBtn.Foreground = primary;
         MediaPlayBtn.Foreground = primary;
         MediaNextBtn.Foreground = primary;
         SpotlightBtn.Foreground = primary;
+        NotificationsBtn.Foreground = primary;
+        WindowManagerBtn.Foreground = primary;
         WallpaperBtn.Foreground = primary;
         TrayBtn.Foreground = primary;
         ControlCenterBtn.Foreground = primary;
@@ -839,6 +852,8 @@ public partial class TopBarWindow : Window
         var media = snap.Media;
         var network = snap.Network;
         var appInfo = snap.Foreground;
+        if (appInfo.Hwnd != IntPtr.Zero)
+            _lastForegroundHwnd = appInfo.Hwnd;
 
         UpdateVolumeBadge(snap.VolumePercent, snap.IsMuted);
 
@@ -884,7 +899,12 @@ public partial class TopBarWindow : Window
         }
 
         _lastMediaAppId = media.SourceAppId;
-        bool showMedia = media.HasSession && !IsWidgetHidden("Media");
+        if (media.HasSession)
+            _lastMediaSessionUtc = DateTime.UtcNow;
+
+        bool withinTrackSwitchGrace = !media.HasSession &&
+            (DateTime.UtcNow - _lastMediaSessionUtc).TotalSeconds < 4.0;
+        bool showMedia = (media.HasSession || withinTrackSwitchGrace) && !IsWidgetHidden("Media");
         var targetMediaVis = showMedia ? Visibility.Visible : Visibility.Collapsed;
         if (MediaPill.Visibility != targetMediaVis)
         {
@@ -919,11 +939,20 @@ public partial class TopBarWindow : Window
             MediaEqBars.Visibility = media.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
             SetEqualizerAnimating(media.IsPlaying);
         }
+        else if (showMedia && withinTrackSwitchGrace)
+        {
+            // Keep pill visible with steady size while player transitions to next track
+            MediaEqBars.Visibility = Visibility.Collapsed;
+            SetEqualizerAnimating(false);
+        }
         else
         {
             _lastMediaPillText = string.Empty;
             MediaTrackTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+            MediaTrackCloneTranslate.BeginAnimation(TranslateTransform.XProperty, null);
             MediaTrackTranslate.X = 0;
+            MediaTrackCloneTranslate.X = 0;
+            MediaTrackTextClone.Visibility = Visibility.Collapsed;
             MediaTextViewport.Visibility = Visibility.Collapsed;
             MediaArtBadge.Visibility = Visibility.Collapsed;
             MediaEqBars.Visibility = Visibility.Collapsed;
@@ -1065,7 +1094,7 @@ public partial class TopBarWindow : Window
     }
 
     private static bool IsCompactIconButton(FrameworkElement el)
-        => el.Tag is string key && key is "Spotlight" or "Wallpaper" or "SystemTray" or "ControlCenter" or "Profile";
+        => el.Tag is string key && key is "Spotlight" or "Notifications" or "WindowManager" or "Wallpaper" or "SystemTray" or "ControlCenter" or "Profile";
 
     private void UpdateRightWidgetMargins()
     {
@@ -1313,44 +1342,107 @@ public partial class TopBarWindow : Window
         return media.DisplayText;
     }
 
+    private static readonly LinearGradientBrush MarqueeEdgeFadeMask = CreateMarqueeFadeMask();
+
+    private static LinearGradientBrush CreateMarqueeFadeMask()
+    {
+        var b = new LinearGradientBrush
+        {
+            StartPoint = new System.Windows.Point(0, 0),
+            EndPoint = new System.Windows.Point(1, 0)
+        };
+        b.GradientStops.Add(new GradientStop(Colors.Transparent, 0.0));
+        b.GradientStops.Add(new GradientStop(Colors.White, 0.07));
+        b.GradientStops.Add(new GradientStop(Colors.White, 0.93));
+        b.GradientStops.Add(new GradientStop(Colors.Transparent, 1.0));
+        b.Freeze();
+        return b;
+    }
+
     private void UpdateMediaPillMarquee(string text)
     {
-        if (string.Equals(text, _lastMediaPillText, StringComparison.Ordinal))
+        string stateKey = $"{(int)_config.MusicMarqueeMode}|{text}";
+        if (string.Equals(stateKey, _lastMediaPillText, StringComparison.Ordinal))
             return;
-        _lastMediaPillText = text;
+        _lastMediaPillText = stateKey;
 
         MediaTrackTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        MediaTrackCloneTranslate.BeginAnimation(TranslateTransform.XProperty, null);
         MediaTrackTranslate.X = 0;
+        MediaTrackCloneTranslate.X = 0;
+        MediaTrackTextClone.Visibility = Visibility.Collapsed;
+        MediaTrackText.MaxWidth = double.PositiveInfinity;
+        MediaTrackText.TextTrimming = TextTrimming.None;
+        MediaTextViewport.OpacityMask = null;
+
         MediaTrackText.Text = text;
         MediaTrackText.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
 
         double textW = Math.Ceiling(MediaTrackText.DesiredSize.Width);
         double textH = Math.Max(15, Math.Ceiling(MediaTrackText.DesiredSize.Height));
-        const double maxViewportW = 175.0;
-        double viewportW = Math.Min(maxViewportW, Math.Max(20, textW));
+        const double fixedViewportW = 175.0;
 
-        MediaTextViewport.Width = viewportW;
+        MediaTextViewport.Width = fixedViewportW;
         MediaTextViewport.Height = textH;
-        MediaTextCanvas.Width = viewportW;
+        MediaTextCanvas.Width = fixedViewportW;
         MediaTextCanvas.Height = textH;
 
-        if (textW <= maxViewportW)
+        if (textW <= fixedViewportW)
             return;
 
-        double overflow = textW - maxViewportW + 8.0;
+        if (_config.MusicMarqueeMode == MusicMarqueeMode.StaticEllipsis)
+        {
+            MediaTrackText.MaxWidth = fixedViewportW;
+            MediaTrackText.TextTrimming = TextTrimming.CharacterEllipsis;
+            return;
+        }
+
+        MediaTextViewport.OpacityMask = MarqueeEdgeFadeMask;
+
+        if (_config.MusicMarqueeMode == MusicMarqueeMode.ContinuousLoop)
+        {
+            const double gap = 36.0;
+            double cycleDist = textW + gap;
+            double durSec = Math.Clamp(cycleDist / 36.0, 2.2, 14.0);
+            var dur = TimeSpan.FromSeconds(durSec);
+
+            MediaTrackTextClone.Text = text;
+            MediaTrackTextClone.Visibility = Visibility.Visible;
+
+            MediaTrackTranslate.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(0, -cycleDist, dur) { RepeatBehavior = RepeatBehavior.Forever });
+            MediaTrackCloneTranslate.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(cycleDist, 0, dur) { RepeatBehavior = RepeatBehavior.Forever });
+            return;
+        }
+
+        double overflow = textW - fixedViewportW + 8.0;
         double scrollSeconds = Math.Clamp(overflow / 38.0, 1.4, 8.0);
+
+        if (_config.MusicMarqueeMode == MusicMarqueeMode.PingPong)
+        {
+            const double hold = 0.7;
+            var anim = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
+            anim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(hold))));
+            anim.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(hold + scrollSeconds))));
+            anim.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(hold + scrollSeconds + hold))));
+            anim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(hold + scrollSeconds + hold + scrollSeconds))));
+            MediaTrackTranslate.BeginAnimation(TranslateTransform.XProperty, anim);
+            return;
+        }
+
+        // Default: Scroll & Pause
         const double pauseStart = 0.65;
         const double pauseEnd = 1.0;
-
-        var anim = new DoubleAnimationUsingKeyFrames
+        var scrollPauseAnim = new DoubleAnimationUsingKeyFrames
         {
             RepeatBehavior = RepeatBehavior.Forever
         };
-        anim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(pauseStart))));
-        anim.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(pauseStart + scrollSeconds))));
-        anim.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(pauseStart + scrollSeconds + pauseEnd))));
+        scrollPauseAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(pauseStart))));
+        scrollPauseAnim.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(pauseStart + scrollSeconds))));
+        scrollPauseAnim.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(pauseStart + scrollSeconds + pauseEnd))));
 
-        MediaTrackTranslate.BeginAnimation(TranslateTransform.XProperty, anim);
+        MediaTrackTranslate.BeginAnimation(TranslateTransform.XProperty, scrollPauseAnim);
     }
 
     private void UpdateVolumeBadge()
@@ -1567,6 +1659,19 @@ public partial class TopBarWindow : Window
             tmr.ShowBelowAnchor(TimerPill, _targetScreen, Height);
             popup = tmr;
         }
+        else if (anchor == NotificationsBtn)
+        {
+            var np = new NotificationPopupWindow(theme, _config);
+            np.NotificationsUpdated += () => UpdateNotificationBadge(NotificationCenterService.CachedCount);
+            np.ShowBelowAnchor(NotificationsBtn, _targetScreen, Height);
+            popup = np;
+        }
+        else if (anchor == WindowManagerBtn)
+        {
+            var wm = new WindowManagerPopupWindow(theme, _config, _lastForegroundHwnd);
+            wm.ShowBelowAnchor(WindowManagerBtn, _targetScreen, Height);
+            popup = wm;
+        }
 
         if (popup is null) return;
 
@@ -1678,6 +1783,38 @@ public partial class TopBarWindow : Window
     {
         if (_suppressClickAfterDrag) return;
         WallpaperSwitcherRequested?.Invoke(WallpaperBtn, Height);
+    }
+
+    public void OpenNotificationsPopup() => OpenPopupForAnchor(NotificationsBtn);
+
+    private void NotificationsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_suppressClickAfterDrag) return;
+        ToggleOrOpenPopup(NotificationsBtn);
+    }
+
+    private void WindowManagerBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_suppressClickAfterDrag) return;
+        ToggleOrOpenPopup(WindowManagerBtn);
+    }
+
+    private void OnNotificationCountChanged(int count)
+    {
+        Dispatcher.BeginInvoke(() => UpdateNotificationBadge(count));
+    }
+
+    private void UpdateNotificationBadge(int count)
+    {
+        if (count > 0 && !_config.NotificationDoNotDisturb)
+        {
+            NotificationsBadgeText.Text = count > 99 ? "99+" : count.ToString();
+            NotificationsBadge.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            NotificationsBadge.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void TrayBtn_Click(object sender, RoutedEventArgs e)

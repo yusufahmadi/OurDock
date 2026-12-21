@@ -48,9 +48,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private BlurBackdropWindow? _backdropWindow;
     private SpotlightWindow? _spotlightWindow;
     private WallpaperSwitcherWindow? _wallpaperSwitcherWindow;
+    private WindowManagerPopupWindow? _windowManagerWindow;
     private uint _shellHookMsg;
     private const int SpotlightHotkeyId = 9001;
     private const int WallpaperHotkeyId = 9002;
+    private const int WindowManagerHotkeyId = 9003;
     private readonly List<TopBarWindow> _topBarWindows = [];
     private readonly DispatcherTimer _previewShowTimer;
     private readonly DispatcherTimer _previewHideTimer;
@@ -267,6 +269,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             SyncMultiDisplayWindows();
             RegisterHotkeysAndShellHook();
             _ = Task.Run(LauncherService.WarmUpCache);
+            NotificationCenterService.NewNotificationArrived += OnNewNotificationArrived;
+            _ = NotificationCenterService.StartListeningAsync();
         }
 
         PositionDock();
@@ -1852,6 +1856,29 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (item.IsRunning && item.WindowHandle != IntPtr.Zero)
         {
+            var screens = Screen.AllScreens;
+            if (screens.Length > 1)
+            {
+                menu.AddSeparator();
+                int curIdx = WindowTracker.GetScreenIndex(item.WindowHandle);
+                for (int i = 0; i < screens.Length; i++)
+                {
+                    int targetIdx = i;
+                    var targetScreen = screens[i];
+                    string label = targetScreen.Primary
+                        ? $"Move to Display {i + 1} (Primary)"
+                        : $"Move to Display {i + 1}";
+                    menu.AddItem(label, () =>
+                    {
+                        foreach (var w in item.RunningWindows)
+                            WindowTracker.MoveWindowToScreen(w.Handle, targetScreen, focusAfterMove: w.Handle == item.WindowHandle);
+                        if (item.RunningWindows.Count == 0)
+                            WindowTracker.MoveWindowToScreen(item.WindowHandle, targetScreen, focusAfterMove: true);
+                        _ = SyncWindowsAsync();
+                    }, isChecked: i == curIdx);
+                }
+            }
+
             menu.AddSeparator();
             if (_config.ShowEndTaskInMenu)
             {
@@ -2331,6 +2358,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         Win32.RegisterHotKey(_hwnd, SpotlightHotkeyId, Win32.MOD_ALT | Win32.MOD_NOREPEAT, Win32.VK_SPACE);
         Win32.RegisterHotKey(_hwnd, WallpaperHotkeyId, Win32.MOD_ALT | Win32.MOD_NOREPEAT, Win32.VK_W);
+        Win32.RegisterHotKey(_hwnd, WindowManagerHotkeyId, Win32.MOD_ALT | Win32.MOD_NOREPEAT, Win32.VK_M);
 
         _shellHookMsg = Win32.RegisterWindowMessage("SHELLHOOK");
         Win32.RegisterShellHookWindow(_hwnd);
@@ -2341,6 +2369,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (_hwnd == IntPtr.Zero) return;
         Win32.UnregisterHotKey(_hwnd, SpotlightHotkeyId);
         Win32.UnregisterHotKey(_hwnd, WallpaperHotkeyId);
+        Win32.UnregisterHotKey(_hwnd, WindowManagerHotkeyId);
         Win32.DeregisterShellHookWindow(_hwnd);
     }
 
@@ -2355,6 +2384,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             if (_config.EnableWallpaperSwitcherHotkey)
                 OpenWallpaperSwitcher();
+            handled = true;
+        }
+        else if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == WindowManagerHotkeyId)
+        {
+            OpenWindowManager();
             handled = true;
         }
         else if (_shellHookMsg != 0 && msg == (int)_shellHookMsg)
@@ -2414,6 +2448,51 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         });
         _wallpaperSwitcherWindow.Closed += (_, _) => _wallpaperSwitcherWindow = null;
         _wallpaperSwitcherWindow.ShowSwitcher(anchor, topBarHeight);
+    }
+
+    public void OpenWindowManager()
+    {
+        if (!_isPrimaryInstance && Application.Current.MainWindow is MainWindow primary)
+        {
+            primary.OpenWindowManager();
+            return;
+        }
+
+        if (_windowManagerWindow is { IsVisible: true })
+        {
+            _windowManagerWindow.Close();
+            _windowManagerWindow = null;
+            return;
+        }
+
+        var theme = DockSkinService.IsLightSkin(_config.DockSkin) ? TopBarTheme.Light : TopBarTheme.Dark;
+        var fg = Win32.GetForegroundWindow();
+        _windowManagerWindow = new WindowManagerPopupWindow(theme, _config, fg);
+        _windowManagerWindow.Closed += (_, _) => _windowManagerWindow = null;
+        _windowManagerWindow.ShowCenteredOnActiveScreen();
+    }
+
+    private NotificationToastWindow? _activeToastWindow;
+
+    private void OnNewNotificationArrived(AppNotificationEntry entry)
+    {
+        if (!_config.ShowNotificationToastBanners || _config.NotificationDoNotDisturb)
+            return;
+        if (_config.MutedNotificationApps?.Any(a => string.Equals(a, entry.AppName, StringComparison.OrdinalIgnoreCase)) == true)
+            return;
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            try { _activeToastWindow?.Close(); } catch { }
+            double barH = _config.ShowTopBar ? Math.Max(34, _config.TopBarHeight) : 12;
+            var toast = new NotificationToastWindow(entry, _config, barH, () =>
+            {
+                NotificationCenterService.OpenNotificationApp(entry);
+            });
+            _activeToastWindow = toast;
+            toast.Closed += (_, _) => { if (_activeToastWindow == toast) _activeToastWindow = null; };
+            toast.Show();
+        });
     }
 
     private void PlayAttentionBounce(DockItem item)

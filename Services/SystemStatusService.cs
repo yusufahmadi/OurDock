@@ -338,6 +338,18 @@ public sealed class SystemStatusService
     public static string GetForegroundAppName(IntPtr ourDockHwnd, IntPtr topBarHwnd)
         => GetForegroundAppInfo(ourDockHwnd, topBarHwnd).AppName;
 
+    private static readonly HashSet<string> IgnoredShellProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ShellExperienceHost",
+        "StartMenuExperienceHost",
+        "SearchHost",
+        "SearchApp",
+        "SearchUI",
+        "TextInputHost",
+        "LockApp",
+        "ShellHost"
+    };
+
     public static (string AppName, string ExePath, IntPtr Hwnd) GetForegroundAppInfo(IntPtr ourDockHwnd, IntPtr topBarHwnd)
     {
         var fg = Win32.GetForegroundWindow();
@@ -362,6 +374,10 @@ public sealed class SystemStatusService
                 if (Win32.QueryFullProcessImageName(hProc, 0, sb, ref size))
                 {
                     var exePath = sb.ToString();
+                    var procName = Path.GetFileNameWithoutExtension(exePath);
+                    if (IgnoredShellProcesses.Contains(procName))
+                        return ("Desktop", string.Empty, IntPtr.Zero);
+
                     var name = AppNameHelper.GetFriendlyName(exePath);
                     if (string.Equals(name, "Windows Explorer", StringComparison.OrdinalIgnoreCase))
                         return ("Finder", exePath, fg);

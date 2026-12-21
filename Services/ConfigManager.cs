@@ -38,6 +38,8 @@ public static class ConfigManager
         return defaults;
     }
 
+    public static event Action<DockConfig>? Saved;
+
     public static void Save(DockConfig config)
     {
         try
@@ -45,6 +47,7 @@ public static class ConfigManager
             Directory.CreateDirectory(ConfigDirectory);
             var json = JsonSerializer.Serialize(config, JsonOptions);
             File.WriteAllText(ConfigPath, json);
+            Saved?.Invoke(config);
         }
         catch
         {
@@ -74,10 +77,6 @@ public static class ConfigManager
 
         return new DockConfig
         {
-            AutoHideMode = AutoHideMode.FullscreenOnly,
-            IconSize = 46,
-            DockOpacity = 0.85,
-            BottomOffset = 6,
             PinnedApps = candidates.Where(c => File.Exists(c.ExecutablePath)).ToList()
         };
     }

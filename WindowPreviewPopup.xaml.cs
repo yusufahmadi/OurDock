@@ -130,6 +130,57 @@ public partial class WindowPreviewPopup : Window
         stack.Children.Add(header);
         stack.Children.Add(thumbSlot);
 
+        var screens = System.Windows.Forms.Screen.AllScreens;
+        if (screens.Length > 1)
+        {
+            int curScreenIdx = WindowTracker.GetScreenIndex(win.Handle);
+            var moveRow = new StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+
+            for (int i = 0; i < screens.Length; i++)
+            {
+                int idx = i;
+                var targetScreen = screens[i];
+                bool isCurrent = i == curScreenIdx;
+                var mBtn = new Border
+                {
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(6, 2, 6, 2),
+                    Margin = new Thickness(i == 0 ? 0 : 4, 0, 0, 0),
+                    Cursor = Cursors.Hand,
+                    ToolTip = isCurrent ? $"Currently on Display {i + 1}" : $"Move to Display {i + 1}",
+                    Background = isCurrent
+                        ? AccentService.PrimaryBrush
+                        : new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
+                    Child = new TextBlock
+                    {
+                        Text = $"M{i + 1}",
+                        FontSize = 10,
+                        FontWeight = isCurrent ? FontWeights.Bold : FontWeights.SemiBold,
+                        Foreground = System.Windows.Media.Brushes.White
+                    }
+                };
+                if (!isCurrent)
+                {
+                    mBtn.MouseEnter += (_, _) => mBtn.Background = new SolidColorBrush(Color.FromArgb(0x48, 0xFF, 0xFF, 0xFF));
+                    mBtn.MouseLeave += (_, _) => mBtn.Background = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
+                }
+                mBtn.MouseLeftButtonUp += (_, e) =>
+                {
+                    e.Handled = true;
+                    WindowTracker.MoveWindowToScreen(win.Handle, targetScreen, focusAfterMove: true);
+                    HidePreview();
+                };
+                moveRow.Children.Add(mBtn);
+            }
+
+            stack.Children.Add(moveRow);
+        }
+
         var card = new Border
         {
             CornerRadius = new CornerRadius(10),

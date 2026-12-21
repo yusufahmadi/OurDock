@@ -88,7 +88,7 @@ public static class IconHelper
         return icon;
     }
 
-    private static bool HasEmbeddedIcon(string exePath)
+    public static bool HasEmbeddedIcon(string exePath)
     {
         try
         {

@@ -394,6 +394,7 @@ internal static class Win32
     public const uint MOD_ALT = 0x0001;
     public const uint MOD_NOREPEAT = 0x4000;
     public const uint VK_SPACE = 0x20;
+    public const uint VK_M = 0x4D;
     public const uint VK_W = 0x57;
 
     [DllImport("user32.dll", SetLastError = true)]
