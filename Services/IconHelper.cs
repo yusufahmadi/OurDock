@@ -160,7 +160,7 @@ public static class IconHelper
             {
                 int hr = factory.GetImage(
                     new Win32.SIZE { cx = size, cy = size },
-                    Win32.SIIGBF.SIIGBF_ICONONLY | Win32.SIIGBF.SIIGBF_BIGGERSIZEOK,
+                    Win32.SIIGBF.SIIGBF_ICONONLY,
                     out IntPtr hBitmap);
 
                 if (hr != 0 || hBitmap == IntPtr.Zero)
@@ -190,6 +190,21 @@ public static class IconHelper
         {
             return null;
         }
+    }
+
+    public static ImageSource? GetIconForShellApp(string? shellParsingName)
+    {
+        if (string.IsNullOrWhiteSpace(shellParsingName))
+            return null;
+
+        string cacheKey = $"shell:{shellParsingName}";
+        if (Cache.TryGetValue(cacheKey, out var cached) && cached is not null)
+            return cached;
+
+        var icon = GetShellItemImage(shellParsingName, 96);
+        if (icon is not null)
+            Cache[cacheKey] = icon;
+        return icon;
     }
 
     public static ImageSource? GetIconForPath(string? path)
@@ -346,7 +361,37 @@ public static class IconHelper
 
     private static ImageSource? ExtractFromFile(string path)
     {
-        var hdIcon = GetShellItemImage(path, 128);
+        if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+        {
+            try
+            {
+                var hIcons = new IntPtr[1];
+                var iconIds = new uint[1];
+                uint count = Win32.PrivateExtractIcons(path, 0, 96, 96, hIcons, iconIds, 1, 0);
+                if (count > 0 && hIcons[0] != IntPtr.Zero)
+                {
+                    try
+                    {
+                        var source = Imaging.CreateBitmapSourceFromHIcon(
+                            hIcons[0],
+                            Int32Rect.Empty,
+                            BitmapSizeOptions.FromEmptyOptions());
+                        source.Freeze();
+                        return source;
+                    }
+                    finally
+                    {
+                        Win32.DestroyIcon(hIcons[0]);
+                    }
+                }
+            }
+            catch
+            {
+                // Fall back to shell item image
+            }
+        }
+
+        var hdIcon = GetShellItemImage(path, 96);
         if (hdIcon is not null)
             return hdIcon;
 

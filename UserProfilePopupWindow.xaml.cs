@@ -92,8 +92,8 @@ public partial class UserProfilePopupWindow : Window
     {
         var profile = UserProfileService.GetProfile();
         DisplayNameText.Text = profile.DisplayName;
-        AccountMetaText.Text = $"{profile.AccountName}  •  {profile.MachineName}";
-        AccountRoleText.Text = profile.RoleLabel;
+        AccountMetaText.Text = profile.MachineName;
+        AccountRoleText.Visibility = Visibility.Collapsed;
         AvatarInitialText.Text = profile.Initial;
 
         if (profile.Avatar is not null)

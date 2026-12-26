@@ -29,9 +29,11 @@ public partial class TopBarWindow : Window
     private bool _suppressClickAfterDrag;
     private string _lastMediaAppId = string.Empty;
     private IntPtr _lastForegroundHwnd;
+    private (string AppName, string ExePath, IntPtr Hwnd) _activeAppInfo = ("Desktop", string.Empty, IntPtr.Zero);
     private string _lastMediaPillText = string.Empty;
     private string _lastMediaLyricsFetchKey = string.Empty;
     private DateTime _lastMediaSessionUtc = DateTime.MinValue;
+    private DateTime _lastMediaTextSeenUtc = DateTime.MinValue;
     private TopBarStyle? _lastAppliedStyle;
     private NetworkSnapshot _cachedNetwork = new(false, "Wi-Fi", true);
     private Storyboard? _eqStoryboard;
@@ -84,12 +86,15 @@ public partial class TopBarWindow : Window
     };
 
     public event Action? PreferencesRequested;
+    public event Action<string?>? WidgetSettingsRequested;
     public event Action? RestartRequested;
+    public event Action? RestartAsAdminRequested;
     public event Action? HideTopBarRequested;
     public event Action? SpotlightRequested;
     public event Action<FrameworkElement, double>? WallpaperSwitcherRequested;
     public event Action? QuitRequested;
     public event Action<List<string>>? RightWidgetOrderChanged;
+    public event Action? WidgetConfigChanged;
 
     public TopBarWindow()
     {
@@ -135,7 +140,9 @@ public partial class TopBarWindow : Window
             widget.PreviewMouseMove += RightWidget_PreviewMouseMove;
             widget.PreviewMouseLeftButtonUp += RightWidget_PreviewMouseLeftButtonUp;
             widget.LostMouseCapture += RightWidget_LostMouseCapture;
+            widget.MouseRightButtonUp += WidgetPill_RightClick;
         }
+        MergedStatusPill.MouseRightButtonUp += WidgetPill_RightClick;
 
         LoadProfileBadge();
         NotificationCenterService.NotificationCountChanged += OnNotificationCountChanged;
@@ -229,6 +236,8 @@ public partial class TopBarWindow : Window
 
         PositionOnScreen(animateHeight: styleChanged);
         UpdateClockText();
+        UpdateFixedPillWidths();
+        UpdateNotificationBadge(NotificationCenterService.CachedCount);
         _lastAppliedStyle = config.TopBarStyle;
         Dispatcher.BeginInvoke(SyncBackdrop, DispatcherPriority.Loaded);
     }
@@ -322,6 +331,41 @@ public partial class TopBarWindow : Window
         RightClockText.Text = ClockFormatter.Format(DateTime.Now, _config.TopBarClockFormat, _config.CustomClockFormat);
     }
 
+    private void UpdateFixedPillWidths()
+    {
+        try
+        {
+            CpuStatsText.MinWidth = Math.Ceiling(MeasureTextWidth(CpuStatsText, "CPU 100%")) + 2;
+            RamStatsText.MinWidth = Math.Ceiling(MeasureTextWidth(RamStatsText, "RAM 100%")) + 2;
+            NetSpeedStatsText.MinWidth = Math.Ceiling(MeasureTextWidth(NetSpeedStatsText, "↓ 999.9 MB/s")) + 2;
+
+            // Measure clock using widest digits (23:58:58 on the 28th) so seconds/minutes never resize the wing
+            var now = DateTime.Now;
+            var sampleDate = new DateTime(now.Year, now.Month, Math.Min(28, DateTime.DaysInMonth(now.Year, now.Month)), 23, 58, 58);
+            string sampleClock = ClockFormatter.Format(sampleDate, _config.TopBarClockFormat, _config.CustomClockFormat);
+            RightClockText.MinWidth = Math.Ceiling(MeasureTextWidth(RightClockText, sampleClock)) + 4;
+        }
+        catch
+        {
+            // Ignore measurement errors before visual tree is ready
+        }
+    }
+
+    private double MeasureTextWidth(System.Windows.Controls.TextBlock tb, string sampleText)
+    {
+        var typeface = new Typeface(tb.FontFamily ?? FontFamily, tb.FontStyle, tb.FontWeight, tb.FontStretch);
+        double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var ft = new FormattedText(
+            sampleText,
+            System.Globalization.CultureInfo.CurrentCulture,
+            System.Windows.FlowDirection.LeftToRight,
+            typeface,
+            tb.FontSize,
+            System.Windows.Media.Brushes.White,
+            dip);
+        return ft.WidthIncludingTrailingWhitespace;
+    }
+
     private void ApplyTheme(DockConfig config, bool animateTransition = false)
     {
         SolidColorBrush barBg;
@@ -336,7 +380,7 @@ public partial class TopBarWindow : Window
         bool usesBlur = BlurBackdropWindow.UsesBlurWindow(config.BackdropStyle) && config.TopBarStyle != TopBarStyle.CornerWings;
         if (config.BackdropStyle == BackdropStyle.None)
         {
-            barBg = new SolidColorBrush(Colors.Transparent);
+            barBg = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
         }
         else
         {
@@ -861,8 +905,9 @@ public partial class TopBarWindow : Window
             _cachedNetwork = network;
 
         if (appInfo.Hwnd == _mainDockHwnd || appInfo.Hwnd == _hwnd)
-            appInfo = ("Desktop", string.Empty, IntPtr.Zero);
+            appInfo = _activeAppInfo;
 
+        _activeAppInfo = appInfo;
         ActiveAppText.Text = appInfo.AppName;
         if (appInfo.Hwnd != _lastFgHwnd)
         {
@@ -901,9 +946,12 @@ public partial class TopBarWindow : Window
         _lastMediaAppId = media.SourceAppId;
         if (media.HasSession)
             _lastMediaSessionUtc = DateTime.UtcNow;
+        if (!string.IsNullOrWhiteSpace(media.DisplayText))
+            _lastMediaTextSeenUtc = DateTime.UtcNow;
 
-        bool withinTrackSwitchGrace = !media.HasSession &&
-            (DateTime.UtcNow - _lastMediaSessionUtc).TotalSeconds < 4.0;
+        bool withinTrackSwitchGrace =
+            (!media.HasSession && (DateTime.UtcNow - _lastMediaSessionUtc).TotalSeconds < 4.0) ||
+            (media.HasSession && string.IsNullOrWhiteSpace(media.DisplayText) && (DateTime.UtcNow - _lastMediaTextSeenUtc).TotalSeconds < 4.0);
         bool showMedia = (media.HasSession || withinTrackSwitchGrace) && !IsWidgetHidden("Media");
         var targetMediaVis = showMedia ? Visibility.Visible : Visibility.Collapsed;
         if (MediaPill.Visibility != targetMediaVis)
@@ -936,13 +984,13 @@ public partial class TopBarWindow : Window
                 MediaArtImage.Visibility = Visibility.Collapsed;
                 MediaArtFallback.Visibility = Visibility.Visible;
             }
-            MediaEqBars.Visibility = media.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
+            MediaEqBars.Visibility = media.IsPlaying ? Visibility.Visible : Visibility.Hidden;
             SetEqualizerAnimating(media.IsPlaying);
         }
         else if (showMedia && withinTrackSwitchGrace)
         {
             // Keep pill visible with steady size while player transitions to next track
-            MediaEqBars.Visibility = Visibility.Collapsed;
+            MediaEqBars.Visibility = Visibility.Hidden;
             SetEqualizerAnimating(false);
         }
         else
@@ -1296,19 +1344,237 @@ public partial class TopBarWindow : Window
         RightWidgetOrderChanged?.Invoke([.. _config.TopBarRightOrder]);
     }
 
-    private void BarContainer_RightClick(object sender, MouseButtonEventArgs e)
+    private void TopBarLogo_RightClick(object sender, MouseButtonEventArgs e)
     {
-        var menu = new DockMenuWindow();
-        menu.AddItem("Task Manager", NetworkStatusService.OpenTaskManager);
-        menu.AddItem("Show Desktop", NetworkStatusService.ShowDesktop);
-        menu.AddItem("Reset Widget Order", ResetRightWidgetOrder);
-        menu.AddSeparator();
-        menu.AddItem("Preferences", () => PreferencesRequested?.Invoke());
-        menu.AddItem("Hide Top Bar", () => HideTopBarRequested?.Invoke());
-        menu.AddItem("Restart dock", () => RestartRequested?.Invoke());
-        menu.AddItem("Quit", () => QuitRequested?.Invoke(), isDestructive: true);
+        var menu = MainWindow.BuildStartPowerMenu();
         menu.ShowAtCursor(showBottomCaret: false);
         e.Handled = true;
+    }
+
+    private void ActiveApp_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (!_config.EnableActiveAppClickMenu)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        var info = _activeAppInfo;
+        var menu = new DockMenuWindow();
+
+        if (string.Equals(info.AppName, "Desktop", StringComparison.OrdinalIgnoreCase) || info.Hwnd == IntPtr.Zero)
+        {
+            menu.AddItem("Open File Explorer", () => NetworkStatusService.OpenShell("explorer.exe"));
+            menu.AddItem("Fast Wallpaper Switcher", () => WallpaperSwitcherRequested?.Invoke(ActiveAppText, Height));
+            menu.AddItem("Display Settings", () => NetworkStatusService.OpenSettingsUri("ms-settings:display"));
+            menu.AddItem("Personalize", () => NetworkStatusService.OpenSettingsUri("ms-settings:personalization"));
+            menu.ShowAtCursor(showBottomCaret: false);
+            e.Handled = true;
+            return;
+        }
+
+        IntPtr targetHwnd = info.Hwnd;
+        string exePath = info.ExePath;
+
+        if (!string.IsNullOrWhiteSpace(exePath) && System.IO.File.Exists(exePath))
+        {
+            menu.AddItem("Open File Location", () =>
+                NetworkStatusService.OpenShell("explorer.exe", $"/select,\"{exePath}\""));
+        }
+
+        var screens = Screen.AllScreens;
+        if (screens.Length > 1)
+        {
+            int curIdx = WindowTracker.GetScreenIndex(targetHwnd);
+            for (int i = 0; i < screens.Length; i++)
+            {
+                var scr = screens[i];
+                string label = scr.Primary ? $"Move to Display {i + 1} (Primary)" : $"Move to Display {i + 1}";
+                menu.AddItem(label, () => WindowTracker.MoveWindowToScreen(targetHwnd, scr, focusAfterMove: true), isChecked: i == curIdx);
+            }
+        }
+
+        menu.AddSubmenu("Snap Window   ›", snapMenu =>
+        {
+            snapMenu.AddItem("Left", () => WindowTilingService.SnapWindow(targetHwnd, WindowSnapLayout.LeftHalf));
+            snapMenu.AddItem("Right", () => WindowTilingService.SnapWindow(targetHwnd, WindowSnapLayout.RightHalf));
+            snapMenu.AddItem("Maximize", () => WindowTilingService.SnapWindow(targetHwnd, WindowSnapLayout.Maximize));
+            snapMenu.AddItem("Center", () => WindowTilingService.SnapWindow(targetHwnd, WindowSnapLayout.CenterLarge));
+        });
+
+        menu.AddSeparator();
+        menu.AddItem("Minimize", () => Win32.ShowWindow(targetHwnd, Win32.SW_MINIMIZE));
+        menu.AddItem("Close Window", () => Win32.PostMessage(targetHwnd, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero));
+        menu.AddItem("Kill Task", () =>
+        {
+            try
+            {
+                Win32.GetWindowThreadProcessId(targetHwnd, out uint pid);
+                if (pid > 0 && pid != (uint)Environment.ProcessId)
+                {
+                    using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+                    p.Kill(entireProcessTree: true);
+                }
+            }
+            catch { }
+        }, isDestructive: true);
+
+        menu.ShowAtCursor(showBottomCaret: false);
+        e.Handled = true;
+    }
+
+    private void BarContainer_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!_config.EnableTopBarRightClickMenu)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        var menu = new DockMenuWindow();
+        menu.AddItem("Show Desktop", NetworkStatusService.ShowDesktop);
+        if (_config.ContextMenuShowResetWidgetOrder)
+            menu.AddItem("Reset Widget Order", ResetRightWidgetOrder);
+        if (_config.ContextMenuShowHideTopBar)
+            menu.AddItem("Hide Top Bar", () => HideTopBarRequested?.Invoke());
+
+        if (_config.ContextMenuShowTaskManager)
+        {
+            menu.AddSeparator();
+            menu.AddItem("Task Manager", NetworkStatusService.OpenTaskManager);
+        }
+
+        menu.AddSeparator();
+        menu.AddItem("Preferences", () => PreferencesRequested?.Invoke());
+        if (_config.ContextMenuShowRestart)
+        {
+            menu.AddItem("Restart OurDock", () => RestartRequested?.Invoke());
+            if (!MainWindow.IsRunningAsAdministrator())
+                menu.AddItem("Restart as Administrator", () => RestartAsAdminRequested?.Invoke());
+        }
+        if (_config.ContextMenuShowQuit)
+            menu.AddItem("Quit", () => QuitRequested?.Invoke(), isDestructive: true);
+
+        menu.ShowAtCursor(showBottomCaret: false);
+        e.Handled = true;
+    }
+
+    private void WidgetPill_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (!_config.EnableTopBarPillRightClickMenu)
+            return;
+
+        string widgetKey = sender == MergedStatusPill
+            ? "ControlCenter"
+            : (sender is FrameworkElement el && el.Tag is string tag ? tag : string.Empty);
+        if (string.IsNullOrWhiteSpace(widgetKey))
+            return;
+
+        string displayName = widgetKey switch
+        {
+            "SystemStats" => "CPU & RAM",
+            "Media" => "Media Controls",
+            "Timer" => "Focus Timer",
+            "Wifi" => "Wi-Fi & Network",
+            "SystemTray" => "System Tray",
+            "ControlCenter" => "Control Center",
+            "WindowManager" => "Window Manager",
+            "Profile" => "User Profile",
+            _ => widgetKey
+        };
+
+        var menu = new DockMenuWindow();
+
+        if (string.Equals(widgetKey, "Timer", StringComparison.OrdinalIgnoreCase))
+        {
+            menu.AddItem(FocusTimerService.IsRunning ? "Pause Timer" : "Start Timer", FocusTimerService.ToggleStartPause);
+            menu.AddItem("Reset Timer", FocusTimerService.Reset);
+            menu.AddSeparator();
+        }
+        else if (string.Equals(widgetKey, "Clock", StringComparison.OrdinalIgnoreCase))
+        {
+            menu.AddItem("Copy Date & Time", () =>
+            {
+                try
+                {
+                    System.Windows.Clipboard.SetText(ClockFormatter.Format(DateTime.Now, _config.TopBarClockFormat, _config.CustomClockFormat));
+                }
+                catch { }
+            });
+            menu.AddSeparator();
+        }
+
+        var currentZone = GetWidgetZone(_config, widgetKey);
+        menu.AddSubmenu("Move to Zone   ›", zoneMenu =>
+        {
+            zoneMenu.AddItem("Left", () => SetWidgetZone(widgetKey, TopBarWidgetZone.Left), isChecked: currentZone == TopBarWidgetZone.Left);
+            zoneMenu.AddItem("Center", () => SetWidgetZone(widgetKey, TopBarWidgetZone.Center), isChecked: currentZone == TopBarWidgetZone.Center);
+            zoneMenu.AddItem("Right", () => SetWidgetZone(widgetKey, TopBarWidgetZone.Right), isChecked: currentZone == TopBarWidgetZone.Right);
+        });
+
+        if (Screen.AllScreens.Length > 1)
+        {
+            _config.TopBarWidgetDisplayOverrides ??= new Dictionary<string, WidgetDisplayOverride>(StringComparer.OrdinalIgnoreCase);
+            var currentScope = _config.TopBarWidgetDisplayOverrides.TryGetValue(widgetKey, out var ov)
+                ? ov
+                : WidgetDisplayOverride.UseGlobal;
+            menu.AddSubmenu("Display Scope   ›", scopeMenu =>
+            {
+                scopeMenu.AddItem("Use Global", () => SetWidgetDisplayOverride(widgetKey, WidgetDisplayOverride.UseGlobal), isChecked: currentScope == WidgetDisplayOverride.UseGlobal);
+                scopeMenu.AddItem("All Displays", () => SetWidgetDisplayOverride(widgetKey, WidgetDisplayOverride.AllDisplays), isChecked: currentScope == WidgetDisplayOverride.AllDisplays);
+                scopeMenu.AddItem("Primary Only", () => SetWidgetDisplayOverride(widgetKey, WidgetDisplayOverride.PrimaryOnly), isChecked: currentScope == WidgetDisplayOverride.PrimaryOnly);
+            });
+        }
+
+        menu.AddItem($"Hide {displayName}", () =>
+        {
+            _config.TopBarHiddenWidgets ??= [];
+            if (!_config.TopBarHiddenWidgets.Any(w => string.Equals(w, widgetKey, StringComparison.OrdinalIgnoreCase)))
+                _config.TopBarHiddenWidgets.Add(widgetKey);
+            ConfigManager.Save(_config);
+            WidgetConfigChanged?.Invoke();
+        });
+
+        string settingsCategory = widgetKey switch
+        {
+            "Media" => "Media",
+            "Notifications" => "Notifications",
+            "Spotlight" => "Spotlight",
+            "Wallpaper" => "Wallpaper",
+            "Clock" => "TopBar",
+            _ => "TopBarWidgets"
+        };
+
+        menu.AddSeparator();
+        menu.AddItem("Widget Settings...", () =>
+        {
+            if (WidgetSettingsRequested is not null)
+                WidgetSettingsRequested.Invoke(settingsCategory);
+            else
+                PreferencesRequested?.Invoke();
+        });
+
+        menu.ShowAtCursor(showBottomCaret: false);
+    }
+
+    private void SetWidgetZone(string widgetKey, TopBarWidgetZone zone)
+    {
+        _config.TopBarWidgetZones ??= new Dictionary<string, TopBarWidgetZone>(StringComparer.OrdinalIgnoreCase);
+        _config.TopBarWidgetZones[widgetKey] = zone;
+        ConfigManager.Save(_config);
+        WidgetConfigChanged?.Invoke();
+    }
+
+    private void SetWidgetDisplayOverride(string widgetKey, WidgetDisplayOverride scope)
+    {
+        _config.TopBarWidgetDisplayOverrides ??= new Dictionary<string, WidgetDisplayOverride>(StringComparer.OrdinalIgnoreCase);
+        if (scope == WidgetDisplayOverride.UseGlobal)
+            _config.TopBarWidgetDisplayOverrides.Remove(widgetKey);
+        else
+            _config.TopBarWidgetDisplayOverrides[widgetKey] = scope;
+        ConfigManager.Save(_config);
+        WidgetConfigChanged?.Invoke();
     }
 
     private string ResolveMediaPillText(MediaNowPlaying media)
@@ -1370,6 +1636,7 @@ public partial class TopBarWindow : Window
         MediaTrackCloneTranslate.BeginAnimation(TranslateTransform.XProperty, null);
         MediaTrackTranslate.X = 0;
         MediaTrackCloneTranslate.X = 0;
+        System.Windows.Controls.Canvas.SetLeft(MediaTrackText, 0);
         MediaTrackTextClone.Visibility = Visibility.Collapsed;
         MediaTrackText.MaxWidth = double.PositiveInfinity;
         MediaTrackText.TextTrimming = TextTrimming.None;
@@ -1388,7 +1655,10 @@ public partial class TopBarWindow : Window
         MediaTextCanvas.Height = textH;
 
         if (textW <= fixedViewportW)
+        {
+            System.Windows.Controls.Canvas.SetLeft(MediaTrackText, Math.Max(0, (fixedViewportW - textW) / 2.0));
             return;
+        }
 
         if (_config.MusicMarqueeMode == MusicMarqueeMode.StaticEllipsis)
         {
@@ -1806,7 +2076,12 @@ public partial class TopBarWindow : Window
 
     private void UpdateNotificationBadge(int count)
     {
-        if (count > 0 && !_config.NotificationDoNotDisturb)
+        bool dnd = _config.NotificationDoNotDisturb;
+        NotificationsIconText.Text = dnd ? "\uE7ED" : "\uEA8F";
+        NotificationsIconText.Opacity = dnd ? 0.60 : 1.0;
+        NotificationsBtn.ToolTip = dnd ? "Notifications (Do Not Disturb)" : "Notifications";
+
+        if (count > 0 && !dnd)
         {
             NotificationsBadgeText.Text = count > 99 ? "99+" : count.ToString();
             NotificationsBadge.Visibility = Visibility.Visible;

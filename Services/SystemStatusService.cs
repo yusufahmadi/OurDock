@@ -350,11 +350,17 @@ public sealed class SystemStatusService
         "ShellHost"
     };
 
+    private static (string AppName, string ExePath, IntPtr Hwnd) _lastExternalApp = ("Desktop", string.Empty, IntPtr.Zero);
+
     public static (string AppName, string ExePath, IntPtr Hwnd) GetForegroundAppInfo(IntPtr ourDockHwnd, IntPtr topBarHwnd)
     {
         var fg = Win32.GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == ourDockHwnd || fg == topBarHwnd)
+        {
+            if (_lastExternalApp.Hwnd != IntPtr.Zero && Win32.IsWindow(_lastExternalApp.Hwnd) && !Win32.IsIconic(_lastExternalApp.Hwnd))
+                return _lastExternalApp;
             return ("Desktop", string.Empty, IntPtr.Zero);
+        }
 
         var root = Win32.GetAncestor(fg, Win32.GA_ROOT);
         if (root != IntPtr.Zero)
@@ -362,7 +368,11 @@ public sealed class SystemStatusService
 
         Win32.GetWindowThreadProcessId(fg, out uint pid);
         if (pid == 0 || pid == (uint)Environment.ProcessId)
+        {
+            if (_lastExternalApp.Hwnd != IntPtr.Zero && Win32.IsWindow(_lastExternalApp.Hwnd) && !Win32.IsIconic(_lastExternalApp.Hwnd))
+                return _lastExternalApp;
             return ("Desktop", string.Empty, IntPtr.Zero);
+        }
 
         IntPtr hProc = Win32.OpenProcess(Win32.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         if (hProc != IntPtr.Zero)
@@ -376,12 +386,31 @@ public sealed class SystemStatusService
                     var exePath = sb.ToString();
                     var procName = Path.GetFileNameWithoutExtension(exePath);
                     if (IgnoredShellProcesses.Contains(procName))
-                        return ("Desktop", string.Empty, IntPtr.Zero);
+                    {
+                        _lastExternalApp = ("Desktop", string.Empty, IntPtr.Zero);
+                        return _lastExternalApp;
+                    }
+
+                    if (string.Equals(procName, "explorer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string cls = WindowTracker.GetWindowClass(fg);
+                        bool isExplorerWindow =
+                            string.Equals(cls, "CabinetWClass", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(cls, "ExploreWClass", StringComparison.OrdinalIgnoreCase);
+                        if (!isExplorerWindow)
+                        {
+                            _lastExternalApp = ("Desktop", string.Empty, IntPtr.Zero);
+                            return _lastExternalApp;
+                        }
+                        _lastExternalApp = ("File Explorer", exePath, fg);
+                        return _lastExternalApp;
+                    }
 
                     var name = AppNameHelper.GetFriendlyName(exePath);
                     if (string.Equals(name, "Windows Explorer", StringComparison.OrdinalIgnoreCase))
-                        return ("Finder", exePath, fg);
-                    return (name, exePath, fg);
+                        name = "File Explorer";
+                    _lastExternalApp = (name, exePath, fg);
+                    return _lastExternalApp;
                 }
             }
             finally
@@ -390,7 +419,7 @@ public sealed class SystemStatusService
             }
         }
 
-        return ("Desktop", string.Empty, fg);
+        return ("Desktop", string.Empty, IntPtr.Zero);
     }
 
     public static void SendMediaKey(byte vk)

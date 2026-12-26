@@ -25,9 +25,13 @@
         <DataTemplate x:Key="DockItemTemplate">
             <Grid Background="Transparent"
                   Cursor="Hand"
+                  AllowDrop="True"
+                  DragOver="DockItem_DragOver"
+                  Drop="DockItem_Drop"
                   PreviewMouseLeftButtonDown="DockItem_PreviewMouseLeftButtonDown"
                   PreviewMouseMove="DockItem_PreviewMouseMove"
                   PreviewMouseLeftButtonUp="DockItem_PreviewMouseLeftButtonUp"
+                  MouseDown="DockItem_MouseDown"
                   MouseLeftButtonUp="DockItem_Click"
                   MouseRightButtonUp="DockItem_RightClick"
                   MouseEnter="DockItem_MouseEnter"
@@ -35,11 +39,9 @@
                 <Grid.Style>
                     <Style TargetType="Grid">
                         <Setter Property="Margin" Value="{Binding DataContext.ItemMargin, RelativeSource={RelativeSource AncestorType=Window}}" />
-                        <Setter Property="ToolTip" Value="{Binding Name}" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsSeparator}" Value="True">
                                 <Setter Property="Margin" Value="0" />
-                                <Setter Property="ToolTip" Value="{x:Null}" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -126,11 +128,7 @@
                                Width="{Binding DataContext.ImageSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                Height="{Binding DataContext.ImageSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                Stretch="Uniform"
-                               RenderOptions.BitmapScalingMode="HighQuality">
-                            <Image.Effect>
-                                <DropShadowEffect BlurRadius="8" ShadowDepth="2" Direction="270" Opacity="0.38" Color="#FF000000" />
-                            </Image.Effect>
-                        </Image>
+                               RenderOptions.BitmapScalingMode="HighQuality" />
 
                         <!-- Notification Badge -->
                         <Border HorizontalAlignment="Right"
@@ -203,7 +201,6 @@
                           Margin="{Binding ItemMargin}"
                           Background="Transparent"
                           Cursor="Hand"
-                          ToolTip="Start"
                           Visibility="Collapsed"
                           MouseLeftButtonUp="StartButton_Click"
                           MouseRightButtonUp="StartButton_RightClick"
@@ -338,7 +335,6 @@
                           Margin="{Binding ItemMargin}"
                           Background="Transparent"
                           Cursor="Hand"
-                          ToolTip="More running apps"
                           Visibility="Collapsed"
                           MouseLeftButtonUp="OverflowButton_Click"
                           MouseEnter="DockItem_MouseEnter"
@@ -403,7 +399,6 @@
                           Margin="{Binding ItemMargin}"
                           Background="Transparent"
                           Cursor="Hand"
-                          ToolTip="Recycle Bin"
                           Visibility="Collapsed"
                           MouseLeftButtonUp="RecycleBin_Click"
                           MouseRightButtonUp="RecycleBin_RightClick"
@@ -432,11 +427,7 @@
                                    Width="{Binding ImageSize}"
                                    Height="{Binding ImageSize}"
                                    Stretch="Uniform"
-                                   RenderOptions.BitmapScalingMode="HighQuality">
-                                <Image.Effect>
-                                    <DropShadowEffect BlurRadius="8" ShadowDepth="2" Direction="270" Opacity="0.38" Color="#FF000000" />
-                                </Image.Effect>
-                            </Image>
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
                         </Border>
                     </Grid>
 
@@ -453,7 +444,6 @@
                           Margin="{Binding ItemMargin}"
                           Background="Transparent"
                           Cursor="Hand"
-                          ToolTip="OurDock Preferences"
                           Visibility="Collapsed"
                           MouseLeftButtonUp="PreferencesDockItem_Click"
                           MouseRightButtonUp="PreferencesDockItem_RightClick"
@@ -493,5 +483,25 @@
                 </StackPanel>
             </Border>
         </Border>
+
+        <!-- macOS-style Floating Pill Tooltip -->
+        <Popup x:Name="DockTooltipPopup"
+               AllowsTransparency="True"
+               Placement="Top"
+               StaysOpen="True"
+               IsHitTestVisible="False">
+            <Border x:Name="DockTooltipBorder"
+                    Background="#E6141720"
+                    BorderBrush="#38FFFFFF"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="10,4"
+                    Margin="6">
+                <TextBlock x:Name="DockTooltipText"
+                           Foreground="#FFF4F6FA"
+                           FontSize="11.5"
+                           FontWeight="SemiBold" />
+            </Border>
+        </Popup>
     </Grid>
 </Window>

@@ -35,6 +35,7 @@ public partial class WallpaperSwitcherWindow : Window
     private bool _suppressDeactivate;
     private FrameworkElement? _anchorElement;
     private double _anchorTopBarHeight;
+    private FrameworkElement? _centerPrevLayer;
     private Grid? _centerPreviewLayer;
     private ScaleTransform? _centerPreviewScale;
     private SkewTransform? _centerPreviewSkew;
@@ -134,7 +135,7 @@ public partial class WallpaperSwitcherWindow : Window
         Left = sbLeft;
         Top = sbTop;
         _cardScale = Math.Clamp(sbH / 640.0, 1.15, 1.85);
-        FilmstripStage.Height = Math.Round(272 * _cardScale);
+        FilmstripStage.Height = Math.Round(292 * _cardScale);
     }
 
     private void RenderCurrentStyle()
@@ -147,9 +148,8 @@ public partial class WallpaperSwitcherWindow : Window
 
         string styleLabel = _config.WallpaperSwitcherStyle.ToString();
         string transLabel = _config.WallpaperTransitionEffect.ToString();
-        CarouselStyleBtn.Content = $"Style: {styleLabel}";
-        CarouselTransitionBtn.Content = $"Transition: {transLabel}";
-        HintsText.Text = $"← → browse   ·   Enter set   ·   T transition: {transLabel}   ·   P preview   ·   S style: {styleLabel}   ·   V fav   ·   Q favs   ·   F folder   ·   R random   ·   Esc close";
+        CarouselStyleBtn.Content = $"Style: {styleLabel} (S)";
+        CarouselTransitionBtn.Content = $"Transition: {transLabel} (T)";
 
         RenderCarousel();
     }
@@ -207,8 +207,6 @@ public partial class WallpaperSwitcherWindow : Window
         if (_filteredWallpapers.Count == 0)
         {
             CarouselEmptyState.Visibility = Visibility.Visible;
-            CarouselMetaText.Text = _favoritesOnly ? "No favorite wallpapers" : "No wallpapers found";
-            CarouselFavStarText.Text = "☆";
             return;
         }
 
@@ -237,25 +235,55 @@ public partial class WallpaperSwitcherWindow : Window
             FilmstripPanel.Children.Add(style switch
             {
                 WallpaperSwitcherStyle.Slant => CreateSlantedCard(wpPath, idx, offset, isCenter, isActive),
-                WallpaperSwitcherStyle.Deck => CreateStyledCard(wpPath, idx, offset, isCenter, isActive, 14, offset * 3.5, Math.Abs(offset) * 8, -28),
-                WallpaperSwitcherStyle.Liquid => CreateStyledCard(wpPath, idx, offset, isCenter, isActive, 28, 0, 0, 8),
-                WallpaperSwitcherStyle.Orbit => CreateStyledCard(wpPath, idx, offset, isCenter, isActive, 16, offset * 2.0, offset * offset * 11, 4),
+                WallpaperSwitcherStyle.Deck => CreateStyledCard(wpPath, idx, offset, isCenter, isActive, 16, offset * 5.0, Math.Abs(offset) * 14, -42, addShadow: true),
+                WallpaperSwitcherStyle.Hexagon => CreateHexagonCard(wpPath, idx, offset, isCenter, isActive),
+                WallpaperSwitcherStyle.Liquid => CreateLiquidCard(wpPath, idx, offset, isCenter, isActive),
+                WallpaperSwitcherStyle.Orbit => CreateStyledCard(wpPath, idx, offset, isCenter, isActive, 18, offset * 4.5, offset * offset * 14, -10, addShadow: isCenter),
                 WallpaperSwitcherStyle.Strip => CreateStripCard(wpPath, idx, offset, isCenter, isActive),
                 _ => CreateCoverflowCard(wpPath, idx, offset, isCenter, isActive)
             });
         }
+    }
 
-        string currentPath = _filteredWallpapers[_selectedIndex];
-        bool isFav = _config.FavoriteWallpapers.Any(f => string.Equals(f, currentPath, StringComparison.OrdinalIgnoreCase));
-        bool isCurrentActive = string.Equals(currentPath, activeWp, StringComparison.OrdinalIgnoreCase);
-        CarouselFavStarText.Text = isFav ? "★" : "☆";
-        CarouselFavStarText.Foreground = isFav
-            ? new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24))
-            : new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
+    private readonly Dictionary<string, string> _imageDetailsCache = new(StringComparer.OrdinalIgnoreCase);
 
-        string fileName = Path.GetFileName(currentPath);
-        string activeTag = isCurrentActive ? "  ·  ACTIVE" : string.Empty;
-        CarouselMetaText.Text = $"{fileName}   ·   {_selectedIndex + 1} / {_filteredWallpapers.Count}{activeTag}";
+    private string GetImageDetailsText(string path)
+    {
+        if (_imageDetailsCache.TryGetValue(path, out string? cached))
+            return cached;
+
+        string resText = string.Empty;
+        string sizeText = string.Empty;
+        try
+        {
+            var fi = new FileInfo(path);
+            if (fi.Exists)
+            {
+                double mb = fi.Length / (1024.0 * 1024.0);
+                sizeText = mb >= 1.0 ? $"{mb:F1} MB" : $"{Math.Max(1, fi.Length / 1024.0):F0} KB";
+
+                using var fs = File.OpenRead(path);
+                var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(
+                    fs,
+                    System.Windows.Media.Imaging.BitmapCreateOptions.DelayCreation,
+                    System.Windows.Media.Imaging.BitmapCacheOption.None);
+                if (decoder.Frames.Count > 0)
+                {
+                    var frame = decoder.Frames[0];
+                    resText = $"{frame.PixelWidth} × {frame.PixelHeight}";
+                }
+            }
+        }
+        catch
+        {
+            // Ignore unreadable metadata
+        }
+
+        string combined = !string.IsNullOrEmpty(resText) && !string.IsNullOrEmpty(sizeText)
+            ? $"{resText}  ·  {sizeText}"
+            : (!string.IsNullOrEmpty(resText) ? resText : sizeText);
+        _imageDetailsCache[path] = combined;
+        return combined;
     }
 
     private UIElement CreateSlantedCard(string path, int index, int offset, bool isCenter, bool isActive)
@@ -329,12 +357,171 @@ public partial class WallpaperSwitcherWindow : Window
         return card;
     }
 
+    private UIElement CreateHexagonCard(string path, int index, int offset, bool isCenter, bool isActive)
+    {
+        double w = Math.Round((isCenter ? 420 : Math.Abs(offset) switch { 1 => 210, 2 => 184, _ => 158 }) * _cardScale);
+        double h = Math.Round((isCenter ? 248 : Math.Abs(offset) switch { 1 => 176, 2 => 156, _ => 136 }) * _cardScale);
+        double inset = Math.Round(w * 0.22);
+        double overlap = Math.Round((isCenter ? -34 : -38) * _cardScale);
+        double yShift = isCenter ? 0 : Math.Round((Math.Abs(offset) % 2 == 1 ? -34 : 30) * _cardScale);
+
+        var geo = new PathGeometry();
+        var fig = new PathFigure { StartPoint = new System.Windows.Point(inset, 0), IsClosed = true, IsFilled = true };
+        fig.Segments.Add(new LineSegment(new System.Windows.Point(w - inset, 0), true));
+        fig.Segments.Add(new LineSegment(new System.Windows.Point(w, h * 0.5), true));
+        fig.Segments.Add(new LineSegment(new System.Windows.Point(w - inset, h), true));
+        fig.Segments.Add(new LineSegment(new System.Windows.Point(inset, h), true));
+        fig.Segments.Add(new LineSegment(new System.Windows.Point(0, h * 0.5), true));
+        geo.Figures.Add(fig);
+        geo.Freeze();
+
+        var card = new Grid
+        {
+            Width = w,
+            Height = h,
+            Margin = new Thickness(offset == -3 ? 0 : overlap, 0, 0, 0),
+            Cursor = Cursors.Hand,
+            Opacity = isCenter ? 1.0 : Math.Abs(offset) switch { 1 => 0.84, 2 => 0.62, _ => 0.42 },
+            RenderTransform = Math.Abs(yShift) > 0.01 ? new TranslateTransform(0, yShift) : null,
+            Clip = geo
+        };
+        System.Windows.Controls.Panel.SetZIndex(card, isCenter ? 10 : 5 - Math.Abs(offset));
+
+        card.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(0x1B, 0x1E, 0x28)) });
+
+        if (isCenter)
+            AttachCenterPreviewHost(card, path, 1080, w, h);
+        else
+        {
+            var img = new System.Windows.Controls.Image
+            {
+                Stretch = Stretch.UniformToFill,
+                Source = GetThumbOrLoadAsync(path, 480)
+            };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            card.Children.Add(img);
+        }
+
+        if (!isCenter)
+            card.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb(0x38, 0x00, 0x00, 0x00)) });
+
+        var strokePath = new System.Windows.Shapes.Path
+        {
+            Data = geo,
+            Stroke = isCenter
+                ? (isActive ? AccentService.PrimaryBrush : new SolidColorBrush(Color.FromArgb(0xE8, 0xFF, 0xFF, 0xFF)))
+                : new SolidColorBrush(Color.FromArgb(0x48, 0xFF, 0xFF, 0xFF)),
+            StrokeThickness = isCenter ? 2.4 : 1.1,
+            IsHitTestVisible = false
+        };
+        card.Children.Add(strokePath);
+
+        card.MouseLeftButtonUp += (_, _) =>
+        {
+            if (isCenter) ApplyWallpaper(path);
+            else { _selectedIndex = index; RenderCurrentStyle(); _ = PreloadVisibleThumbnailsAsync(); }
+        };
+
+        return card;
+    }
+
+    private UIElement CreateLiquidCard(string path, int index, int offset, bool isCenter, bool isActive)
+    {
+        double w = Math.Round((isCenter ? 460 : Math.Abs(offset) switch { 1 => 182, 2 => 148, _ => 122 }) * _cardScale);
+        double h = Math.Round((isCenter ? 248 : Math.Abs(offset) switch { 1 => 218, 2 => 190, _ => 164 }) * _cardScale);
+        double wave = Math.Round(24 * _cardScale);
+        double overlapMargin = Math.Round((-2 * wave + 6) * _cardScale);
+
+        // Interlocking S-Curve wave slice PathGeometry
+        var geo = new PathGeometry();
+        var fig = new PathFigure { StartPoint = new System.Windows.Point(wave, 0), IsClosed = true, IsFilled = true };
+        fig.Segments.Add(new LineSegment(new System.Windows.Point(w - wave, 0), true));
+        fig.Segments.Add(new BezierSegment(
+            new System.Windows.Point(w - 2 * wave, h * 0.33),
+            new System.Windows.Point(w, h * 0.67),
+            new System.Windows.Point(w - wave, h),
+            true));
+        fig.Segments.Add(new LineSegment(new System.Windows.Point(wave, h), true));
+        fig.Segments.Add(new BezierSegment(
+            new System.Windows.Point(2 * wave, h * 0.67),
+            new System.Windows.Point(0, h * 0.33),
+            new System.Windows.Point(wave, 0),
+            true));
+        geo.Figures.Add(fig);
+        geo.Freeze();
+
+        var card = new Grid
+        {
+            Width = w,
+            Height = h,
+            Margin = new Thickness(offset == -3 ? 0 : overlapMargin, 0, 0, 0),
+            Cursor = Cursors.Hand,
+            Opacity = isCenter ? 1.0 : Math.Abs(offset) switch { 1 => 0.84, 2 => 0.62, _ => 0.42 },
+            Clip = geo
+        };
+        System.Windows.Controls.Panel.SetZIndex(card, isCenter ? 10 : 5 - Math.Abs(offset));
+
+        card.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(0x1B, 0x1E, 0x28)) });
+
+        if (isCenter)
+            AttachCenterPreviewHost(card, path, 1080, w, h);
+        else
+        {
+            var img = new System.Windows.Controls.Image
+            {
+                Stretch = Stretch.UniformToFill,
+                Source = GetThumbOrLoadAsync(path, 480)
+            };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            card.Children.Add(img);
+        }
+
+        if (!isCenter)
+            card.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb(0x36, 0x00, 0x00, 0x00)) });
+
+        // Glossy glass sheen along top-left edge
+        var sheen = new Border
+        {
+            IsHitTestVisible = false,
+            Background = new LinearGradientBrush
+            {
+                StartPoint = new System.Windows.Point(0, 0),
+                EndPoint = new System.Windows.Point(0.75, 0.75),
+                GradientStops =
+                [
+                    new GradientStop(Color.FromArgb(isCenter ? (byte)0x30 : (byte)0x20, 0xFF, 0xFF, 0xFF), 0.0),
+                    new GradientStop(Color.FromArgb(0x0C, 0xFF, 0xFF, 0xFF), 0.28),
+                    new GradientStop(Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 0.50)
+                ]
+            }
+        };
+        card.Children.Add(sheen);
+
+        var strokePath = new System.Windows.Shapes.Path
+        {
+            Data = geo,
+            Stroke = isCenter
+                ? (isActive ? AccentService.PrimaryBrush : new SolidColorBrush(Color.FromArgb(0xE8, 0xFF, 0xFF, 0xFF)))
+                : new SolidColorBrush(Color.FromArgb(0x48, 0xFF, 0xFF, 0xFF)),
+            StrokeThickness = isCenter ? 2.4 : 1.1,
+            IsHitTestVisible = false
+        };
+        card.Children.Add(strokePath);
+
+        card.MouseLeftButtonUp += (_, _) =>
+        {
+            if (isCenter) ApplyWallpaper(path);
+            else { _selectedIndex = index; RenderCurrentStyle(); _ = PreloadVisibleThumbnailsAsync(); }
+        };
+        return card;
+    }
+
     private UIElement CreateStyledCard(
         string path, int index, int offset, bool isCenter, bool isActive,
-        double cornerRadius, double angleDeg, double yShift, double overlapMargin)
+        double cornerRadius, double angleDeg, double yShift, double overlapMargin, bool addShadow = false)
     {
-        double w = Math.Round((isCenter ? 430 : Math.Abs(offset) switch { 1 => 152, 2 => 118, _ => 92 }) * _cardScale);
-        double h = Math.Round((isCenter ? 242 : Math.Abs(offset) switch { 1 => 206, 2 => 176, _ => 148 }) * _cardScale);
+        double w = Math.Round((isCenter ? 430 : Math.Abs(offset) switch { 1 => 156, 2 => 122, _ => 96 }) * _cardScale);
+        double h = Math.Round((isCenter ? 242 : Math.Abs(offset) switch { 1 => 208, 2 => 178, _ => 150 }) * _cardScale);
         overlapMargin = Math.Round(overlapMargin * _cardScale);
         yShift = Math.Round(yShift * _cardScale);
 
@@ -354,16 +541,29 @@ public partial class WallpaperSwitcherWindow : Window
             Cursor = Cursors.Hand,
             RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
             RenderTransform = tg,
-            Opacity = isCenter ? 1.0 : Math.Abs(offset) switch { 1 => 0.80, 2 => 0.58, _ => 0.38 },
+            Opacity = isCenter ? 1.0 : Math.Abs(offset) switch { 1 => 0.82, 2 => 0.60, _ => 0.40 },
             Background = new SolidColorBrush(Color.FromRgb(0x1B, 0x1E, 0x28)),
             BorderBrush = isCenter
                 ? (isActive ? AccentService.PrimaryBrush : new SolidColorBrush(Color.FromArgb(0xE8, 0xFF, 0xFF, 0xFF)))
-                : new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(isCenter ? 2.2 : 1.0)
+                : new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(isCenter ? 2.2 : 1.0),
+            Effect = addShadow
+                ? new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color = Colors.Black,
+                    BlurRadius = isCenter ? 24 : 14,
+                    ShadowDepth = isCenter ? 6 : 3,
+                    Opacity = isCenter ? 0.55 : 0.35
+                }
+                : null
         };
         System.Windows.Controls.Panel.SetZIndex(card, isCenter ? 10 : 5 - Math.Abs(offset));
 
-        var host = new Grid { ClipToBounds = true };
+        var host = new Grid
+        {
+            ClipToBounds = true,
+            Clip = CreateRoundedRectGeometry(Math.Max(1, w - (isCenter ? 4.4 : 2.0)), Math.Max(1, h - (isCenter ? 4.4 : 2.0)), new CornerRadius(cornerRadius), isCenter ? 2.2 : 1.0)
+        };
         if (isCenter)
             AttachCenterPreviewHost(host, path, 1080, w, h);
         else
@@ -388,6 +588,7 @@ public partial class WallpaperSwitcherWindow : Window
 
     private void AttachCenterPreviewHost(Grid parent, string path, int decodeWidth, double w, double h)
     {
+        _centerPrevLayer = null;
         int prevIdx = _filteredWallpapers.Count > 1
             ? (_selectedIndex - 1 + _filteredWallpapers.Count) % _filteredWallpapers.Count
             : -1;
@@ -400,6 +601,7 @@ public partial class WallpaperSwitcherWindow : Window
             };
             RenderOptions.SetBitmapScalingMode(prevImg, BitmapScalingMode.HighQuality);
             parent.Children.Add(prevImg);
+            _centerPrevLayer = prevImg;
         }
 
         _centerPreviewScale = new ScaleTransform(1, 1);
@@ -428,6 +630,135 @@ public partial class WallpaperSwitcherWindow : Window
         parent.Children.Add(_centerEffectCanvas);
         _centerPreviewW = w;
         _centerPreviewH = h;
+
+        bool isSlant = _config.WallpaperSwitcherStyle == WallpaperSwitcherStyle.Slant;
+        bool isHex = _config.WallpaperSwitcherStyle == WallpaperSwitcherStyle.Hexagon;
+        bool isLiquid = _config.WallpaperSwitcherStyle == WallpaperSwitcherStyle.Liquid;
+        double hexPad = Math.Round(w * 0.22) + 8;
+        double wavePad = Math.Round(34 * _cardScale);
+        double leftPad = isHex ? hexPad : (isSlant ? Math.Round(56 * _cardScale) : (isLiquid ? wavePad : 12));
+        double rightPad = isHex ? hexPad : (isLiquid ? wavePad : 12);
+        bool isFav = _config.FavoriteWallpapers.Any(f => string.Equals(f, path, StringComparison.OrdinalIgnoreCase));
+        string? activeWp = GetActiveWallpaperForTarget();
+        bool isActive = string.Equals(path, activeWp, StringComparison.OrdinalIgnoreCase);
+
+        if (isActive)
+        {
+            var activePill = new Border
+            {
+                Background = AccentService.PrimaryBrush,
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(9, 3, 9, 3),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(leftPad, 12, 0, 0),
+                IsHitTestVisible = false
+            };
+            activePill.Child = new TextBlock
+            {
+                Text = "ACTIVE",
+                FontSize = 10,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White
+            };
+            parent.Children.Add(activePill);
+        }
+
+        var favBtn = new Border
+        {
+            Width = 30,
+            Height = 30,
+            CornerRadius = new CornerRadius(15),
+            Background = new SolidColorBrush(Color.FromArgb(0xB8, 0x10, 0x12, 0x18)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x44, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 12, rightPad, 0),
+            Cursor = Cursors.Hand,
+            ToolTip = "Toggle Favorite (V)"
+        };
+        favBtn.Child = new TextBlock
+        {
+            Text = isFav ? "★" : "☆",
+            FontSize = 15,
+            Foreground = isFav
+                ? new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24))
+                : new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA)),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, -1, 0, 0)
+        };
+        favBtn.MouseLeftButtonUp += (_, ev) =>
+        {
+            ev.Handled = true;
+            ToggleFavoritePath(path);
+            RenderCurrentStyle();
+        };
+        parent.Children.Add(favBtn);
+
+        // Bottom overlay inside the center image: name + resolution/size on left, index/total on right
+        double bottomLeftPad = isHex ? hexPad : (isSlant ? 16 : (isLiquid ? wavePad : 14));
+        double bottomRightPad = isHex ? hexPad : (isSlant ? Math.Round(56 * _cardScale) : (isLiquid ? wavePad : 14));
+
+        var bottomScrim = new Border
+        {
+            VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false,
+            Padding = new Thickness(bottomLeftPad, 24, bottomRightPad, 12),
+            Background = new LinearGradientBrush(
+                Color.FromArgb(0x00, 0x0A, 0x0C, 0x12),
+                Color.FromArgb(0xDF, 0x0A, 0x0C, 0x12),
+                new System.Windows.Point(0, 0),
+                new System.Windows.Point(0, 1))
+        };
+
+        var bottomDock = new DockPanel { LastChildFill = true };
+
+        var indexPill = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0x98, 0x14, 0x18, 0x22)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x36, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(9, 3, 9, 3),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(10, 0, 0, 0)
+        };
+        DockPanel.SetDock(indexPill, Dock.Right);
+        indexPill.Child = new TextBlock
+        {
+            Text = $"{_selectedIndex + 1} / {_filteredWallpapers.Count}",
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Brushes.White
+        };
+        bottomDock.Children.Add(indexPill);
+
+        var leftInfo = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
+        leftInfo.Children.Add(new TextBlock
+        {
+            Text = Path.GetFileName(path),
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Brushes.White,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        string details = GetImageDetailsText(path);
+        if (!string.IsNullOrEmpty(details))
+        {
+            leftInfo.Children.Add(new TextBlock
+            {
+                Text = details,
+                FontSize = 11,
+                Foreground = new SolidColorBrush(Color.FromArgb(0xD8, 0xD4, 0xDA, 0xE6)),
+                Margin = new Thickness(0, 1, 0, 0)
+            });
+        }
+        bottomDock.Children.Add(leftInfo);
+
+        bottomScrim.Child = bottomDock;
+        parent.Children.Add(bottomScrim);
     }
 
     private void PlayCenterTransitionPreview()
@@ -445,7 +776,8 @@ public partial class WallpaperSwitcherWindow : Window
             _centerEffectCanvas,
             _centerPreviewW,
             _centerPreviewH,
-            _config.WallpaperTransitionEffect);
+            _config.WallpaperTransitionEffect,
+            _centerPrevLayer);
     }
 
     private UIElement CreateStripCard(string path, int index, int offset, bool isCenter, bool isActive)
@@ -467,7 +799,11 @@ public partial class WallpaperSwitcherWindow : Window
                 : new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(isCenter ? 2.0 : 1.0)
         };
-        var host = new Grid { ClipToBounds = true };
+        var host = new Grid
+        {
+            ClipToBounds = true,
+            Clip = CreateRoundedRectGeometry(Math.Max(1, w - (isCenter ? 4.0 : 2.0)), Math.Max(1, h - (isCenter ? 4.0 : 2.0)), new CornerRadius(6), isCenter ? 2.0 : 1.0)
+        };
         if (isCenter)
             AttachCenterPreviewHost(host, path, 1080, w, h);
         else
@@ -492,26 +828,50 @@ public partial class WallpaperSwitcherWindow : Window
 
     private UIElement CreateCoverflowCard(string path, int index, int offset, bool isCenter, bool isActive)
     {
-        double w = Math.Round((isCenter ? 430 : Math.Abs(offset) switch { 1 => 152, 2 => 118, _ => 92 }) * _cardScale);
-        double h = Math.Round((isCenter ? 244 : Math.Abs(offset) switch { 1 => 204, 2 => 172, _ => 144 }) * _cardScale);
+        double w = Math.Round((isCenter ? 440 : Math.Abs(offset) switch { 1 => 176, 2 => 136, _ => 104 }) * _cardScale);
+        double h = Math.Round((isCenter ? 248 : Math.Abs(offset) switch { 1 => 212, 2 => 182, _ => 152 }) * _cardScale);
+        double overlap = Math.Round((isCenter ? -16 : -22) * _cardScale);
+
+        // Simulated 3D Coverflow perspective tilt on side cards
+        var tg = new TransformGroup();
+        if (!isCenter)
+        {
+            double skewY = offset < 0 ? -9.0 : 9.0;
+            tg.Children.Add(new SkewTransform(0, skewY));
+            tg.Children.Add(new ScaleTransform(0.92, 1.0));
+        }
 
         var card = new Border
         {
             Width = w,
             Height = h,
             CornerRadius = new CornerRadius(12),
-            Margin = new Thickness(offset == -3 ? 0 : 6, 0, 0, 0),
+            Margin = new Thickness(offset == -3 ? 0 : overlap, 0, 0, 0),
             ClipToBounds = true,
             Cursor = Cursors.Hand,
-            Opacity = isCenter ? 1.0 : Math.Abs(offset) switch { 1 => 0.78, 2 => 0.56, _ => 0.36 },
+            RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
+            RenderTransform = tg,
+            Opacity = isCenter ? 1.0 : Math.Abs(offset) switch { 1 => 0.84, 2 => 0.62, _ => 0.42 },
             Background = new SolidColorBrush(Color.FromRgb(0x1B, 0x1E, 0x28)),
             BorderBrush = isCenter
                 ? (isActive ? AccentService.PrimaryBrush : new SolidColorBrush(Color.FromArgb(0xE8, 0xFF, 0xFF, 0xFF)))
-                : new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(isCenter ? 2.2 : 1.0)
+                : new SolidColorBrush(Color.FromArgb(0x42, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(isCenter ? 2.2 : 1.0),
+            Effect = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = Colors.Black,
+                BlurRadius = isCenter ? 24 : 12,
+                ShadowDepth = isCenter ? 6 : 3,
+                Opacity = isCenter ? 0.55 : 0.35
+            }
         };
+        System.Windows.Controls.Panel.SetZIndex(card, isCenter ? 10 : 5 - Math.Abs(offset));
 
-        var host = new Grid { ClipToBounds = true };
+        var host = new Grid
+        {
+            ClipToBounds = true,
+            Clip = CreateRoundedRectGeometry(Math.Max(1, w - (isCenter ? 4.4 : 2.0)), Math.Max(1, h - (isCenter ? 4.4 : 2.0)), new CornerRadius(12), isCenter ? 2.2 : 1.0)
+        };
         if (isCenter)
             AttachCenterPreviewHost(host, path, 1080, w, h);
         else
@@ -539,6 +899,32 @@ public partial class WallpaperSwitcherWindow : Window
         };
 
         return card;
+    }
+
+    private static PathGeometry CreateRoundedRectGeometry(double w, double h, CornerRadius cr, double inset = 0)
+    {
+        double tl = Math.Min(Math.Max(0, cr.TopLeft - inset), Math.Min(w, h) * 0.5);
+        double tr = Math.Min(Math.Max(0, cr.TopRight - inset), Math.Min(w, h) * 0.5);
+        double br = Math.Min(Math.Max(0, cr.BottomRight - inset), Math.Min(w, h) * 0.5);
+        double bl = Math.Min(Math.Max(0, cr.BottomLeft - inset), Math.Min(w, h) * 0.5);
+
+        var fig = new PathFigure { StartPoint = new System.Windows.Point(tl, 0), IsClosed = true, IsFilled = true };
+        fig.Segments.Add(new LineSegment(new System.Windows.Point(w - tr, 0), true));
+        if (tr > 0)
+            fig.Segments.Add(new ArcSegment(new System.Windows.Point(w, tr), new System.Windows.Size(tr, tr), 0, false, SweepDirection.Clockwise, true));
+        fig.Segments.Add(new LineSegment(new System.Windows.Point(w, h - br), true));
+        if (br > 0)
+            fig.Segments.Add(new ArcSegment(new System.Windows.Point(w - br, h), new System.Windows.Size(br, br), 0, false, SweepDirection.Clockwise, true));
+        fig.Segments.Add(new LineSegment(new System.Windows.Point(bl, h), true));
+        if (bl > 0)
+            fig.Segments.Add(new ArcSegment(new System.Windows.Point(0, h - bl), new System.Windows.Size(bl, bl), 0, false, SweepDirection.Clockwise, true));
+        fig.Segments.Add(new LineSegment(new System.Windows.Point(0, tl), true));
+        if (tl > 0)
+            fig.Segments.Add(new ArcSegment(new System.Windows.Point(tl, 0), new System.Windows.Size(tl, tl), 0, false, SweepDirection.Clockwise, true));
+
+        var geo = new PathGeometry([fig]);
+        geo.Freeze();
+        return geo;
     }
 
     private ImageSource? GetThumbOrLoadAsync(string path, int decodeWidth)
@@ -621,8 +1007,11 @@ public partial class WallpaperSwitcherWindow : Window
 
     private void CycleStyle_Click(object sender, RoutedEventArgs e)
     {
-        int count = Enum.GetValues<WallpaperSwitcherStyle>().Length;
-        _config.WallpaperSwitcherStyle = (WallpaperSwitcherStyle)(((int)_config.WallpaperSwitcherStyle + 1) % count);
+        var ordered = Enum.GetValues<WallpaperSwitcherStyle>()
+            .OrderBy(s => s.ToString(), StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        int idx = Array.IndexOf(ordered, _config.WallpaperSwitcherStyle);
+        _config.WallpaperSwitcherStyle = ordered[(idx + 1) % ordered.Length];
         ConfigManager.Save(_config);
         PositionForCurrentStyle();
         RenderCurrentStyle();
@@ -631,8 +1020,11 @@ public partial class WallpaperSwitcherWindow : Window
 
     private void CycleTransition_Click(object sender, RoutedEventArgs e)
     {
-        int count = Enum.GetValues<WallpaperTransitionEffect>().Length;
-        _config.WallpaperTransitionEffect = (WallpaperTransitionEffect)(((int)_config.WallpaperTransitionEffect + 1) % count);
+        var ordered = Enum.GetValues<WallpaperTransitionEffect>()
+            .OrderBy(t => t.ToString(), StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        int idx = Array.IndexOf(ordered, _config.WallpaperTransitionEffect);
+        _config.WallpaperTransitionEffect = ordered[(idx + 1) % ordered.Length];
         ConfigManager.Save(_config);
         RenderCurrentStyle();
         PlayCenterTransitionPreview();
@@ -787,6 +1179,17 @@ public partial class WallpaperSwitcherWindow : Window
     {
         if (_isClosing) return;
         _isClosing = true;
-        try { Close(); } catch (InvalidOperationException) { }
+        try
+        {
+            FilmstripPanel.Children.Clear();
+            _loadedThumbs.Clear();
+            _centerPrevLayer = null;
+            _centerPreviewLayer = null;
+            _centerEffectCanvas?.Children.Clear();
+            WallpaperService.TrimCaches();
+            Close();
+            GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+        }
+        catch (InvalidOperationException) { }
     }
 }

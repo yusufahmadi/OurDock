@@ -123,6 +123,18 @@ public partial class SettingsWindow : Window
 
         ShowEndTaskCheckBox.IsChecked = _config.ShowEndTaskInMenu;
         ShowStartButtonCheckBox.IsChecked = _config.ShowStartButton;
+        UseCustomStartMenuCheckBox.IsChecked = _config.UseCustomStartMenu;
+        InterceptWindowsKeyCheckBox.IsChecked = _config.InterceptWindowsKey;
+        StartMenuLayoutCombo.SelectedIndex = (int)_config.StartMenuLayoutMode;
+        StartMenuViewModeCombo.SelectedIndex = (int)_config.StartMenuViewMode;
+        StartMenuFolderStyleCombo.SelectedIndex = (int)_config.StartMenuFolderStyle;
+        StartMenuGroupAlphaCheckBox.IsChecked = _config.StartMenuGroupByAlphabet;
+        CompactColumnsSlider.Value = Math.Clamp(_config.StartMenuCompactColumns, 4, 10);
+        FullscreenColumnsSlider.Value = Math.Clamp(_config.StartMenuFullscreenColumns, 7, 12);
+        CompactColumnsValueText.Text = $"{(int)CompactColumnsSlider.Value} cols";
+        FullscreenColumnsValueText.Text = $"{(int)FullscreenColumnsSlider.Value} cols";
+        UpdateCustomStartMenuChildStates();
+        BuildHiddenStartAppsList();
         ShowTopBarCheckBox.IsChecked = _config.ShowTopBar;
         ShowBadgesCheckBox.IsChecked = _config.ShowNotificationBadges;
         ShowRecycleBinCheckBox.IsChecked = _config.ShowRecycleBin;
@@ -132,6 +144,18 @@ public partial class SettingsWindow : Window
         LockDraggingCheckBox.IsChecked = _config.LockIconDragging;
         BounceAttentionCheckBox.IsChecked = _config.BounceIconOnAttention;
         RunAtStartupCheckBox.IsChecked = StartupService.IsEnabled();
+        EnableDockRightClickCheckBox.IsChecked = _config.EnableDockRightClickMenu;
+        EnableTopBarRightClickCheckBox.IsChecked = _config.EnableTopBarRightClickMenu;
+        EnableTopBarPillRightClickCheckBox.IsChecked = _config.EnableTopBarPillRightClickMenu;
+        EnableActiveAppMenuCheckBox.IsChecked = _config.EnableActiveAppClickMenu;
+        CtxShowTaskbarCheckBox.IsChecked = _config.ContextMenuShowTaskbarToggle;
+        CtxShowLockDraggingCheckBox.IsChecked = _config.ContextMenuShowLockDragging;
+        CtxShowHideTopBarCheckBox.IsChecked = _config.ContextMenuShowHideTopBar;
+        CtxShowResetOrderCheckBox.IsChecked = _config.ContextMenuShowResetWidgetOrder;
+        CtxShowTaskManagerCheckBox.IsChecked = _config.ContextMenuShowTaskManager;
+        CtxShowRestartCheckBox.IsChecked = _config.ContextMenuShowRestart;
+        CtxShowQuitCheckBox.IsChecked = _config.ContextMenuShowQuit;
+        UpdateContextMenuChildStates();
 
         _config.TopBarRightOrder = TopBarWidgetOrderHelper.Normalize(_config.TopBarRightOrder);
         BuildWidgetOrderRows();
@@ -208,6 +232,7 @@ public partial class SettingsWindow : Window
                 "General" => "General",
                 "Dock" => "Dock",
                 "TopBar" => "Top Bar & Clock",
+                "TopBarWidgets" => "Top Bar Widgets",
                 "Media" => "Media & Music",
                 "Notifications" => "Notifications & OSD",
                 "Spotlight" => "Spotlight",
@@ -215,6 +240,7 @@ public partial class SettingsWindow : Window
                 "Displays" => "Displays",
                 "Wallpaper" => "Wallpaper",
                 "PinnedApps" => "Apps & Logos",
+                "ContextMenus" => "Context Menus",
                 "Telegram" => "Telegram Remote",
                 "Diagnostics" => "Diagnostics & Logs",
                 _ => "Preferences"
@@ -250,6 +276,7 @@ public partial class SettingsWindow : Window
             }
 
             card.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSearchCategoryBadge(card, cardCategory, isSearching && match);
             if (match)
             {
                 visibleCount++;
@@ -261,6 +288,62 @@ public partial class SettingsWindow : Window
         NoSearchResultsText.Visibility = (isSearching && visibleCount == 0)
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    private static string GetCategoryDisplayName(string category) => category switch
+    {
+        "General" => "GENERAL",
+        "Dock" => "DOCK",
+        "TopBar" => "TOP BAR & CLOCK",
+        "TopBarWidgets" => "TOP BAR WIDGETS",
+        "Media" => "MEDIA & MUSIC",
+        "Notifications" => "NOTIFICATIONS & OSD",
+        "Spotlight" => "SPOTLIGHT",
+        "Theme" => "THEME & STYLE",
+        "Displays" => "DISPLAYS",
+        "Wallpaper" => "WALLPAPER",
+        "PinnedApps" => "APPS & LOGOS",
+        "ContextMenus" => "CONTEXT MENUS",
+        "Telegram" => "TELEGRAM REMOTE",
+        "Diagnostics" => "DIAGNOSTICS & LOGS",
+        _ => category.ToUpperInvariant()
+    };
+
+    private static void UpdateSearchCategoryBadge(Border card, string category, bool show)
+    {
+        if (card.Child is not StackPanel sp) return;
+        var existing = sp.Children.OfType<Border>().FirstOrDefault(b => string.Equals(b.Tag as string, "SearchCatBadge", StringComparison.Ordinal));
+        if (!show)
+        {
+            if (existing is not null)
+                existing.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (existing is null)
+        {
+            existing = new Border
+            {
+                Tag = "SearchCatBadge",
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(7, 2, 7, 2),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                Margin = new Thickness(0, 0, 0, 6),
+                Child = new TextBlock
+                {
+                    Text = GetCategoryDisplayName(category),
+                    FontSize = 9.5,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB8, 0xC0, 0xCE))
+                }
+            };
+            sp.Children.Insert(0, existing);
+        }
+        else
+        {
+            existing.Visibility = Visibility.Visible;
+        }
     }
 
     private void RestoreAllTextHighlights()
@@ -275,6 +358,9 @@ public partial class SettingsWindow : Window
 
     private void HighlightCardTextMatches(DependencyObject obj, string[] tokens)
     {
+        if (obj is FrameworkElement fe && string.Equals(fe.Tag as string, "SearchCatBadge", StringComparison.Ordinal))
+            return;
+
         if (obj is TextBlock tb)
         {
             // Skip dynamic value labels (e.g. "33 px", "28 px")
@@ -384,14 +470,24 @@ public partial class SettingsWindow : Window
         Button[] navButtons =
         [
             NavGeneral, NavTheme, NavDock, NavDisplays,
-            NavTopBar, NavMedia, NavNotifications, NavSpotlight,
-            NavWallpaper, NavPinned, NavTelegram, NavDiagnostics
+            NavTopBar, NavTopBarWidgets, NavMedia, NavNotifications, NavSpotlight,
+            NavWallpaper, NavPinned, NavContextMenus, NavTelegram, NavDiagnostics
         ];
         foreach (var btn in navButtons)
         {
             bool active = !isSearching && string.Equals(btn.Tag?.ToString(), _activeCategory, StringComparison.OrdinalIgnoreCase);
             btn.Background = active ? activeBg : transparent;
         }
+    }
+
+    public void SelectCategory(string? category)
+    {
+        if (string.IsNullOrWhiteSpace(category)) return;
+        _activeCategory = category;
+        if (!string.IsNullOrEmpty(SearchBox.Text))
+            SearchBox.Clear();
+        ApplyCategoryAndSearch();
+        ContentScrollViewer?.ScrollToTop();
     }
 
     private void Nav_Click(object sender, RoutedEventArgs e)
@@ -401,6 +497,22 @@ public partial class SettingsWindow : Window
         if (!string.IsNullOrEmpty(SearchBox.Text))
             SearchBox.Clear();
         ApplyCategoryAndSearch();
+        ContentScrollViewer?.ScrollToTop();
+    }
+
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && !string.IsNullOrEmpty(SearchBox.Text))
+        {
+            SearchBox.Clear();
+            e.Handled = true;
+        }
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyCategoryAndSearch();
@@ -627,10 +739,13 @@ public partial class SettingsWindow : Window
                     int? prevZoneGlobalIdx = pos > 0 ? indices[pos - 1] : null;
                     int? nextZoneGlobalIdx = pos < indices.Count - 1 ? indices[pos + 1] : null;
 
+                    bool isMergedChild = isMerged && (string.Equals(key, "Wifi", StringComparison.OrdinalIgnoreCase) ||
+                                                      string.Equals(key, "Battery", StringComparison.OrdinalIgnoreCase));
                     var row = new DockPanel
                     {
                         Margin = new Thickness(0, 0, 0, 6),
-                        Opacity = isHidden ? 0.55 : 1.0
+                        IsEnabled = !isMergedChild,
+                        Opacity = isMergedChild ? 0.42 : (isHidden ? 0.55 : 1.0)
                     };
 
                     var rightControls = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
@@ -1530,6 +1645,133 @@ public partial class SettingsWindow : Window
         SaveAndNotify();
     }
 
+    private void UseCustomStartMenuCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.UseCustomStartMenu = UseCustomStartMenuCheckBox.IsChecked == true;
+        UpdateCustomStartMenuChildStates();
+        SaveAndNotify();
+    }
+
+    private void InterceptWindowsKeyCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.InterceptWindowsKey = InterceptWindowsKeyCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void StartMenuLayoutCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing || StartMenuLayoutCombo.SelectedItem is not ComboBoxItem item) return;
+        if (int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.StartMenuLayoutMode = (StartMenuLayoutMode)val;
+            UpdateCustomStartMenuChildStates();
+            SaveAndNotify();
+        }
+    }
+
+    private void StartMenuViewModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing || StartMenuViewModeCombo.SelectedItem is not ComboBoxItem item) return;
+        if (int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.StartMenuViewMode = (StartMenuViewMode)val;
+            SaveAndNotify();
+        }
+    }
+
+    private void StartMenuFolderStyleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing || StartMenuFolderStyleCombo.SelectedItem is not ComboBoxItem item) return;
+        if (int.TryParse(item.Tag?.ToString(), out int val))
+        {
+            _config.StartMenuFolderStyle = (StartMenuFolderStyle)val;
+            SaveAndNotify();
+        }
+    }
+
+    private void StartMenuGroupAlphaCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.StartMenuGroupByAlphabet = StartMenuGroupAlphaCheckBox.IsChecked == true;
+        SaveAndNotify();
+    }
+
+    private void StartMenuColumnsSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (CompactColumnsValueText is not null)
+            CompactColumnsValueText.Text = $"{(int)CompactColumnsSlider.Value} cols";
+        if (FullscreenColumnsValueText is not null)
+            FullscreenColumnsValueText.Text = $"{(int)FullscreenColumnsSlider.Value} cols";
+
+        if (_isInitializing) return;
+        _config.StartMenuCompactColumns = (int)CompactColumnsSlider.Value;
+        _config.StartMenuFullscreenColumns = (int)FullscreenColumnsSlider.Value;
+        SaveAndNotify();
+    }
+
+    private void BuildHiddenStartAppsList()
+    {
+        HiddenStartAppsPanel.Children.Clear();
+        var hidden = _config.StartMenuHiddenApps ?? [];
+        HiddenStartAppsSection.Visibility = hidden.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (string app in hidden.ToList())
+        {
+            var pill = new Border
+            {
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF)),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(9, 4, 6, 4),
+                Margin = new Thickness(0, 0, 6, 6)
+            };
+            var sp = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            sp.Children.Add(new TextBlock
+            {
+                Text = app,
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF0, 0xF2, 0xF5)),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            });
+
+            var unhideBtn = new System.Windows.Controls.Button
+            {
+                Content = "✕",
+                FontSize = 10.5,
+                Padding = new Thickness(4, 0, 4, 0),
+                Background = System.Windows.Media.Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9A, 0xA2, 0xB2)),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = $"Restore {app} to Start Menu"
+            };
+            unhideBtn.Click += (_, _) =>
+            {
+                _config.StartMenuHiddenApps.RemoveAll(x => string.Equals(x, app, StringComparison.OrdinalIgnoreCase));
+                BuildHiddenStartAppsList();
+                SaveAndNotify();
+            };
+
+            sp.Children.Add(unhideBtn);
+            pill.Child = sp;
+            HiddenStartAppsPanel.Children.Add(pill);
+        }
+    }
+
+    private void UpdateCustomStartMenuChildStates()
+    {
+        bool enabled = UseCustomStartMenuCheckBox.IsChecked == true;
+        bool isPeriodic = _config.StartMenuLayoutMode == StartMenuLayoutMode.PeriodicTable;
+        SetRowEnabled(RowInterceptWinKey, enabled);
+        SetRowEnabled(RowStartMenuLayout, enabled);
+        SetRowEnabled(RowStartMenuViewMode, enabled && !isPeriodic);
+        SetRowEnabled(RowStartMenuFolderStyle, enabled);
+        SetRowEnabled(RowStartMenuGroupAlpha, enabled && !isPeriodic);
+        SetRowEnabled(RowStartMenuCompactCols, enabled);
+        SetRowEnabled(RowStartMenuFullscreenCols, enabled && !isPeriodic);
+    }
+
     private void ShowTopBarCheckBox_Changed(object sender, RoutedEventArgs e)
     {
         if (_isInitializing) return;
@@ -1677,6 +1919,17 @@ public partial class SettingsWindow : Window
             _config.BottomOffset = imported.BottomOffset;
             _config.ShowEndTaskInMenu = imported.ShowEndTaskInMenu;
             _config.ShowStartButton = imported.ShowStartButton;
+            _config.UseCustomStartMenu = imported.UseCustomStartMenu;
+            _config.InterceptWindowsKey = imported.InterceptWindowsKey;
+            _config.StartMenuLayoutMode = imported.StartMenuLayoutMode;
+            _config.StartMenuViewMode = imported.StartMenuViewMode;
+            _config.StartMenuFolderStyle = imported.StartMenuFolderStyle;
+            _config.StartMenuGroupByAlphabet = imported.StartMenuGroupByAlphabet;
+            _config.StartMenuCompactColumns = Math.Clamp(imported.StartMenuCompactColumns, 4, 10);
+            _config.StartMenuFullscreenColumns = Math.Clamp(imported.StartMenuFullscreenColumns, 7, 12);
+            _config.StartMenuPinnedApps = imported.StartMenuPinnedApps ?? [];
+            _config.StartMenuFolders = imported.StartMenuFolders ?? [];
+            _config.StartMenuHiddenApps = imported.StartMenuHiddenApps ?? [];
             _config.ShowTopBar = imported.ShowTopBar;
             _config.TopBarStyle = imported.TopBarStyle;
             _config.TopBarHeight = imported.TopBarHeight;
@@ -1982,8 +2235,8 @@ public partial class SettingsWindow : Window
                 break;
             }
         }
-        WallpaperSwitcherStyleCombo.SelectedIndex = Math.Clamp((int)_config.WallpaperSwitcherStyle, 0, Math.Max(0, WallpaperSwitcherStyleCombo.Items.Count - 1));
-        WallpaperTransitionCombo.SelectedIndex = Math.Clamp((int)_config.WallpaperTransitionEffect, 0, Math.Max(0, WallpaperTransitionCombo.Items.Count - 1));
+        SelectComboByTag(WallpaperSwitcherStyleCombo, ((int)_config.WallpaperSwitcherStyle).ToString());
+        SelectComboByTag(WallpaperTransitionCombo, ((int)_config.WallpaperTransitionEffect).ToString());
         WallpaperHotkeyCheckBox.IsChecked = _config.EnableWallpaperSwitcherHotkey;
         WallpaperFolderPathText.Text = string.IsNullOrWhiteSpace(_config.WallpaperFolderPath)
             ? "Not set (using Recent Wallpapers)"
@@ -2304,7 +2557,8 @@ public partial class SettingsWindow : Window
             PreviewEffectCanvas,
             320,
             180,
-            _config.WallpaperTransitionEffect);
+            _config.WallpaperTransitionEffect,
+            PreviewOldImage);
     }
 
     private void WallpaperHotkeyCheckBox_Changed(object sender, RoutedEventArgs e)
@@ -2699,6 +2953,46 @@ public partial class SettingsWindow : Window
         SaveAndNotify();
     }
 
+    private void ContextMenuSetting_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _config.EnableDockRightClickMenu = EnableDockRightClickCheckBox.IsChecked == true;
+        _config.EnableTopBarRightClickMenu = EnableTopBarRightClickCheckBox.IsChecked == true;
+        _config.EnableTopBarPillRightClickMenu = EnableTopBarPillRightClickCheckBox.IsChecked == true;
+        _config.EnableActiveAppClickMenu = EnableActiveAppMenuCheckBox.IsChecked == true;
+        _config.ContextMenuShowTaskbarToggle = CtxShowTaskbarCheckBox.IsChecked == true;
+        _config.ContextMenuShowLockDragging = CtxShowLockDraggingCheckBox.IsChecked == true;
+        _config.ContextMenuShowHideTopBar = CtxShowHideTopBarCheckBox.IsChecked == true;
+        _config.ContextMenuShowResetWidgetOrder = CtxShowResetOrderCheckBox.IsChecked == true;
+        _config.ContextMenuShowTaskManager = CtxShowTaskManagerCheckBox.IsChecked == true;
+        _config.ContextMenuShowRestart = CtxShowRestartCheckBox.IsChecked == true;
+        _config.ContextMenuShowQuit = CtxShowQuitCheckBox.IsChecked == true;
+        UpdateContextMenuChildStates();
+        SaveAndNotify();
+    }
+
+    private void UpdateContextMenuChildStates()
+    {
+        bool dockOn = EnableDockRightClickCheckBox.IsChecked == true;
+        bool topBarOn = EnableTopBarRightClickCheckBox.IsChecked == true;
+        bool eitherOn = dockOn || topBarOn;
+
+        SetRowEnabled(RowCtxTaskbar, dockOn);
+        SetRowEnabled(RowCtxLockDragging, dockOn);
+        SetRowEnabled(RowCtxEndTask, dockOn);
+        SetRowEnabled(RowCtxHideTopBar, topBarOn);
+        SetRowEnabled(RowCtxResetOrder, topBarOn);
+        SetRowEnabled(RowCtxTaskManager, eitherOn);
+        SetRowEnabled(RowCtxRestart, eitherOn);
+        SetRowEnabled(RowCtxQuit, eitherOn);
+    }
+
+    private static void SetRowEnabled(FrameworkElement row, bool enabled)
+    {
+        row.IsEnabled = enabled;
+        row.Opacity = enabled ? 1.0 : 0.45;
+    }
+
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
         CheckUpdatesBtn.IsEnabled = false;
@@ -2942,10 +3236,13 @@ public partial class SettingsWindow : Window
             (DockSkin.CatppuccinMocha, "Catppuccin Mocha"),
             (DockSkin.Dracula, "Dracula"),
             (DockSkin.SolarizedDark, "Solarized Dark"),
-            (DockSkin.Transparent, "Transparent"),
-            (DockSkin.DarkMode, "Dark Mode"),
-            (DockSkin.LightMode, "Light Mode"),
-            (DockSkin.Cyberpunk, "Cyberpunk")
+            (DockSkin.Cyberpunk, "Cyberpunk"),
+            (DockSkin.TokyoNight, "Tokyo Night"),
+            (DockSkin.GruvboxDark, "Gruvbox Dark"),
+            (DockSkin.RosePine, "Rosé Pine"),
+            (DockSkin.CrimsonObsidian, "Crimson Obsidian"),
+            (DockSkin.WarmLatte, "Warm Latte"),
+            (DockSkin.MintFrost, "Mint Frost")
         ];
 
         foreach (var (skin, name) in skins)

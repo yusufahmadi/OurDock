@@ -50,29 +50,35 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Top Controls Bar -->
+            <!-- Top Controls + Compact Shortcut Bar -->
             <Border Grid.Row="0"
                     HorizontalAlignment="Center"
                     Background="#CC12141B"
                     BorderBrush="#2EFFFFFF"
                     BorderThickness="1"
                     CornerRadius="16"
-                    Padding="10,6"
+                    Padding="10,7"
                     Margin="0,0,0,14">
-                <WrapPanel x:Name="CarouselHeaderPanel" Orientation="Horizontal" VerticalAlignment="Center">
-                    <StackPanel x:Name="CarouselMonitorPills" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <Button x:Name="CarouselFavFilterBtn" Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="FavFilter_Click" Content="★ Favorites" />
-                    <Button x:Name="CarouselStyleBtn" Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="CycleStyle_Click" Content="Style: Slant" />
-                    <Button x:Name="CarouselTransitionBtn" Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="CycleTransition_Click" Content="Transition: Glitch" />
-                    <Button Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="PreviewTransition_Click" Content="▶ Preview" ToolTip="Preview Transition (P)" />
-                    <Button Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="PickFolder_Click" Content="📁 Folder" />
-                    <Button Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="RandomWallpaper_Click" Content="🎲 Random" />
-                    <Button Style="{StaticResource PillBtnStyle}" Click="BrowseFile_Click" Content="+ Browse" />
-                </WrapPanel>
+                <StackPanel>
+                    <WrapPanel x:Name="CarouselHeaderPanel" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <StackPanel x:Name="CarouselMonitorPills" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Button x:Name="CarouselFavFilterBtn" Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="FavFilter_Click" Content="★ Favorites (Q)" />
+                        <Button x:Name="CarouselStyleBtn" Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="CycleStyle_Click" Content="Style: Slant (S)" />
+                        <Button x:Name="CarouselTransitionBtn" Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="CycleTransition_Click" Content="Transition: Ink (T)" />
+                        <Button Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="PreviewTransition_Click" Content="▶ Preview (P)" ToolTip="Preview Transition (P)" />
+                        <Button Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="PickFolder_Click" Content="📁 Folder (F)" />
+                        <Button Style="{StaticResource PillBtnStyle}" Margin="0,0,6,0" Click="RandomWallpaper_Click" Content="🎲 Random (R)" />
+                        <Button Style="{StaticResource PillBtnStyle}" Click="BrowseFile_Click" Content="+ Browse" />
+                    </WrapPanel>
+                    <TextBlock x:Name="HintsText"
+                               Text="← → Browse   ·   Enter Set   ·   V Favorite   ·   Esc Close"
+                               FontSize="10.5"
+                               Foreground="#FF9AA2B2"
+                               HorizontalAlignment="Center"
+                               Margin="0,5,0,0" />
+                </StackPanel>
             </Border>
 
             <!-- Filmstrip Stage -->
@@ -104,49 +110,6 @@
                     <TextBlock Text="Press F or click Folder to pick your wallpaper folder, or click + Browse."
                                FontSize="12" Foreground="#FF9AA2B2" Margin="0,4,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
-            </Border>
-
-            <!-- Selected Metadata Pill -->
-            <Border Grid.Row="2"
-                    HorizontalAlignment="Center"
-                    Background="#D812141B"
-                    BorderBrush="#34FFFFFF"
-                    BorderThickness="1"
-                    CornerRadius="14"
-                    Padding="14,6"
-                    Margin="0,14,0,8">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="CarouselFavToggleBtn"
-                            Width="22" Height="22"
-                            Margin="0,0,8,0"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Cursor="Hand"
-                            ToolTip="Toggle Favorite (V)"
-                            Click="ToggleFavorite_Click">
-                        <TextBlock x:Name="CarouselFavStarText" Text="☆" FontSize="14" Foreground="#FFF4F6FA" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                    </Button>
-                    <TextBlock x:Name="CarouselMetaText"
-                               Text="wallpaper.jpg · 1 / 1"
-                               FontSize="12.5"
-                               FontWeight="SemiBold"
-                               Foreground="#FFF4F6FA"
-                               VerticalAlignment="Center" />
-                </StackPanel>
-            </Border>
-
-            <!-- Bottom Keyboard Hints Bar -->
-            <Border Grid.Row="3"
-                    HorizontalAlignment="Center"
-                    Background="#B812141B"
-                    BorderBrush="#22FFFFFF"
-                    BorderThickness="1"
-                    CornerRadius="12"
-                    Padding="12,5">
-                <TextBlock x:Name="HintsText"
-                           Text="← → browse   ·   Enter set   ·   S style: Slanted   ·   V favorite   ·   Q favorites   ·   F folder   ·   R random   ·   Esc close"
-                           FontSize="11"
-                           Foreground="#FFB8C0CE" />
             </Border>
         </Grid>
     </Grid>

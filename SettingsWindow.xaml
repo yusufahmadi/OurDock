@@ -11,6 +11,7 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
+        PreviewKeyDown="Window_PreviewKeyDown"
         ResizeMode="CanResizeWithGrip">
 
     <Window.Resources>
@@ -302,6 +303,15 @@
                             </StackPanel>
                         </Button>
 
+                        <Button x:Name="NavTopBarWidgets" Tag="TopBarWidgets" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FF0EA5E9" Margin="0,0,9,0">
+                                    <TextBlock Text="⊞" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Top Bar Widgets" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
                         <Button x:Name="NavMedia" Tag="Media" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Border Width="22" Height="22" CornerRadius="5" Background="#FFFB7185" Margin="0,0,9,0">
@@ -350,6 +360,15 @@
                                     <TextBlock Text="★" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <TextBlock Text="Apps &amp; Logos" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavContextMenus" Tag="ContextMenus" Style="{StaticResource SidebarNavButton}" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="5" Background="#FF64748B" Margin="0,0,9,0">
+                                    <TextBlock Text="☰" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Context Menus" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
@@ -417,7 +436,7 @@
                 </Border>
 
                 <!-- Settings Cards -->
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,16,20,20">
+                <ScrollViewer x:Name="ContentScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,16,20,20">
                     <StackPanel x:Name="CardsHost">
 
                         <!-- GENERAL: Startup & System -->
@@ -434,6 +453,84 @@
                                     <TextBlock Text="Hide default Windows taskbar" FontSize="13" VerticalAlignment="Center" />
                                     <CheckBox x:Name="HideTaskbarCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="HideTaskbarCheckBox_Changed" Unchecked="HideTaskbarCheckBox_Changed" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- CONTEXT MENUS: Right-Click Menu Areas -->
+                        <Border x:Name="CardContextMenuAreas" Tag="ContextMenus|context menu right click dock top bar pill active app enable" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Right-Click Menu Areas" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Choose where right-click or active-app menus are enabled across Dock and Top Bar." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Enable Dock right-click menu" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="EnableDockRightClickCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ContextMenuSetting_Changed" Unchecked="ContextMenuSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Enable Top Bar right-click menu" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="EnableTopBarRightClickCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ContextMenuSetting_Changed" Unchecked="ContextMenuSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Enable Top Bar pill right-click menu" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="EnableTopBarPillRightClickCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ContextMenuSetting_Changed" Unchecked="ContextMenuSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <TextBlock Text="Enable Active App click menu" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="EnableActiveAppMenuCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ContextMenuSetting_Changed" Unchecked="ContextMenuSetting_Changed" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- CONTEXT MENUS: Visible Menu Items -->
+                        <Border x:Name="CardContextMenuItems" Tag="ContextMenus|context menu visible items hide show quit restart taskbar lock dragging reset order task manager end task" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Visible Menu Items" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Show or hide specific items inside the Dock and Top Bar right-click menus." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
+                                <DockPanel x:Name="RowCtxTaskbar" Margin="0,0,0,10">
+                                    <TextBlock Text="Show / Hide Taskbar (Dock)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="CtxShowTaskbarCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ContextMenuSetting_Changed" Unchecked="ContextMenuSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel x:Name="RowCtxLockDragging" Margin="0,0,0,10">
+                                    <TextBlock Text="Lock Icon Dragging (Dock)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="CtxShowLockDraggingCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ContextMenuSetting_Changed" Unchecked="ContextMenuSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel x:Name="RowCtxEndTask" Margin="0,0,0,10">
+                                    <TextBlock Text="End Task on Running App (Dock)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="ShowEndTaskCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ShowEndTaskCheckBox_Changed" Unchecked="ShowEndTaskCheckBox_Changed" />
+                                </DockPanel>
+                                <DockPanel x:Name="RowCtxHideTopBar" Margin="0,0,0,10">
+                                    <TextBlock Text="Hide Top Bar (Top Bar)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="CtxShowHideTopBarCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ContextMenuSetting_Changed" Unchecked="ContextMenuSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel x:Name="RowCtxResetOrder" Margin="0,0,0,10">
+                                    <TextBlock Text="Reset Widget Order (Top Bar)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="CtxShowResetOrderCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ContextMenuSetting_Changed" Unchecked="ContextMenuSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel x:Name="RowCtxTaskManager" Margin="0,0,0,10">
+                                    <TextBlock Text="Task Manager" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="CtxShowTaskManagerCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ContextMenuSetting_Changed" Unchecked="ContextMenuSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel x:Name="RowCtxRestart" Margin="0,0,0,10">
+                                    <TextBlock Text="Restart OurDock &amp; Restart as Administrator" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="CtxShowRestartCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ContextMenuSetting_Changed" Unchecked="ContextMenuSetting_Changed" />
+                                </DockPanel>
+                                <DockPanel x:Name="RowCtxQuit">
+                                    <TextBlock Text="Quit" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="CtxShowQuitCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="ContextMenuSetting_Changed" Unchecked="ContextMenuSetting_Changed" />
                                 </DockPanel>
                             </StackPanel>
                         </Border>
@@ -592,10 +689,10 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- DOCK SETTINGS: Elements & Context Menu -->
-                        <Border x:Name="CardDockElements" Tag="Dock|start button windows menu recycle bin trash badges notification end task elements" Style="{StaticResource SettingCard}">
+                        <!-- DOCK SETTINGS: Elements -->
+                        <Border x:Name="CardDockElements" Tag="Dock|start button windows menu recycle bin trash badges notification preferences elements" Style="{StaticResource SettingCard}">
                             <StackPanel>
-                                <TextBlock Text="Dock Elements &amp; Menus" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Dock Elements" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
                                 <TextBlock Text="Choose built-in items and indicators shown on the Dock." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
 
                                 <DockPanel Margin="0,0,0,12">
@@ -613,24 +710,95 @@
                                     <CheckBox x:Name="ShowPreferencesCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="ShowPreferencesCheckBox_Changed" Unchecked="ShowPreferencesCheckBox_Changed" />
                                 </DockPanel>
-                                <DockPanel Margin="0,0,0,12">
+                                <DockPanel>
                                     <TextBlock Text="Show notification badges on Dock icons" FontSize="13" VerticalAlignment="Center" />
                                     <CheckBox x:Name="ShowBadgesCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
                                               Checked="ShowBadgesCheckBox_Changed" Unchecked="ShowBadgesCheckBox_Changed" />
                                 </DockPanel>
-                                <DockPanel>
-                                    <TextBlock Text="Show 'End task' in Dock right-click menu" FontSize="13" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="ShowEndTaskCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
-                                              Checked="ShowEndTaskCheckBox_Changed" Unchecked="ShowEndTaskCheckBox_Changed" />
-                                </DockPanel>
                             </StackPanel>
                         </Border>
 
-                        <!-- TOP BAR SETTINGS: General & Theme -->
-                        <Border x:Name="CardTopBarGeneral" Tag="TopBar|top menu bar show enable theme transparent light dark match dock skin system tray peek uia height size thickness" Style="{StaticResource SettingCard}">
+                        <!-- DOCK SETTINGS: Custom Start Menu -->
+                        <Border x:Name="CardDockStartMenu" Tag="Dock|start menu custom launchpad compact floating windows key win override" Style="{StaticResource SettingCard}">
                             <StackPanel>
-                                <TextBlock Text="Top Bar Visibility &amp; Theme" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
-                                <TextBlock Text="Enable the top menu bar and customize its color theme and tray behavior." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+                                <TextBlock Text="Custom Start Menu" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Replace the native Windows Start Menu with OurDock's glass Start Menu." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <TextBlock Text="Use OurDock Custom Start Menu" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="UseCustomStartMenuCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="UseCustomStartMenuCheckBox_Changed" Unchecked="UseCustomStartMenuCheckBox_Changed" />
+                                </DockPanel>
+
+                                <DockPanel x:Name="RowInterceptWinKey" Margin="0,0,0,12">
+                                    <TextBlock Text="Override physical Windows key (Win)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="InterceptWindowsKeyCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="InterceptWindowsKeyCheckBox_Changed" Unchecked="InterceptWindowsKeyCheckBox_Changed" />
+                                </DockPanel>
+
+                                <StackPanel x:Name="RowStartMenuLayout" Margin="0,0,0,12">
+                                    <TextBlock Text="Start Menu Style" FontSize="13" Margin="0,0,0,8" />
+                                    <ComboBox x:Name="StartMenuLayoutCombo" SelectionChanged="StartMenuLayoutCombo_SelectionChanged" Padding="8,6">
+                                        <ComboBoxItem Content="Compact Floating Panel (Default)" Tag="0" />
+                                        <ComboBoxItem Content="Fullscreen Launchpad" Tag="1" />
+                                        <ComboBoxItem Content="Fullscreen Periodic Table" Tag="2" />
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <StackPanel x:Name="RowStartMenuViewMode" Margin="0,0,0,12">
+                                    <TextBlock Text="Start Menu Layout View" FontSize="13" Margin="0,0,0,8" />
+                                    <ComboBox x:Name="StartMenuViewModeCombo" SelectionChanged="StartMenuViewModeCombo_SelectionChanged" Padding="8,6">
+                                        <ComboBoxItem Content="Separate Tabs (Pinned / All Apps)" Tag="0" />
+                                        <ComboBoxItem Content="Combined (Pinned + All Apps)" Tag="1" />
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <StackPanel x:Name="RowStartMenuFolderStyle" Margin="0,0,0,12">
+                                    <TextBlock Text="Pinned Folder Icon Style" FontSize="13" Margin="0,0,0,8" />
+                                    <ComboBox x:Name="StartMenuFolderStyleCombo" SelectionChanged="StartMenuFolderStyleCombo_SelectionChanged" Padding="8,6">
+                                        <ComboBoxItem Content="2×2 Mini Grid (Default)" Tag="0" />
+                                        <ComboBoxItem Content="3×3 Mini Grid" Tag="1" />
+                                        <ComboBoxItem Content="Stacked Cards" Tag="2" />
+                                        <ComboBoxItem Content="Folder Icon + Count" Tag="3" />
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <DockPanel x:Name="RowStartMenuGroupAlpha" Margin="0,0,0,12">
+                                    <TextBlock Text="Group All Apps by alphabet (A–Z)" FontSize="13" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="StartMenuGroupAlphaCheckBox" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ModernToggleSwitch}"
+                                              Checked="StartMenuGroupAlphaCheckBox_Changed" Unchecked="StartMenuGroupAlphaCheckBox_Changed" />
+                                </DockPanel>
+
+                                <StackPanel x:Name="RowStartMenuCompactCols" Margin="0,0,0,12">
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="Compact Floating Columns" FontSize="13" />
+                                        <TextBlock x:Name="CompactColumnsValueText" DockPanel.Dock="Right" Text="6 cols" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
+                                    </DockPanel>
+                                    <Slider x:Name="CompactColumnsSlider" Minimum="4" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                                            ValueChanged="StartMenuColumnsSlider_ValueChanged" />
+                                </StackPanel>
+
+                                <StackPanel x:Name="RowStartMenuFullscreenCols">
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="Fullscreen Launchpad Columns" FontSize="13" />
+                                        <TextBlock x:Name="FullscreenColumnsValueText" DockPanel.Dock="Right" Text="7 cols" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
+                                    </DockPanel>
+                                    <Slider x:Name="FullscreenColumnsSlider" Minimum="7" Maximum="12" TickFrequency="1" IsSnapToTickEnabled="True"
+                                            ValueChanged="StartMenuColumnsSlider_ValueChanged" />
+                                </StackPanel>
+
+                                <StackPanel x:Name="HiddenStartAppsSection" Margin="0,12,0,0" Visibility="Collapsed">
+                                    <TextBlock Text="Hidden Start Menu Apps (click ✕ to restore)" FontSize="12" FontWeight="SemiBold" Foreground="#FFB8C0CE" Margin="0,0,0,6" />
+                                    <WrapPanel x:Name="HiddenStartAppsPanel" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- TOP BAR SETTINGS: Layout & Behavior -->
+                        <Border x:Name="CardTopBarGeneral" Tag="TopBar|top menu bar show enable style layout floating notch corner wings height size thickness popup hover power saving" Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Text="Top Bar Layout &amp; Behavior" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Enable the top menu bar and customize its layout style, height, popup trigger, and power saving." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
 
                                 <DockPanel Margin="0,0,0,14">
                                     <TextBlock Text="Show Top Menu Bar (Clock, Media &amp; Status)" FontSize="13" VerticalAlignment="Center" />
@@ -710,16 +878,10 @@
                         </Border>
 
                         <!-- NOTIFICATIONS & OSD -->
-                        <Border x:Name="CardNotificationsTray" Tag="Notifications|notification toast banner dnd do not disturb mute app volume osd status pill control center merged separate" Style="{StaticResource SettingCard}">
+                        <Border x:Name="CardNotificationsTray" Tag="Notifications|notification toast banner dnd do not disturb mute app volume osd sound" Style="{StaticResource SettingCard}">
                             <StackPanel>
-                                <TextBlock Text="Status Pill, Volume OSD &amp; Notifications" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
-                                <TextBlock Text="Configure status pill grouping, volume OSD, live toast banners, and muted notification apps." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
-
-                                <TextBlock Text="Status Pill Mode (Wi-Fi, Volume &amp; Battery)" FontSize="13" Margin="0,0,0,8" />
-                                <ComboBox x:Name="StatusPillModeCombo" SelectionChanged="StatusPillModeCombo_SelectionChanged" Padding="8,6" Margin="0,0,0,14">
-                                    <ComboBoxItem Content="Separate Pills (Default)" Tag="0" />
-                                    <ComboBoxItem Content="Merged Control Center Pill" Tag="1" />
-                                </ComboBox>
+                                <TextBlock Text="Volume OSD &amp; Notifications" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Configure volume OSD, live toast banners, Do Not Disturb, and muted notification apps." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
 
                                 <DockPanel Margin="0,0,0,10">
                                     <TextBlock Text="Show Volume OSD on keyboard/external changes" FontSize="13" VerticalAlignment="Center" />
@@ -780,8 +942,8 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- TOP BAR SETTINGS: Widgets Visibility & Position -->
-                        <Border x:Name="CardTopBarWidgets" Tag="TopBar|top bar widgets media player position left center right cpu ram battery wifi network spotlight tray control center clock profile hide show sort order primary display" Style="{StaticResource SettingCard}">
+                        <!-- TOP BAR WIDGETS: Status Pill Mode, Visibility & Position -->
+                        <Border x:Name="CardTopBarWidgets" Tag="TopBarWidgets|top bar widgets media player position left center right cpu ram battery wifi network spotlight tray control center clock profile hide show sort order primary display status pill mode merged separate" Style="{StaticResource SettingCard}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,2">
                                     <Button Content="Reset Order"
@@ -791,8 +953,20 @@
                                             Click="ResetWidgetOrder_Click" />
                                     <TextBlock Text="Widgets, Order &amp; Position" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </DockPanel>
-                                <TextBlock Text="Reorder with ▲/▼, show/hide any widget, pick display scope (All vs Primary), and assign Left, Center, or Right."
+                                <TextBlock Text="Configure status pill grouping, reorder with ▲/▼, show/hide any widget, pick display scope, and assign zones."
                                            FontSize="11.5" Foreground="#FF8C93A4" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <ComboBox x:Name="StatusPillModeCombo"
+                                              DockPanel.Dock="Right"
+                                              Width="200"
+                                              Padding="8,5"
+                                              SelectionChanged="StatusPillModeCombo_SelectionChanged">
+                                        <ComboBoxItem Content="Separate Pills (Default)" Tag="0" />
+                                        <ComboBoxItem Content="Merged Control Center Pill" Tag="1" />
+                                    </ComboBox>
+                                    <TextBlock Text="Status Pill Mode (Wi-Fi, Volume &amp; Battery)" FontSize="13" VerticalAlignment="Center" />
+                                </DockPanel>
 
                                 <DockPanel Margin="0,0,0,12">
                                     <ComboBox x:Name="TopBarWidgetsDisplayModeCombo"
@@ -866,7 +1040,7 @@
                         </Border>
 
                         <!-- THEME & STYLE: Skin & Accent -->
-                        <Border x:Name="CardThemeSkin" Tag="Theme|skin color accent purple emerald cyan rose amber dark light frosted oled ocean nord cyber forest sunset sakura catppuccin mocha dracula solarized" Style="{StaticResource SettingCard}">
+                        <Border x:Name="CardThemeSkin" Tag="Theme|skin color accent purple emerald cyan rose amber dark light frosted oled ocean nord cyber forest sunset sakura catppuccin mocha dracula solarized tokyo night gruvbox rose pine crimson obsidian warm latte mint frost" Style="{StaticResource SettingCard}">
                             <StackPanel>
                                 <TextBlock Text="Colors &amp; Skin" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
                                 <TextBlock Text="Pick a visual palette and accent color for OurDock." FontSize="11.5" Foreground="#FF8C93A4" Margin="0,0,0,12" />
@@ -895,6 +1069,12 @@
                                     <ComboBoxItem Content="Dark Mode" Tag="13" />
                                     <ComboBoxItem Content="Light Mode" Tag="14" />
                                     <ComboBoxItem Content="Cyberpunk" Tag="15" />
+                                    <ComboBoxItem Content="Tokyo Night" Tag="16" />
+                                    <ComboBoxItem Content="Gruvbox Dark" Tag="17" />
+                                    <ComboBoxItem Content="Rosé Pine" Tag="18" />
+                                    <ComboBoxItem Content="Crimson Obsidian" Tag="19" />
+                                    <ComboBoxItem Content="Warm Latte" Tag="20" />
+                                    <ComboBoxItem Content="Mint Frost" Tag="21" />
                                 </ComboBox>
 
                                 <TextBlock Text="Accent Color" FontSize="13" Margin="0,0,0,8" />
@@ -999,8 +1179,11 @@
                         </Border>
 
                         <!-- DISPLAYS: Multi-Monitor -->
-                        <Border x:Name="CardDisplays" Tag="Displays|multiple displays screen monitor primary active all taskbar apps window is open pinned apps" Style="{StaticResource SettingCard}">
+                        <Border x:Name="CardDisplays" Tag="Displays|multiple displays screen monitor primary active all taskbar apps window is open pinned apps dock" Style="{StaticResource SettingCard}">
                             <StackPanel>
+                                <TextBlock Text="Dock Multi-Display Behavior" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <TextBlock Text="Choose which monitors show the Dock and how taskbar or pinned apps appear across displays. (Top Bar widget display scope is in Top Bar Widgets.)"
+                                           FontSize="11.5" Foreground="#FF8C93A4" TextWrapping="Wrap" Margin="0,0,0,12" />
                                 <TextBlock Text="Multiple Displays" FontSize="13" Margin="0,0,0,8" />
                                 <ComboBox x:Name="MultiDisplayCombo" SelectionChanged="MultiDisplayCombo_SelectionChanged" Padding="8,6">
                                     <ComboBoxItem Content="Primary Display Only" Tag="0" />
@@ -1151,11 +1334,12 @@
                                               DockPanel.Dock="Right"
                                               Width="170"
                                               SelectionChanged="WallpaperSwitcherStyleCombo_SelectionChanged">
-                                        <ComboBoxItem Content="Slant" Tag="0" />
                                         <ComboBoxItem Content="Coverflow" Tag="1" />
                                         <ComboBoxItem Content="Deck" Tag="2" />
+                                        <ComboBoxItem Content="Hexagon" Tag="6" />
                                         <ComboBoxItem Content="Liquid" Tag="3" />
                                         <ComboBoxItem Content="Orbit" Tag="4" />
+                                        <ComboBoxItem Content="Slant" Tag="0" />
                                         <ComboBoxItem Content="Strip" Tag="5" />
                                     </ComboBox>
                                     <TextBlock Text="Switcher Style (S key)" FontSize="12.5" VerticalAlignment="Center" />
@@ -1167,22 +1351,22 @@
                                                   Width="140"
                                                   Margin="0,0,6,0"
                                                   SelectionChanged="WallpaperTransitionCombo_SelectionChanged">
-                                            <ComboBoxItem Content="Whip" Tag="0" />
-                                            <ComboBoxItem Content="Glitch" Tag="1" />
-                                            <ComboBoxItem Content="Wrap" Tag="2" />
-                                            <ComboBoxItem Content="Burn" Tag="3" />
-                                            <ComboBoxItem Content="Freeze" Tag="4" />
-                                            <ComboBoxItem Content="Dust" Tag="5" />
-                                            <ComboBoxItem Content="Flow" Tag="6" />
                                             <ComboBoxItem Content="Anime" Tag="7" />
                                             <ComboBoxItem Content="Breathe" Tag="8" />
-                                            <ComboBoxItem Content="Random" Tag="9" />
-                                            <ComboBoxItem Content="Fade" Tag="10" />
+                                            <ComboBoxItem Content="Burn" Tag="3" />
                                             <ComboBoxItem Content="Circle" Tag="11" />
-                                            <ComboBoxItem Content="Slide" Tag="12" />
-                                            <ComboBoxItem Content="Zoom" Tag="13" />
+                                            <ComboBoxItem Content="Dust" Tag="5" />
+                                            <ComboBoxItem Content="Fade" Tag="10" />
+                                            <ComboBoxItem Content="Flow" Tag="6" />
+                                            <ComboBoxItem Content="Freeze" Tag="4" />
+                                            <ComboBoxItem Content="Glitch" Tag="1" />
                                             <ComboBoxItem Content="Ink" Tag="14" />
+                                            <ComboBoxItem Content="Random" Tag="9" />
                                             <ComboBoxItem Content="Slash" Tag="15" />
+                                            <ComboBoxItem Content="Slide" Tag="12" />
+                                            <ComboBoxItem Content="Whip" Tag="0" />
+                                            <ComboBoxItem Content="Wrap" Tag="2" />
+                                            <ComboBoxItem Content="Zoom" Tag="13" />
                                         </ComboBox>
                                         <Button Content="▶ Preview" Click="PreviewTransition_Click" />
                                     </StackPanel>

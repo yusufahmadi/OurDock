@@ -175,16 +175,21 @@ public partial class NotificationPopupWindow : Window
 
             var muteBtn = new Button
             {
-                Content = "\uE7ED",
-                FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
+                Content = new TextBlock
+                {
+                    Text = "\uE7ED",
+                    FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
+                    FontSize = 10.5,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+                },
                 Width = 18,
                 Height = 18,
-                FontSize = 10.5,
-                Margin = new Thickness(0, 0, 3, 0),
                 Background = Brushes.Transparent,
                 Foreground = secondary,
                 BorderThickness = new Thickness(0),
                 Cursor = Cursors.Hand,
+                Margin = new Thickness(0, 0, 3, 0),
                 ToolTip = $"Mute notifications from {entry.AppName}"
             };
             DockPanel.SetDock(muteBtn, Dock.Right);

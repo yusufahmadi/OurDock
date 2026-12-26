@@ -12,17 +12,43 @@ public sealed record AppNotificationEntry(
     string Body,
     DateTimeOffset CreationTime,
     string RelativeTime,
-    string AppUserModelId = "");
+    string AppUserModelId = "",
+    bool IsAlarm = false);
 
 public static class NotificationCenterService
 {
     private static readonly HashSet<uint> SeenIds = [];
     private static readonly HashSet<uint> DismissedIds = [];
     private static bool _listening;
+    private static int _pollingStarted;
     private static int _cachedCount;
 
     public static event Action<AppNotificationEntry>? NewNotificationArrived;
+    public static event Action<uint>? NotificationRemoved;
     public static event Action<int>? NotificationCountChanged;
+
+    public static void ScheduleAlarmSnooze(AppNotificationEntry entry, int minutes)
+    {
+        int mins = Math.Clamp(minutes, 1, 180);
+        var fireAt = DateTimeOffset.Now.AddMinutes(mins);
+        LogService.Info("NotificationCenterService", $"Snoozed alarm '{entry.Title}' for {mins} min (until {fireAt:HH:mm:ss})");
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromMinutes(mins));
+            var snoozedEntry = entry with
+            {
+                Id = (uint)Random.Shared.Next(1_000_000, int.MaxValue),
+                CreationTime = DateTimeOffset.Now,
+                RelativeTime = "Just now",
+                Body = string.IsNullOrWhiteSpace(entry.Body)
+                    ? $"Snoozed ({mins} min)"
+                    : $"{entry.Body} • Snoozed ({mins} min)",
+                IsAlarm = true
+            };
+            NewNotificationArrived?.Invoke(snoozedEntry);
+        });
+    }
 
     public static int CachedCount => Volatile.Read(ref _cachedCount);
 
@@ -50,12 +76,98 @@ public static class NotificationCenterService
             Volatile.Write(ref _cachedCount, existing.Count);
             NotificationCountChanged?.Invoke(existing.Count);
 
-            listener.NotificationChanged += OnListenerNotificationChanged;
+            try
+            {
+                listener.NotificationChanged += OnListenerNotificationChanged;
+            }
+            catch (Exception subEx)
+            {
+                LogService.Info("NotificationCenterService", $"NotificationChanged unavailable ({subEx.GetType().Name}); using polling fallback.");
+                StartPollingFallback(listener);
+            }
         }
         catch (Exception ex)
         {
             LogService.Warn("NotificationCenterService", "StartListeningAsync failed", ex);
         }
+    }
+
+    private static void StartPollingFallback(UserNotificationListener listener)
+    {
+        if (Interlocked.Exchange(ref _pollingStarted, 1) != 0)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                try
+                {
+                    await Task.Delay(1500);
+                    var rawList = await listener.GetNotificationsAsync(NotificationKinds.Toast);
+
+                    HashSet<uint> dismissedSnapshot;
+                    lock (DismissedIds)
+                        dismissedSnapshot = [.. DismissedIds];
+
+                    var currentIds = new HashSet<uint>();
+                    var addedNotifications = new List<UserNotification>();
+
+                    foreach (var n in rawList)
+                    {
+                        if (dismissedSnapshot.Contains(n.Id))
+                            continue;
+
+                        currentIds.Add(n.Id);
+                    }
+
+                    List<uint> removedIds = [];
+                    lock (SeenIds)
+                    {
+                        foreach (var n in rawList)
+                        {
+                            if (!currentIds.Contains(n.Id))
+                                continue;
+
+                            if (SeenIds.Add(n.Id))
+                                addedNotifications.Add(n);
+                        }
+
+                        foreach (uint oldId in SeenIds)
+                        {
+                            if (!currentIds.Contains(oldId))
+                                removedIds.Add(oldId);
+                        }
+
+                        foreach (uint oldId in removedIds)
+                            SeenIds.Remove(oldId);
+                    }
+
+                    int prevCount = Volatile.Read(ref _cachedCount);
+                    if (prevCount != currentIds.Count)
+                    {
+                        Volatile.Write(ref _cachedCount, currentIds.Count);
+                        NotificationCountChanged?.Invoke(currentIds.Count);
+                    }
+
+                    foreach (uint remId in removedIds)
+                        NotificationRemoved?.Invoke(remId);
+
+                    foreach (var added in addedNotifications.OrderBy(x => x.CreationTime))
+                    {
+                        if (TryParse(added) is { } entry)
+                        {
+                            LogService.Info("NotificationCenterService", $"New notification: app='{entry.AppName}', title='{entry.Title}', isAlarm={entry.IsAlarm}, aumid='{entry.AppUserModelId}'");
+                            NewNotificationArrived?.Invoke(entry);
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignore transient polling errors
+                }
+            }
+        });
     }
 
     private static async void OnListenerNotificationChanged(UserNotificationListener sender, UserNotificationChangedEventArgs args)
@@ -83,6 +195,7 @@ public static class NotificationCenterService
             {
                 lock (SeenIds)
                     SeenIds.Remove(args.UserNotificationId);
+                NotificationRemoved?.Invoke(args.UserNotificationId);
             }
         }
         catch
@@ -191,9 +304,9 @@ public static class NotificationCenterService
             {
                 listener.ClearNotifications();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                LogService.Warn("NotificationCenterService", "ClearNotifications threw", ex);
+                LogService.Info("NotificationCenterService", "ClearNotifications unavailable; using per-item removal fallback.");
             }
 
             // Some Windows builds / unpackaged apps ignore ClearNotifications() or only remove via RemoveNotification(id).
@@ -452,6 +565,8 @@ public static class NotificationCenterService
 
             string title = texts.Count > 0 ? texts[0] : appName;
             string body = texts.Count > 1 ? string.Join(" — ", texts.Skip(1)) : string.Empty;
+            bool isAlarm = aumid.Contains("WindowsAlarms", StringComparison.OrdinalIgnoreCase) ||
+                           rawTexts.Any(t => t.Contains("Alarm", StringComparison.OrdinalIgnoreCase));
 
             return new AppNotificationEntry(
                 n.Id,
@@ -460,7 +575,8 @@ public static class NotificationCenterService
                 body,
                 n.CreationTime,
                 FormatRelativeTime(n.CreationTime),
-                aumid);
+                aumid,
+                isAlarm);
         }
         catch
         {

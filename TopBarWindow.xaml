@@ -50,7 +50,7 @@
             <!-- Continuous inverted-fillet silhouette for CornerWings style -->
             <Path x:Name="CornerWingsPath"
                   StrokeThickness="1"
-                  IsHitTestVisible="False"
+                  IsHitTestVisible="True"
                   Visibility="Collapsed" />
 
             <!-- Left Island: OurDock Menu + Active App Icon & Name + Optional Left Clock / Media -->
@@ -68,6 +68,8 @@
                            Width="15"
                            Height="15"
                            Margin="5,0,0,0"
+                           Cursor="Hand"
+                           MouseRightButtonUp="TopBarLogo_RightClick"
                            VerticalAlignment="Center"
                            RenderOptions.BitmapScalingMode="HighQuality" />
 
@@ -84,6 +86,9 @@
                            RenderOptions.BitmapScalingMode="HighQuality"
                            VerticalAlignment="Center"
                            Margin="0,0,5,0"
+                           Cursor="Hand"
+                           MouseLeftButtonUp="ActiveApp_Click"
+                           MouseRightButtonUp="ActiveApp_Click"
                            Visibility="Collapsed" />
 
                     <TextBlock x:Name="ActiveAppText"
@@ -91,6 +96,9 @@
                                Foreground="#FFF4F6FA"
                                FontSize="12"
                                FontWeight="SemiBold"
+                               Cursor="Hand"
+                               MouseLeftButtonUp="ActiveApp_Click"
+                               MouseRightButtonUp="ActiveApp_Click"
                                VerticalAlignment="Center"
                                MaxWidth="210"
                                TextTrimming="CharacterEllipsis" />
@@ -306,6 +314,7 @@
                                        Text="CPU 0%"
                                        Foreground="#FFB8C0CE"
                                        FontSize="11"
+                                       Typography.NumeralAlignment="Tabular"
                                        VerticalAlignment="Center"
                                        Margin="0,0,7,0" />
                             <Grid Width="12" Height="12" Margin="0,0,4,0" VerticalAlignment="Center">
@@ -316,11 +325,13 @@
                                        Text="RAM 0%"
                                        Foreground="#FFB8C0CE"
                                        FontSize="11"
+                                       Typography.NumeralAlignment="Tabular"
                                        VerticalAlignment="Center" />
                             <TextBlock x:Name="NetSpeedStatsText"
                                        Text=""
                                        Foreground="#FFB8C0CE"
                                        FontSize="11"
+                                       Typography.NumeralAlignment="Tabular"
                                        VerticalAlignment="Center"
                                        Margin="7,0,0,0"
                                        Visibility="Collapsed" />
@@ -433,7 +444,8 @@
                             ToolTip="Notifications"
                             Padding="6,3">
                         <Grid>
-                            <TextBlock Text="&#xEA8F;"
+                            <TextBlock x:Name="NotificationsIconText"
+                                       Text="&#xEA8F;"
                                        FontFamily="Segoe MDL2 Assets"
                                        FontSize="11.5"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -633,6 +645,8 @@
                                    Foreground="#FFF4F6FA"
                                    FontSize="11.5"
                                    FontWeight="Medium"
+                                   TextAlignment="Center"
+                                   Typography.NumeralAlignment="Tabular"
                                    VerticalAlignment="Center" />
                     </Border>
 

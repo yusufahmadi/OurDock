@@ -502,7 +502,41 @@ public static class NetworkStatusService
         }
         catch (Exception ex)
         {
-            LogService.Error("NetworkStatusService", $"SetRadioStateAsync({kind}, {turnOn}) failed", ex);
+            LogService.Warn("NetworkStatusService", $"SetRadioStateAsync({kind}, {turnOn}) blocked ({ex.GetType().Name}); using fallback", ex);
+            if (kind == Windows.Devices.Radios.RadioKind.WiFi)
+            {
+                if (TrySetWifiViaNetsh(turnOn))
+                {
+                    _lastWlanPoll = DateTime.MinValue;
+                    return true;
+                }
+                OpenSettingsUri("ms-settings:network-wifi");
+            }
+            else if (kind == Windows.Devices.Radios.RadioKind.Bluetooth)
+            {
+                OpenSettingsUri("ms-settings:bluetooth");
+            }
+            return false;
+        }
+    }
+
+    private static bool TrySetWifiViaNetsh(bool turnOn)
+    {
+        try
+        {
+            string state = turnOn ? "enabled" : "disabled";
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "netsh",
+                Arguments = $"interface set interface \"Wi-Fi\" admin={state}",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            proc?.WaitForExit(2000);
+            return proc is { ExitCode: 0 };
+        }
+        catch
+        {
             return false;
         }
     }
@@ -572,6 +606,8 @@ public static class NetworkStatusService
 
     public static void OpenRunDialog()
         => OpenShell("explorer.exe", "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}");
+
+    public static void OpenSearch() => SendWinChord(0x53);
 
     public static void OpenTerminal(bool asAdmin = false)
     {

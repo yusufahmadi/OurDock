@@ -76,21 +76,39 @@ public partial class WallpaperTransitionWindow : Window
             win.RunAnimation();
         }
 
-        if (WallpaperService.ApplyAndSync(config, targetMonitorId, newImagePath))
-            onApplied?.Invoke();
+        // Delay applying the actual Windows wallpaper slightly so WallpaperTransitionWindow
+        // paints OldImage on screen first and never flashes the new wallpaper early.
+        var applyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        applyTimer.Tick += (_, _) =>
+        {
+            applyTimer.Stop();
+            if (WallpaperService.ApplyAndSync(config, targetMonitorId, newImagePath))
+                onApplied?.Invoke();
+        };
+        applyTimer.Start();
     }
 
     private void RunAnimation()
     {
         int totalMs = WallpaperTransitionAnimator.Run(
-            NewLayer, NewScale, NewSkew, NewTranslate, EffectCanvas, Width, Height, _effect);
+            NewLayer, NewScale, NewSkew, NewTranslate, EffectCanvas, Width, Height, _effect, OldImage);
 
         var closeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(totalMs) };
         closeTimer.Tick += (_, _) =>
         {
             closeTimer.Stop();
             var fadeOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(120));
-            fadeOut.Completed += (_, _) => { try { Close(); } catch { } };
+            fadeOut.Completed += (_, _) =>
+            {
+                try
+                {
+                    WallpaperTransitionAnimator.Reset(NewLayer, NewScale, NewSkew, NewTranslate, EffectCanvas);
+                    OldImage.Source = null;
+                    NewImage.Source = null;
+                    Close();
+                }
+                catch { }
+            };
             Root.BeginAnimation(OpacityProperty, fadeOut);
         };
         closeTimer.Start();

@@ -22,6 +22,51 @@ public sealed record TrayIconEntry(
 public static class SystemTrayService
 {
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    private const uint PROCESS_VM_OPERATION = 0x0008;
+    private const uint PROCESS_VM_READ = 0x0010;
+    private const uint MEM_COMMIT = 0x1000;
+    private const uint MEM_RESERVE = 0x2000;
+    private const uint MEM_RELEASE = 0x8000;
+    private const uint PAGE_READWRITE = 0x04;
+    private const uint TB_BUTTONCOUNT = 0x0418;
+    private const uint TB_GETBUTTON = 0x0417;
+    private const uint TB_GETBUTTONTEXTW = 0x044B;
+    private const byte TBSTYLE_SEP = 0x01;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TBBUTTON64
+    {
+        public int iBitmap;
+        public int idCommand;
+        public byte fsState;
+        public byte fsStyle;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 6)]
+        public byte[] bReserved;
+        public IntPtr dwData;
+        public IntPtr iString;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TRAYDATA
+    {
+        public IntPtr hWnd;
+        public uint uID;
+        public uint uCallbackMessage;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr VirtualAllocEx(IntPtr hProcess, IntPtr lpAddress, UIntPtr dwSize, uint flAllocationType, uint flProtect);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool VirtualFreeEx(IntPtr hProcess, IntPtr lpAddress, UIntPtr dwSize, uint dwFreeType);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ReadProcessMemory(IntPtr hProcess, IntPtr lpBaseAddress, IntPtr lpBuffer, UIntPtr nSize, out UIntPtr lpNumberOfBytesRead);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SHGetKnownFolderPath(
@@ -52,7 +97,11 @@ public static class SystemTrayService
         try
         {
             using var rootKey = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings");
-            if (rootKey is null) return results;
+            if (rootKey is null)
+            {
+                // Windows 10 does not have Control Panel\NotifyIconSettings; fall back to ToolbarWindow32
+                return GetActiveTrayAppsWin10Fallback(activeProcesses, seenExes);
+            }
 
             string explorerExe = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.Windows),
@@ -288,6 +337,142 @@ public static class SystemTrayService
         catch
         {
             return null;
+        }
+    }
+
+    private static List<TrayIconEntry> GetActiveTrayAppsWin10Fallback(
+        Dictionary<string, (int Pid, string Name)> activeProcesses,
+        HashSet<string> seenExes)
+    {
+        var results = new List<TrayIconEntry>();
+        try
+        {
+            string explorerExe = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                "explorer.exe");
+
+            IntPtr shellTray = Win32.FindWindow("Shell_TrayWnd", null);
+            IntPtr trayNotify = shellTray != IntPtr.Zero ? Win32.FindWindowEx(shellTray, IntPtr.Zero, "TrayNotifyWnd", null) : IntPtr.Zero;
+            IntPtr sysPager = trayNotify != IntPtr.Zero ? Win32.FindWindowEx(trayNotify, IntPtr.Zero, "SysPager", null) : IntPtr.Zero;
+            IntPtr mainToolbar = sysPager != IntPtr.Zero ? Win32.FindWindowEx(sysPager, IntPtr.Zero, "ToolbarWindow32", null) : IntPtr.Zero;
+
+            IntPtr overflowHost = Win32.FindWindow("NotifyIconOverflowWindow", null);
+            IntPtr overflowToolbar = overflowHost != IntPtr.Zero ? Win32.FindWindowEx(overflowHost, IntPtr.Zero, "ToolbarWindow32", null) : IntPtr.Zero;
+
+            foreach (IntPtr toolbar in new[] { mainToolbar, overflowToolbar })
+            {
+                if (toolbar != IntPtr.Zero)
+                    ReadToolbarTrayButtons(toolbar, explorerExe, activeProcesses, seenExes, results);
+            }
+
+            LogService.Info("SystemTrayService", $"Win10 ToolbarWindow32 fallback returned {results.Count} tray apps.");
+        }
+        catch (Exception ex)
+        {
+            LogService.Error("SystemTrayService", "GetActiveTrayAppsWin10Fallback failed", ex);
+        }
+
+        return results
+            .OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static void ReadToolbarTrayButtons(
+        IntPtr toolbarHwnd,
+        string explorerExe,
+        Dictionary<string, (int Pid, string Name)> activeProcesses,
+        HashSet<string> seenExes,
+        List<TrayIconEntry> results)
+    {
+        _ = Win32.GetWindowThreadProcessId(toolbarHwnd, out uint explorerPid);
+        if (explorerPid == 0) return;
+
+        IntPtr hProc = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ, false, (int)explorerPid);
+        if (hProc == IntPtr.Zero) return;
+
+        IntPtr remoteBuf = IntPtr.Zero;
+        IntPtr localTBBuf = IntPtr.Zero;
+        IntPtr localTrayBuf = IntPtr.Zero;
+        IntPtr localTextBuf = IntPtr.Zero;
+
+        try
+        {
+            remoteBuf = VirtualAllocEx(hProc, IntPtr.Zero, (UIntPtr)4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+            if (remoteBuf == IntPtr.Zero) return;
+
+            int tbSize = Marshal.SizeOf<TBBUTTON64>();
+            int traySize = Marshal.SizeOf<TRAYDATA>();
+            localTBBuf = Marshal.AllocHGlobal(tbSize);
+            localTrayBuf = Marshal.AllocHGlobal(traySize);
+            localTextBuf = Marshal.AllocHGlobal(520);
+
+            int count = (int)SendMessage(toolbarHwnd, TB_BUTTONCOUNT, IntPtr.Zero, IntPtr.Zero);
+            for (int i = 0; i < count; i++)
+            {
+                if (SendMessage(toolbarHwnd, TB_GETBUTTON, (IntPtr)i, remoteBuf) == IntPtr.Zero)
+                    continue;
+
+                if (!ReadProcessMemory(hProc, remoteBuf, localTBBuf, (UIntPtr)tbSize, out _))
+                    continue;
+
+                var btn = Marshal.PtrToStructure<TBBUTTON64>(localTBBuf);
+                if ((btn.fsStyle & TBSTYLE_SEP) != 0 || btn.dwData == IntPtr.Zero)
+                    continue;
+
+                if (!ReadProcessMemory(hProc, btn.dwData, localTrayBuf, (UIntPtr)traySize, out _))
+                    continue;
+
+                var tray = Marshal.PtrToStructure<TRAYDATA>(localTrayBuf);
+                if (tray.hWnd == IntPtr.Zero) continue;
+
+                _ = Win32.GetWindowThreadProcessId(tray.hWnd, out uint ownerPid);
+                if (ownerPid == 0) continue;
+
+                string? exePath = TryGetExePathByPid((int)ownerPid);
+                if (string.IsNullOrWhiteSpace(exePath)) continue;
+                if (string.Equals(exePath, explorerExe, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!seenExes.Add(exePath)) continue;
+
+                string tooltip = string.Empty;
+                IntPtr textLen = SendMessage(toolbarHwnd, TB_GETBUTTONTEXTW, (IntPtr)btn.idCommand, IntPtr.Add(remoteBuf, 256));
+                if (textLen.ToInt64() > 0 && textLen.ToInt64() < 260 &&
+                    ReadProcessMemory(hProc, IntPtr.Add(remoteBuf, 256), localTextBuf, (UIntPtr)((textLen.ToInt64() + 1) * 2), out _))
+                {
+                    tooltip = Marshal.PtrToStringUni(localTextBuf) ?? string.Empty;
+                }
+
+                string displayName = CleanDisplayName(tooltip, exePath);
+                string procName = activeProcesses.TryGetValue(exePath, out var procInfo)
+                    ? procInfo.Name
+                    : Path.GetFileNameWithoutExtension(exePath);
+
+                ImageSource? icon = IconHelper.GetIconForExecutable(exePath, tray.hWnd) ?? GetExeIcon(exePath);
+                results.Add(new TrayIconEntry(displayName, exePath, (int)ownerPid, procName, icon));
+            }
+        }
+        finally
+        {
+            if (localTBBuf != IntPtr.Zero) Marshal.FreeHGlobal(localTBBuf);
+            if (localTrayBuf != IntPtr.Zero) Marshal.FreeHGlobal(localTrayBuf);
+            if (localTextBuf != IntPtr.Zero) Marshal.FreeHGlobal(localTextBuf);
+            if (remoteBuf != IntPtr.Zero) VirtualFreeEx(hProc, remoteBuf, UIntPtr.Zero, MEM_RELEASE);
+            CloseHandle(hProc);
+        }
+    }
+
+    private static string? TryGetExePathByPid(int pid)
+    {
+        IntPtr hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (hProc == IntPtr.Zero) return null;
+        try
+        {
+            var sb = new StringBuilder(1024);
+            int size = sb.Capacity;
+            return QueryFullProcessImageName(hProc, 0, sb, ref size) ? sb.ToString() : null;
+        }
+        finally
+        {
+            CloseHandle(hProc);
         }
     }
 }

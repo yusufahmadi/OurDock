@@ -259,8 +259,9 @@ public static class WallpaperService
         if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
             return null;
 
+        bool useCache = decodeWidth <= 640;
         string cacheKey = $"{imagePath}|{decodeWidth}";
-        if (ThumbCache.TryGetValue(cacheKey, out var cached))
+        if (useCache && ThumbCache.TryGetValue(cacheKey, out var cached))
             return cached;
 
         try
@@ -273,15 +274,23 @@ public static class WallpaperService
             bmp.EndInit();
             bmp.Freeze();
 
-            if (ThumbCache.Count > 120)
-                ThumbCache.Clear();
-            ThumbCache[cacheKey] = bmp;
+            if (useCache)
+            {
+                if (ThumbCache.Count >= 48)
+                    ThumbCache.Clear();
+                ThumbCache[cacheKey] = bmp;
+            }
             return bmp;
         }
         catch
         {
             return null;
         }
+    }
+
+    public static void TrimCaches()
+    {
+        ThumbCache.Clear();
     }
 
     public static Task<ImageSource?> LoadThumbnailAsync(string? imagePath, int decodeWidth = 420)

@@ -55,6 +55,7 @@ public static class WindowSnapshotService
     private static int _subscribers;
     private static int _isRefreshing;
     private static int _debouncePending;
+    private static int _recycleBinChecking;
     private static DateTime _lastRecycleBinCheckUtc = DateTime.MinValue;
     private static bool _cachedRecycleBinEmpty = true;
     private static double _lastSyncMs;
@@ -115,7 +116,7 @@ public static class WindowSnapshotService
 
         _ = Task.Run(async () =>
         {
-            await Task.Delay(60);
+            await Task.Delay(150);
             Interlocked.Exchange(ref _debouncePending, 0);
             await RefreshNowAsync();
         });
@@ -184,6 +185,13 @@ public static class WindowSnapshotService
         if (hwnd == IntPtr.Zero || idObject != OBJID_WINDOW)
             return;
 
+        // Skip invisible helper/tool windows on high-frequency show/title-change events
+        if ((eventType == EVENT_OBJECT_NAMECHANGE || eventType == EVENT_OBJECT_SHOW) &&
+            !OurDock.Native.Win32.IsWindowVisible(hwnd))
+        {
+            return;
+        }
+
         RequestRefresh();
     }
 
@@ -217,15 +225,25 @@ public static class WindowSnapshotService
             var snap = await Task.Run(() =>
             {
                 var windows = WindowTracker.GetRunningWindows();
-                bool rbEmpty = _cachedRecycleBinEmpty;
-                if ((DateTime.UtcNow - _lastRecycleBinCheckUtc).TotalSeconds >= 3.0)
-                {
-                    rbEmpty = RecycleBinService.IsEmpty();
-                    _cachedRecycleBinEmpty = rbEmpty;
-                    _lastRecycleBinCheckUtc = DateTime.UtcNow;
-                }
-                return new SharedWindowSnapshot(windows, rbEmpty);
+                return new SharedWindowSnapshot(windows, _cachedRecycleBinEmpty);
             });
+
+            if ((DateTime.UtcNow - _lastRecycleBinCheckUtc).TotalSeconds >= 15.0 &&
+                Interlocked.Exchange(ref _recycleBinChecking, 1) == 0)
+            {
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        _cachedRecycleBinEmpty = RecycleBinService.IsEmpty();
+                        _lastRecycleBinCheckUtc = DateTime.UtcNow;
+                    }
+                    finally
+                    {
+                        Interlocked.Exchange(ref _recycleBinChecking, 0);
+                    }
+                });
+            }
 
             sw.Stop();
             double ms = sw.Elapsed.TotalMilliseconds;

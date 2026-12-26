@@ -824,8 +824,7 @@ public partial class MediaPopupWindow : Window
         LyricsLinesPanel.Children.Clear();
         LyricsStatusText.Text = "Searching lyrics...";
 
-        _lyricsCts?.Cancel();
-        _lyricsCts?.Dispose();
+        DisposeLyricsCts();
         _lyricsCts = new CancellationTokenSource();
         var ct = _lyricsCts.Token;
 
@@ -961,11 +960,19 @@ public partial class MediaPopupWindow : Window
             CloseSafely();
     }
 
+    private void DisposeLyricsCts()
+    {
+        var cts = _lyricsCts;
+        _lyricsCts = null;
+        if (cts is null) return;
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
+        try { cts.Dispose(); } catch { }
+    }
+
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         _isClosing = true;
-        _lyricsCts?.Cancel();
-        _lyricsCts?.Dispose();
+        DisposeLyricsCts();
         SetBgEqualizerAnimating(false);
         _refreshTimer.Stop();
         base.OnClosing(e);
@@ -975,8 +982,7 @@ public partial class MediaPopupWindow : Window
     {
         if (_isClosing) return;
         _isClosing = true;
-        _lyricsCts?.Cancel();
-        _lyricsCts?.Dispose();
+        DisposeLyricsCts();
         SetBgEqualizerAnimating(false);
         _refreshTimer.Stop();
         try { Close(); } catch (InvalidOperationException) { }

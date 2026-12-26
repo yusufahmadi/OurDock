@@ -47,6 +47,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private WindowPreviewPopup? _previewPopup;
     private BlurBackdropWindow? _backdropWindow;
     private SpotlightWindow? _spotlightWindow;
+    private StartMenuWindow? _startMenuWindow;
+    private WindowsKeyHookService? _windowsKeyHook;
     private WallpaperSwitcherWindow? _wallpaperSwitcherWindow;
     private WindowManagerPopupWindow? _windowManagerWindow;
     private uint _shellHookMsg;
@@ -268,7 +270,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             InitTrayIcon();
             SyncMultiDisplayWindows();
             RegisterHotkeysAndShellHook();
-            _ = Task.Run(LauncherService.WarmUpCache);
+            _windowsKeyHook = new WindowsKeyHookService(Dispatcher);
+            _windowsKeyHook.WindowsKeyTapped += () =>
+            {
+                if (_config.UseCustomStartMenu)
+                    ToggleCustomStartMenu(Screen.FromPoint(System.Windows.Forms.Cursor.Position));
+            };
+            SyncWindowsKeyHook();
+            LauncherService.WarmUpCache();
             NotificationCenterService.NewNotificationArrived += OnNewNotificationArrived;
             _ = NotificationCenterService.StartListeningAsync();
             _ = CheckForUpdatesOnStartupAsync();
@@ -286,7 +295,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             if (!_suppressLayoutSync)
             {
-                PositionDock();
+                PositionDock(animate: IsLoaded && Visibility == Visibility.Visible);
                 SyncBackdrop();
             }
         };
@@ -497,7 +506,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 var bar = new TopBarWindow();
                 bar.PreferencesRequested += OpenSettings;
+                bar.WidgetSettingsRequested += OpenSettings;
                 bar.RestartRequested += async () => await RestartDockAsync();
+                bar.RestartAsAdminRequested += RestartAsAdministrator;
                 bar.SpotlightRequested += OpenSpotlight;
                 bar.WallpaperSwitcherRequested += OpenWallpaperSwitcher;
                 bar.RightWidgetOrderChanged += order =>
@@ -506,6 +517,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     ConfigManager.Save(_config);
                     SyncTopBar();
                 };
+                bar.WidgetConfigChanged += SyncTopBar;
                 bar.HideTopBarRequested += () =>
                 {
                     _config.ShowTopBar = false;
@@ -1202,7 +1214,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private void PositionDock(Screen? screen = null)
+    private void PositionDock(Screen? screen = null, bool animate = false)
     {
         if (ActualWidth <= 0 || ActualHeight <= 0) return;
 
@@ -1218,28 +1230,48 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         double height = wa.Height * dpiY;
         double offset = _config.BottomOffset;
 
+        double targetLeft;
+        double targetTop;
         switch (_config.Position)
         {
             case DockPosition.Top:
-                Left = left + (width - ActualWidth) / 2.0;
-                Top = top - 8 + offset + (_config.ShowTopBar ? Math.Clamp(_config.TopBarHeight, 24, 48) : 0);
+                targetLeft = left + (width - ActualWidth) / 2.0;
+                targetTop = top - 8 + offset + (_config.ShowTopBar ? Math.Clamp(_config.TopBarHeight, 24, 48) : 0);
                 break;
 
             case DockPosition.Left:
-                Left = left - 8 + offset;
-                Top = top + (height - ActualHeight) / 2.0;
+                targetLeft = left - 8 + offset;
+                targetTop = top + (height - ActualHeight) / 2.0;
                 break;
 
             case DockPosition.Right:
-                Left = left + width - ActualWidth + 8 - offset;
-                Top = top + (height - ActualHeight) / 2.0;
+                targetLeft = left + width - ActualWidth + 8 - offset;
+                targetTop = top + (height - ActualHeight) / 2.0;
                 break;
 
             case DockPosition.Bottom:
             default:
-                Left = left + (width - ActualWidth) / 2.0;
-                Top = top + height - ActualHeight + 8 - offset;
+                targetLeft = left + (width - ActualWidth) / 2.0;
+                targetTop = top + height - ActualHeight + 8 - offset;
                 break;
+        }
+
+        if (animate && !double.IsNaN(Left) && !double.IsNaN(Top) &&
+            (Math.Abs(Left - targetLeft) > 2.0 || Math.Abs(Top - targetTop) > 2.0))
+        {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var dur = TimeSpan.FromMilliseconds(130);
+            if (Math.Abs(Left - targetLeft) > 1.0)
+                BeginAnimation(LeftProperty, new DoubleAnimation(Left, targetLeft, dur) { EasingFunction = ease });
+            if (Math.Abs(Top - targetTop) > 1.0)
+                BeginAnimation(TopProperty, new DoubleAnimation(Top, targetTop, dur) { EasingFunction = ease });
+        }
+        else
+        {
+            BeginAnimation(LeftProperty, null);
+            BeginAnimation(TopProperty, null);
+            Left = targetLeft;
+            Top = targetTop;
         }
     }
 
@@ -1361,6 +1393,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (item.IsSeparator) return;
 
         _hideGraceUntil = DateTime.UtcNow.AddSeconds(2.0);
+        HideDockTooltip();
         _previewShowTimer.Stop();
         _previewPopup?.HidePreview();
 
@@ -1370,6 +1403,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (item.IsStartButton)
         {
             OpenWindowsStartMenu(ResolveTargetScreen());
+            if (FindIconHost(container) is { } startHost)
+            {
+                _ = Dispatcher.BeginInvoke(async () =>
+                {
+                    await Task.Delay(240);
+                    AnimateHost(startHost, 1.0, 0, 0, 180, new QuinticEase { EasingMode = EasingMode.EaseOut });
+                });
+            }
             return;
         }
 
@@ -1399,11 +1440,79 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    private void DockItem_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Middle) return;
+        if (sender is not FrameworkElement container || container.DataContext is not DockItem item) return;
+        if (item.IsSeparator || item.IsStartButton) return;
+
+        e.Handled = true;
+        HideDockTooltip();
+        if (FindIconHost(container) is { } host)
+            PlayClickPulse(host);
+
+        if (item.IsFolder)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{item.ExecutablePath}\"")
+                {
+                    UseShellExecute = true
+                });
+            }
+            catch { }
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.ExecutablePath))
+            LaunchItem(item);
+    }
+
+    private void DockItem_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop) &&
+            sender is FrameworkElement { DataContext: DockItem { IsSeparator: false, IsStartButton: false, IsFolder: false } })
+        {
+            e.Effects = System.Windows.DragDropEffects.Copy;
+            e.Handled = true;
+        }
+    }
+
+    private void DockItem_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        if (sender is not FrameworkElement container || container.DataContext is not DockItem item) return;
+        if (item.IsSeparator || item.IsStartButton || item.IsFolder) return;
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) return;
+
+        e.Handled = true;
+        if (FindIconHost(container) is { } host)
+            PlayClickPulse(host);
+
+        string joinedArgs = string.Join(" ", files.Select(f => $"\"{f}\""));
+        string fullArgs = string.IsNullOrWhiteSpace(item.Arguments)
+            ? joinedArgs
+            : $"{item.Arguments} {joinedArgs}";
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.ExecutablePath, fullArgs)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            LaunchItem(item);
+        }
+    }
+
     private void DockItem_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
         if (_activeMenuWindow is not null || _isDraggingReorder) return;
         if (sender is not FrameworkElement container) return;
         if (container.DataContext is DockItem { IsSeparator: true }) return;
+
+        ShowDockTooltip(container);
 
         _previewHideTimer.Stop();
         if (container.DataContext is DockItem item &&
@@ -1456,6 +1565,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void DockItem_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
     {
+        HideDockTooltip();
         if (_activeMenuWindow is not null) return;
         if (sender is not FrameworkElement container) return;
 
@@ -1687,17 +1797,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         var (_, translate) = EnsureMutableTransform(host);
         var (peakX, peakY) = GetLiftVector(12);
-        var (restX, restY) = GetLiftVector(4);
 
         var prop = (_config.Position is DockPosition.Left or DockPosition.Right)
             ? TranslateTransform.XProperty
             : TranslateTransform.YProperty;
         double peak = (_config.Position is DockPosition.Left or DockPosition.Right) ? peakX : peakY;
-        double rest = (_config.Position is DockPosition.Left or DockPosition.Right) ? restX : restY;
 
         var bounce = new DoubleAnimationUsingKeyFrames();
         bounce.KeyFrames.Add(new EasingDoubleKeyFrame(peak, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), new CubicEase { EasingMode = EasingMode.EaseOut }));
-        bounce.KeyFrames.Add(new EasingDoubleKeyFrame(rest, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220)), new CubicEase { EasingMode = EasingMode.EaseIn }));
+        bounce.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220)), new CubicEase { EasingMode = EasingMode.EaseIn }));
         translate.BeginAnimation(prop, bounce);
     }
 
@@ -1718,17 +1826,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _lastRecycleBinEmpty = null;
             _ = SyncWindowsAsync();
         }, isDestructive: true);
-        menu.AddItem("Hide Recycle Bin", () =>
-        {
-            _config.ShowRecycleBin = false;
-            ConfigManager.Save(_config);
-            ApplyVisualConfig();
-            foreach (var sec in _secondaryDocks)
-                sec.ApplyExternalConfig(_config);
-        });
-        menu.AddSeparator();
-        menu.AddItem("Preferences", OpenSettings);
-        menu.AddItem("Quit", ExitApp, isDestructive: true);
 
         ShowDockMenuWindow(menu);
         e.Handled = true;
@@ -1745,21 +1842,61 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         e.Handled = true;
         var menu = new DockMenuWindow();
         menu.AddItem("Open Preferences", OpenSettings);
-        menu.AddItem("Hide Preferences from Dock", () =>
-        {
-            _config.ShowPreferencesInDock = false;
-            ConfigManager.Save(_config);
-            ApplyVisualConfig();
-            foreach (var sec in _secondaryDocks)
-                sec.ApplyExternalConfig(_config);
-        });
         menu.AddSeparator();
         menu.AddItem("Quit", ExitApp, isDestructive: true);
         ShowDockMenuWindow(menu);
     }
 
+    private void SyncWindowsKeyHook()
+    {
+        if (!_isPrimaryInstance || _windowsKeyHook is null) return;
+        _windowsKeyHook.SetEnabled(_config.UseCustomStartMenu && _config.InterceptWindowsKey);
+    }
+
+    public void ToggleCustomStartMenu(Screen? targetScreen = null)
+    {
+        if (!_isPrimaryInstance)
+        {
+            if (System.Windows.Application.Current.MainWindow is MainWindow primary)
+                primary.ToggleCustomStartMenu(targetScreen);
+            return;
+        }
+
+        if (_startMenuWindow is { IsVisible: true })
+        {
+            _startMenuWindow.CloseWithAnimation();
+            _startMenuWindow = null;
+            return;
+        }
+
+        var screen = targetScreen ?? Screen.FromPoint(System.Windows.Forms.Cursor.Position);
+        _startMenuWindow = new StartMenuWindow(
+            _config,
+            screen,
+            openPreferences: () => OpenSettings(),
+            restartDock: () => _ = RestartDockAsync(),
+            onStartPinsChanged: () => ConfigManager.Save(_config),
+            onDockPinsChanged: () =>
+            {
+                ConfigManager.Save(_config);
+                LoadPinnedApps();
+                foreach (var sec in _secondaryDocks)
+                    sec.ApplyExternalConfig(_config);
+                _ = SyncWindowsAsync();
+            });
+        _startMenuWindow.Closed += (_, _) => _startMenuWindow = null;
+        _startMenuWindow.Show();
+        _startMenuWindow.Activate();
+    }
+
     private void OpenWindowsStartMenu(Screen? targetScreen = null)
     {
+        if (_config.UseCustomStartMenu)
+        {
+            ToggleCustomStartMenu(targetScreen);
+            return;
+        }
+
         if (targetScreen is not null && TryInvokeTaskbarStartButton(targetScreen))
             return;
 
@@ -1854,44 +1991,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         var menu = new DockMenuWindow();
 
-        if (item.IsSeparator)
+        if (item.IsStartButton)
         {
-            if (item.IsStartButton)
-            {
-                menu.AddItem("Hide Start Button", () =>
-                {
-                    _config.ShowStartButton = false;
-                    ConfigManager.Save(_config);
-                    LoadPinnedApps();
-                    foreach (var sec in _secondaryDocks)
-                        sec.ApplyExternalConfig(_config);
-                });
-            }
-            else
-            {
-                menu.AddItem("Remove separator", async () => await RemoveSeparatorAsync(item));
-            }
-            menu.AddSeparator();
-            menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
-            menu.AddItem("Preferences", OpenSettings);
-            menu.AddItem("Quit", ExitApp, isDestructive: true);
-
-            ShowDockMenuWindow(menu);
+            ShowStartPowerMenu();
             e.Handled = true;
             return;
         }
 
-        if (item.IsStartButton)
+        if (item.IsSeparator)
         {
-            menu.AddItem("Open Start Menu", () => OpenWindowsStartMenu(ResolveTargetScreen()));
-            menu.AddItem("Hide Start Button", () =>
-            {
-                _config.ShowStartButton = false;
-                ConfigManager.Save(_config);
-                LoadPinnedApps();
-                foreach (var sec in _secondaryDocks)
-                    sec.ApplyExternalConfig(_config);
-            });
+            menu.AddItem("Remove separator", async () => await RemoveSeparatorAsync(item));
             menu.AddSeparator();
             menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
             menu.AddItem("Preferences", OpenSettings);
@@ -1956,18 +2065,36 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Dock_RightClick(object sender, MouseButtonEventArgs e)
     {
+        if (!_config.EnableDockRightClickMenu)
+        {
+            e.Handled = true;
+            return;
+        }
+
         var menu = new DockMenuWindow();
-        menu.AddItem("Add an app icon", async () => await AddAppFromDialogAsync());
-        menu.AddItem("Add a separator", async () => await AddSeparatorAsync());
+        menu.AddItem("Add App Icon", async () => await AddAppFromDialogAsync());
+        menu.AddItem("Add Separator", async () => await AddSeparatorAsync());
+        if (_config.ContextMenuShowLockDragging)
+            menu.AddItem("Lock Icon Dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
+        if (_config.ContextMenuShowTaskbarToggle)
+            menu.AddItem(_config.HideWindowsTaskbar ? "Show Taskbar" : "Hide Taskbar", ToggleWindowsTaskbar);
+
+        if (_config.ContextMenuShowTaskManager)
+        {
+            menu.AddSeparator();
+            menu.AddItem("Task Manager", NetworkStatusService.OpenTaskManager);
+        }
+
         menu.AddSeparator();
-        menu.AddItem(_config.HideWindowsTaskbar ? "Show taskbar" : "Hide taskbar", ToggleWindowsTaskbar);
-        menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
-        menu.AddItem("Task Manager", NetworkStatusService.OpenTaskManager);
-        menu.AddItem("Restart dock", async () => await RestartDockAsync());
-        if (!IsRunningAsAdministrator())
-            menu.AddItem("Restart as administrator", RestartAsAdministrator);
         menu.AddItem("Preferences", OpenSettings);
-        menu.AddItem("Quit", ExitApp, isDestructive: true);
+        if (_config.ContextMenuShowRestart)
+        {
+            menu.AddItem("Restart OurDock", async () => await RestartDockAsync());
+            if (!IsRunningAsAdministrator())
+                menu.AddItem("Restart as Administrator", RestartAsAdministrator);
+        }
+        if (_config.ContextMenuShowQuit)
+            menu.AddItem("Quit", ExitApp, isDestructive: true);
 
         ShowDockMenuWindow(menu);
         e.Handled = true;
@@ -2025,33 +2152,52 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void StartButton_Click(object sender, MouseButtonEventArgs e)
     {
         _hideGraceUntil = DateTime.UtcNow.AddSeconds(2.0);
+        HideDockTooltip();
         _previewShowTimer.Stop();
         _previewPopup?.HidePreview();
         PlayClickPulse(StartButtonIconHost);
         OpenWindowsStartMenu(ResolveTargetScreen());
+        _ = Dispatcher.BeginInvoke(async () =>
+        {
+            await Task.Delay(240);
+            AnimateHost(StartButtonIconHost, 1.0, 0, 0, 180, new QuinticEase { EasingMode = EasingMode.EaseOut });
+        });
         e.Handled = true;
     }
 
     private void StartButton_RightClick(object sender, MouseButtonEventArgs e)
     {
-        var menu = new DockMenuWindow();
-        menu.AddItem("Open Start Menu", () => OpenWindowsStartMenu(ResolveTargetScreen()));
-        menu.AddItem("Hide Start Button", () =>
-        {
-            _config.ShowStartButton = false;
-            ConfigManager.Save(_config);
-            LoadPinnedApps();
-            foreach (var sec in _secondaryDocks)
-                sec.ApplyExternalConfig(_config);
-        });
-        menu.AddSeparator();
-        menu.AddItem("Lock icon dragging", ToggleLockIconDragging, isChecked: _config.LockIconDragging);
-        menu.AddItem("Preferences", OpenSettings);
-        menu.AddItem("Quit", ExitApp, isDestructive: true);
-
-        ShowDockMenuWindow(menu);
+        ShowStartPowerMenu();
         e.Handled = true;
     }
+
+    internal static DockMenuWindow BuildStartPowerMenu()
+    {
+        var menu = new DockMenuWindow();
+        menu.AddItem("Desktop", NetworkStatusService.ShowDesktop);
+        menu.AddSeparator();
+        menu.AddItem("Run", NetworkStatusService.OpenRunDialog);
+        menu.AddItem("Search", NetworkStatusService.OpenSearch);
+        menu.AddItem("File Explorer", () => NetworkStatusService.OpenShell("explorer.exe"));
+        menu.AddItem("Settings", () => NetworkStatusService.OpenSettingsUri("ms-settings:"));
+        menu.AddItem("Task Manager", NetworkStatusService.OpenTaskManager);
+        menu.AddSeparator();
+        menu.AddItem("Terminal (Admin)", () => NetworkStatusService.OpenTerminal(asAdmin: true));
+        menu.AddItem("Terminal", () => NetworkStatusService.OpenTerminal(asAdmin: false));
+        menu.AddItem("Computer Management", () => NetworkStatusService.OpenShell("compmgmt.msc"));
+        menu.AddItem("Disk Management", () => NetworkStatusService.OpenShell("diskmgmt.msc"));
+        menu.AddItem("Network Connections", () => NetworkStatusService.OpenShell("ncpa.cpl"));
+        menu.AddItem("Device Manager", () => NetworkStatusService.OpenShell("devmgmt.msc"));
+        menu.AddItem("System", () => NetworkStatusService.OpenSettingsUri("ms-settings:about"));
+        menu.AddItem("Event Viewer", () => NetworkStatusService.OpenShell("eventvwr.msc"));
+        menu.AddItem("Power Options", () => NetworkStatusService.OpenSettingsUri("ms-settings:powersleep"));
+        menu.AddItem("Mobility Center", () => NetworkStatusService.OpenShell("mblctr.exe"));
+        menu.AddItem("Installed apps", () => NetworkStatusService.OpenSettingsUri("ms-settings:appsfeatures"));
+        return menu;
+    }
+
+    private void ShowStartPowerMenu()
+        => ShowDockMenuWindow(BuildStartPowerMenu());
 
     private async Task RemoveSeparatorAsync(DockItem item)
     {
@@ -2089,6 +2235,63 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         await SyncWindowsAsync();
     }
 
+    private void ShowDockTooltip(FrameworkElement anchor)
+    {
+        string? label = anchor.DataContext is DockItem item
+            ? item.Name
+            : (anchor == StartButtonContainer ? "Start"
+                : anchor == RecycleBinContainer ? "Recycle Bin"
+                : anchor == PreferencesContainer ? "OurDock Preferences"
+                : anchor == OverflowContainer ? "More Running Apps"
+                : null);
+
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            HideDockTooltip();
+            return;
+        }
+
+        DockTooltipText.Text = label;
+        bool isLight = DockSkinService.IsLightSkin(_config.DockSkin);
+        DockTooltipBorder.Background = new SolidColorBrush(isLight
+            ? Color.FromArgb(0xEC, 0xF5, 0xF7, 0xFB)
+            : Color.FromArgb(0xEC, 0x14, 0x17, 0x20));
+        DockTooltipBorder.BorderBrush = new SolidColorBrush(isLight
+            ? Color.FromArgb(0x32, 0x00, 0x00, 0x00)
+            : Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+        DockTooltipText.Foreground = new SolidColorBrush(isLight
+            ? Color.FromRgb(0x18, 0x1B, 0x24)
+            : Color.FromRgb(0xF4, 0xF6, 0xFA));
+
+        DockTooltipPopup.PlacementTarget = anchor;
+        DockTooltipPopup.Placement = _config.Position switch
+        {
+            DockPosition.Top => System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            DockPosition.Left => System.Windows.Controls.Primitives.PlacementMode.Right,
+            DockPosition.Right => System.Windows.Controls.Primitives.PlacementMode.Left,
+            _ => System.Windows.Controls.Primitives.PlacementMode.Top
+        };
+        DockTooltipPopup.HorizontalOffset = _config.Position switch
+        {
+            DockPosition.Left => 4,
+            DockPosition.Right => -4,
+            _ => 0
+        };
+        DockTooltipPopup.VerticalOffset = _config.Position switch
+        {
+            DockPosition.Top => 4,
+            DockPosition.Bottom => -4,
+            _ => 0
+        };
+        DockTooltipPopup.IsOpen = true;
+    }
+
+    private void HideDockTooltip()
+    {
+        if (DockTooltipPopup.IsOpen)
+            DockTooltipPopup.IsOpen = false;
+    }
+
     private void ShowHoveredPreview()
     {
         if (_activeMenuWindow is not null ||
@@ -2099,6 +2302,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             return;
         }
+
+        HideDockTooltip();
 
         if (_previewPopup is null)
         {
@@ -2137,11 +2342,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         menu.ShowAtCursor();
     }
 
-    public void OpenSettings()
+    public void OpenSettings() => OpenSettings(null);
+
+    public void OpenSettings(string? initialCategory)
     {
         if (!_isPrimaryInstance && Application.Current.MainWindow is MainWindow primary)
         {
-            primary.OpenSettings();
+            primary.OpenSettings(initialCategory);
             return;
         }
 
@@ -2149,6 +2356,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             if (_settingsWindow.WindowState == WindowState.Minimized)
                 _settingsWindow.WindowState = WindowState.Normal;
+            if (!string.IsNullOrWhiteSpace(initialCategory))
+                _settingsWindow.SelectCategory(initialCategory);
             _settingsWindow.Topmost = true;
             _settingsWindow.Topmost = false;
             _settingsWindow.Activate();
@@ -2163,6 +2372,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 ResetAllDockHosts();
                 LoadPinnedApps();
                 SyncMultiDisplayWindows();
+                SyncWindowsKeyHook();
                 foreach (var sec in _secondaryDocks)
                     sec.ApplyExternalConfig(_config);
                 await SyncWindowsAsync();
@@ -2175,6 +2385,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     sec.ApplyLiveAppearanceConfig(_config);
             });
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        if (!string.IsNullOrWhiteSpace(initialCategory))
+            _settingsWindow.SelectCategory(initialCategory);
         _settingsWindow.Show();
         _settingsWindow.Activate();
     }
@@ -2197,7 +2409,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private static bool IsRunningAsAdministrator()
+    internal static bool IsRunningAsAdministrator()
     {
         try
         {
@@ -2539,13 +2751,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OnNewNotificationArrived(AppNotificationEntry entry)
     {
-        if (!_config.ShowNotificationToastBanners || _config.NotificationDoNotDisturb)
+        if (!entry.IsAlarm && (!_config.ShowNotificationToastBanners || _config.NotificationDoNotDisturb))
             return;
-        if (_config.MutedNotificationApps?.Any(a => string.Equals(a, entry.AppName, StringComparison.OrdinalIgnoreCase)) == true)
+        if (!entry.IsAlarm && _config.MutedNotificationApps?.Any(a => string.Equals(a, entry.AppName, StringComparison.OrdinalIgnoreCase)) == true)
             return;
 
         Dispatcher.BeginInvoke(() =>
         {
+            if (_activeToastWindow is { IsAlarm: true } && !entry.IsAlarm)
+                return;
+
             try { _activeToastWindow?.Close(); } catch { }
             double barH = _config.ShowTopBar ? Math.Max(34, _config.TopBarHeight) : 12;
             var toast = new NotificationToastWindow(entry, _config, barH, () =>
@@ -2606,6 +2821,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         _spotlightWindow?.Close();
+        _startMenuWindow?.Close();
+        _windowsKeyHook?.Dispose();
         _syncTimer.Stop();
         _edgeRevealTimer.Stop();
         ReleaseSnapshotIfAcquired();
@@ -2639,6 +2856,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         _spotlightWindow?.Close();
+        _startMenuWindow?.Close();
+        _windowsKeyHook?.Dispose();
         _syncTimer.Stop();
         _edgeRevealTimer.Stop();
         ReleaseSnapshotIfAcquired();

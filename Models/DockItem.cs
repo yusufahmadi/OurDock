@@ -132,6 +132,34 @@ public enum SpotlightPinSource
     Both = 2
 }
 
+public enum StartMenuLayoutMode
+{
+    CompactFloating = 0,
+    FullscreenLaunchpad = 1,
+    PeriodicTable = 2
+}
+
+public enum StartMenuViewMode
+{
+    SeparateTabs = 0,
+    Combined = 1
+}
+
+public enum StartMenuFolderStyle
+{
+    Grid2x2 = 0,
+    Grid3x3 = 1,
+    StackedFan = 2,
+    FolderBadge = 3
+}
+
+public sealed class StartMenuFolderConfig
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "Folder";
+    public List<PinnedAppConfig> Apps { get; set; } = [];
+}
+
 public enum StatusPillMode
 {
     Separate = 0,
@@ -145,7 +173,8 @@ public enum WallpaperSwitcherStyle
     Deck = 2,
     Liquid = 3,
     Orbit = 4,
-    Strip = 5
+    Strip = 5,
+    Hexagon = 6
 }
 
 public enum WallpaperTransitionEffect
@@ -252,7 +281,13 @@ public enum DockSkin
     Transparent = 12,
     DarkMode = 13,
     LightMode = 14,
-    Cyberpunk = 15
+    Cyberpunk = 15,
+    TokyoNight = 16,
+    GruvboxDark = 17,
+    RosePine = 18,
+    CrimsonObsidian = 19,
+    WarmLatte = 20,
+    MintFrost = 21
 }
 
 public sealed class PinnedAppConfig
@@ -329,6 +364,17 @@ public sealed class DockConfig
     public double BottomOffset { get; set; } = 4;
     public bool ShowEndTaskInMenu { get; set; } = true;
     public bool ShowStartButton { get; set; } = true;
+    public bool UseCustomStartMenu { get; set; } = true;
+    public bool InterceptWindowsKey { get; set; } = true;
+    public StartMenuLayoutMode StartMenuLayoutMode { get; set; } = StartMenuLayoutMode.CompactFloating;
+    public StartMenuViewMode StartMenuViewMode { get; set; } = StartMenuViewMode.SeparateTabs;
+    public StartMenuFolderStyle StartMenuFolderStyle { get; set; } = StartMenuFolderStyle.Grid2x2;
+    public bool StartMenuGroupByAlphabet { get; set; } = false;
+    public int StartMenuCompactColumns { get; set; } = 6;
+    public int StartMenuFullscreenColumns { get; set; } = 7;
+    public List<PinnedAppConfig> StartMenuPinnedApps { get; set; } = [];
+    public List<StartMenuFolderConfig> StartMenuFolders { get; set; } = [];
+    public List<string> StartMenuHiddenApps { get; set; } = [];
     public bool ShowTopBar { get; set; } = true;
     public TopBarStyle TopBarStyle { get; set; } = TopBarStyle.CornerWings;
     public double TopBarHeight { get; set; } = 33;
@@ -433,6 +479,19 @@ public sealed class DockConfig
     // Auto-Updater
     public bool AutoCheckForUpdates { get; set; } = true;
     public DateTime? LastUpdateCheckUtc { get; set; }
+
+    // Context Menus (Right-Click Show / Hide)
+    public bool EnableDockRightClickMenu { get; set; } = true;
+    public bool EnableTopBarRightClickMenu { get; set; } = true;
+    public bool EnableTopBarPillRightClickMenu { get; set; } = true;
+    public bool EnableActiveAppClickMenu { get; set; } = true;
+    public bool ContextMenuShowTaskbarToggle { get; set; } = true;
+    public bool ContextMenuShowLockDragging { get; set; } = true;
+    public bool ContextMenuShowHideTopBar { get; set; } = true;
+    public bool ContextMenuShowResetWidgetOrder { get; set; } = true;
+    public bool ContextMenuShowTaskManager { get; set; } = true;
+    public bool ContextMenuShowRestart { get; set; } = true;
+    public bool ContextMenuShowQuit { get; set; } = true;
 }
 
 public sealed class DockItem : INotifyPropertyChanged
